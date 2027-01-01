@@ -296,47 +296,47 @@ export function renderDurableObjectMoonbitCode({
 
     helperBlocks.push(`///|
 async fn ${getterName}(
-  ctx : @bindings.DurableObjectContext,
-  env : @runtime.Env,
+  ctx : @workers.DurableObjectContext,
+  env : @workers.Env,
 ) -> @${userAlias}.${cls} raise Error {
-  ctx.get_or_init(async fn() { @bindings.DurableObject::init(ctx, env) })
+  ctx.get_or_init(async fn() { @workers.DurableObject::init(ctx, env) })
 }`);
 
     if (spec.hasFetch) {
-      initLines.push(`  @bindings.on_durable_object_fetch_with_env(${JSON.stringify(cls)}, async fn(ctx, env, req) {
+      initLines.push(`  @workers.on_durable_object_fetch_with_env(${JSON.stringify(cls)}, async fn(ctx, env, req) {
     let inst = ${getterName}(ctx, env)
-    @bindings.DurableObject::fetch(inst, req)
+    @workers.DurableObject::fetch(inst, req)
   })`);
     }
 
     if (spec.hasAlarm) {
-      initLines.push(`  @bindings.on_durable_object_alarm_with_env(${JSON.stringify(cls)}, async fn(ctx, env) {
+      initLines.push(`  @workers.on_durable_object_alarm_with_env(${JSON.stringify(cls)}, async fn(ctx, env) {
     let inst = ${getterName}(ctx, env)
-    @bindings.DurableObject::alarm(inst)
+    @workers.DurableObject::alarm(inst)
   })`);
     }
 
     if (spec.hasWebSocket) {
-      // `@bindings.DurableObject` provides default no-op trait impls for the
+      // `@workers.DurableObject` provides default no-op trait impls for the
       // omitted hooks, so register ALL THREE to avoid unregistered-handler
       // errors when only a subset is overridden.
-      initLines.push(`  @bindings.on_durable_object_ws_message(${JSON.stringify(cls)}, async fn(ctx, env, ws, message) {
+      initLines.push(`  @workers.on_durable_object_ws_message(${JSON.stringify(cls)}, async fn(ctx, env, ws, message) {
     let inst = ${getterName}(ctx, env)
-    @bindings.DurableObject::web_socket_message(inst, ws, message)
+    @workers.DurableObject::web_socket_message(inst, ws, message)
   })`);
-      initLines.push(`  @bindings.on_durable_object_ws_close(${JSON.stringify(cls)}, async fn(ctx, env, ws, code, reason, was_clean) {
+      initLines.push(`  @workers.on_durable_object_ws_close(${JSON.stringify(cls)}, async fn(ctx, env, ws, code, reason, was_clean) {
     let inst = ${getterName}(ctx, env)
-    @bindings.DurableObject::web_socket_close(inst, ws, code, reason, was_clean)
+    @workers.DurableObject::web_socket_close(inst, ws, code, reason, was_clean)
   })`);
-      initLines.push(`  @bindings.on_durable_object_ws_error(${JSON.stringify(cls)}, async fn(ctx, env, ws, error) {
+      initLines.push(`  @workers.on_durable_object_ws_error(${JSON.stringify(cls)}, async fn(ctx, env, ws, error) {
     let inst = ${getterName}(ctx, env)
-    @bindings.DurableObject::web_socket_error(inst, ws, error)
+    @workers.DurableObject::web_socket_error(inst, ws, error)
   })`);
     }
 
     if (spec.rpcMethods.length > 0) {
       const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
-      initLines.push(`  @bindings.on_durable_object_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
+      initLines.push(`  @workers.on_durable_object_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
     let inst = ${getterName}(ctx, env)
     match method_name {
@@ -388,17 +388,17 @@ export function renderServiceEntrypointMoonbitCode({
     };
 
     if (hasFetch) {
-      initLines.push(`  @bindings.on_service_fetch(${JSON.stringify(cls)}, async fn(ctx, env, req) {
-    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
+      initLines.push(`  @workers.on_service_fetch(${JSON.stringify(cls)}, async fn(ctx, env, req) {
+    let inst : @${userAlias}.${cls} = @workers.WorkerEntrypoint::init(ctx, env)
     @${userAlias}.${cls}::fetch(inst, req)
   })`);
     }
 
     if (rpcMethods.length > 0) {
       const arms = renderRpcArms(rpcMethods, userAlias, typeOpts);
-      initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
+      initLines.push(`  @workers.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
-    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
+    let inst : @${userAlias}.${cls} = @workers.WorkerEntrypoint::init(ctx, env)
     match method_name {
 ${arms.join("\n")}
       _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
@@ -445,8 +445,8 @@ export function renderWorkflowEntrypointMoonbitCode({
       "res",
       typeOpts,
     );
-    initLines.push(`  @bindings.on_workflow_run(${JSON.stringify(cls)}, async fn(ctx, env, event, step) {
-    let inst : @${userAlias}.${cls} = @bindings.WorkflowEntrypoint::init(ctx, env)
+    initLines.push(`  @workers.on_workflow_run(${JSON.stringify(cls)}, async fn(ctx, env, event, step) {
+    let inst : @${userAlias}.${cls} = @workers.WorkflowEntrypoint::init(ctx, env)
     let res = @${userAlias}.${cls}::run(inst, event, step)
     ${encoded}
   })`);
@@ -467,9 +467,9 @@ export function renderPipelineTransformationEntrypointMoonbitCode({
   const initLines = [];
   for (const spec of pipelineEntrypoints || []) {
     const cls = spec.name;
-    initLines.push(`  @bindings.on_pipeline_transform(${JSON.stringify(cls)}, async fn(ctx, env, records, metadata) {
-    let inst : @${userAlias}.${cls} = @bindings.PipelineTransformationEntrypoint::init(ctx, env)
-    @bindings.PipelineTransformationEntrypoint::run(inst, records, metadata)
+    initLines.push(`  @workers.on_pipeline_transform(${JSON.stringify(cls)}, async fn(ctx, env, records, metadata) {
+    let inst : @${userAlias}.${cls} = @workers.PipelineTransformationEntrypoint::init(ctx, env)
+    @workers.PipelineTransformationEntrypoint::run(inst, records, metadata)
   })`);
   }
   return { helperBlocks, initLines };
@@ -526,24 +526,24 @@ export async function validateCloudflareConfigExports({
       if (!exportedDo.has(entry.key)) {
         throw new Error(
           `[moonflare/vite] ${cfgName} declares Durable Object export "${entry.key}", ` +
-            `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
-            `Add \`pub impl @bindings.DurableObject for ${entry.key} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
+            `but no struct implementing @workers.DurableObject was found in "${pkgDir}". ` +
+            `Add \`pub impl @workers.DurableObject for ${entry.key} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
       }
     } else if (entry.kind === "worker" || entry.kind === "entrypoint") {
       if (!exportedSvc.has(entry.key)) {
         throw new Error(
           `[moonflare/vite] ${cfgName} declares WorkerEntrypoint export "${entry.key}", ` +
-            `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
-            `Add \`pub impl @bindings.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
+            `but no struct implementing @workers.WorkerEntrypoint was found in "${pkgDir}". ` +
+            `Add \`pub impl @workers.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
         );
       }
     } else if (entry.kind === "workflow") {
       if (!exportedWorkflows.has(entry.key)) {
         throw new Error(
           `[moonflare/vite] ${cfgName} declares Workflow export "${entry.key}", ` +
-            `but no struct implementing @bindings.WorkflowEntrypoint was found in "${pkgDir}". ` +
-            `Add \`pub impl @bindings.WorkflowEntrypoint for ${entry.key} with init(ctx, env)\` and define \`pub async fn ${entry.key}::run(self, event, step)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
+            `but no struct implementing @workers.WorkflowEntrypoint was found in "${pkgDir}". ` +
+            `Add \`pub impl @workers.WorkflowEntrypoint for ${entry.key} with init(ctx, env)\` and define \`pub async fn ${entry.key}::run(self, event, step)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
       }
     }

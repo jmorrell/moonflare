@@ -3,29 +3,28 @@ package "jmorrell/moonflare_examples/cf-workflows/src"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::order_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
 
 pub struct OrderWorkflow {
-  ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  ctx : @workers.ExecutionContext
+  env : @workers.Env
 }
-pub async fn OrderWorkflow::run(Self, @bindings.WorkflowEvent, @bindings.WorkflowStep) -> @json.Json
-pub impl @bindings.WorkflowEntrypoint for OrderWorkflow
+pub async fn OrderWorkflow::run(Self, @workers.WorkflowEvent, @workers.WorkflowStep) -> @json.Json
+pub impl @workers.WorkflowEntrypoint for OrderWorkflow
 
 // Type aliases
 

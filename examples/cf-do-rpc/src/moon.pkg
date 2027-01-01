@@ -1,7 +1,6 @@
 import {
-  "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/router",
-  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare_examples/cf-do-rpc/counter",
 }

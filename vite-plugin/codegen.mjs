@@ -76,7 +76,7 @@ const ALLOWED_GENERATED_HEADERS = new Set([
 
 // Constructors that take `binding~` (labelled).
 const LABELLED_KINDS = {
-  assets: { type: "@bindings.ServiceFetcher", fn: "assets" },
+  assets: { type: "@workers.ServiceFetcher", fn: "assets" },
 };
 
 // Cloudflare bindings exposed through the standalone `@cf_sys` / `@cf` package.
@@ -144,13 +144,13 @@ function renderAppEnvAccessor({
   const binding = entry.key;
 
   if (entry.kind === "var" || entry.kind === "secret") {
-    return `pub fn AppEnv::${method}(self : AppEnv) -> String raise @runtime.CfError {
+    return `pub fn AppEnv::${method}(self : AppEnv) -> String raise @workers.CfError {
   self.env.var_required(${JSON.stringify(binding)})
 }`;
   }
 
   if (entry.kind === "json") {
-    return `pub fn AppEnv::${method}(self : AppEnv) -> Json? raise @runtime.CfError {
+    return `pub fn AppEnv::${method}(self : AppEnv) -> Json? raise @workers.CfError {
   self.env.var_json(${JSON.stringify(binding)})
 }`;
   }
@@ -164,11 +164,11 @@ function renderAppEnvAccessor({
         (workerName && entry.worker === workerName));
     if (isLocal && exportName && doNames.has(exportName)) {
       return `pub fn AppEnv::${method}(self : AppEnv) -> ${exportName}Namespace {
-  { ns: @bindings.durable_object(self.env, ${JSON.stringify(binding)}), }
+  { ns: @workers.durable_object(self.env, ${JSON.stringify(binding)}), }
 }`;
     }
-    return `pub fn AppEnv::${method}(self : AppEnv) -> @bindings.DurableObjectNamespace {
-  @bindings.durable_object(self.env, ${JSON.stringify(binding)})
+    return `pub fn AppEnv::${method}(self : AppEnv) -> @workers.DurableObjectNamespace {
+  @workers.durable_object(self.env, ${JSON.stringify(binding)})
 }`;
   }
 
@@ -181,18 +181,18 @@ function renderAppEnvAccessor({
         (workerName && entry.worker === workerName));
     if (isLocal && entrypoint && svcNames.has(entrypoint)) {
       return `pub fn AppEnv::${method}(self : AppEnv) -> ${entrypoint}Client {
-  { svc: @bindings.service(self.env, ${JSON.stringify(binding)}), }
+  { svc: @workers.service(self.env, ${JSON.stringify(binding)}), }
 }`;
     }
-    return `pub fn AppEnv::${method}(self : AppEnv) -> @bindings.ServiceFetcher {
-  @bindings.service(self.env, ${JSON.stringify(binding)})
+    return `pub fn AppEnv::${method}(self : AppEnv) -> @workers.ServiceFetcher {
+  @workers.service(self.env, ${JSON.stringify(binding)})
 }`;
   }
 
   const labelled = LABELLED_KINDS[entry.kind];
   if (labelled) {
     return `pub fn AppEnv::${method}(self : AppEnv) -> ${labelled.type} {
-  @bindings.${labelled.fn}(self.env, binding=${JSON.stringify(binding)})
+  @workers.${labelled.fn}(self.env, binding=${JSON.stringify(binding)})
 }`;
   }
 
@@ -229,7 +229,7 @@ function renderNamespace(spec) {
   const name = spec.name;
   return [
     `struct ${name}Namespace {
-  ns : @bindings.DurableObjectNamespace
+  ns : @workers.DurableObjectNamespace
 }`,
     `pub fn ${name}Namespace::get_by_name(
   self : ${name}Namespace,
@@ -248,7 +248,7 @@ function renderNamespace(spec) {
     `pub fn ${name}Namespace::new_unique_id(
   self : ${name}Namespace,
   jurisdiction? : String,
-) -> String raise @runtime.CfError {
+) -> String raise @workers.CfError {
   self.ns.new_unique_id(jurisdiction?)
 }`,
   ];
@@ -319,32 +319,24 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
     `struct ${stubName} {
-  stub : @bindings.DurableObjectStub
+  stub : @workers.DurableObjectStub
 }`,
   ];
   if (httpAlias) {
     items.push(
       `pub async fn ${stubName}::fetch(
   self : ${stubName},
-  url : String,
-  http_method~ : String = "GET",
+  input : &@${httpAlias}.FetchInput,
+  http_method? : String,
   headers? : &@${httpAlias}.ToHeaders,
-  body~ : Bytes = b"",
-) -> @${httpAlias}.Response raise @runtime.CfError {
-  self.stub.fetch(url, http_method~, headers?, body~)
-}`,
-    );
-    items.push(
-      `pub async fn ${stubName}::fetch_request(
-  self : ${stubName},
-  req : @${httpAlias}.Request,
-) -> @${httpAlias}.Response raise @runtime.CfError {
-  self.stub.fetch_request(req)
+  body? : Bytes,
+) -> @${httpAlias}.Response raise @workers.CfError {
+  self.stub.fetch(input, http_method?, headers?, body?)
 }`,
     );
   }
   for (const method of spec.rpcMethods) {
-    if (method.name === "fetch" || (httpAlias && method.name === "fetch_request")) {
+    if (method.name === "fetch") {
       continue;
     }
     items.push(
@@ -372,32 +364,24 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
     `struct ${clientName} {
-  svc : @bindings.ServiceFetcher
+  svc : @workers.ServiceFetcher
 }`,
   ];
   if (httpAlias) {
     items.push(
       `pub async fn ${clientName}::fetch(
   self : ${clientName},
-  url : String,
-  http_method~ : String = "GET",
+  input : &@${httpAlias}.FetchInput,
+  http_method? : String,
   headers? : &@${httpAlias}.ToHeaders,
-  body~ : Bytes = b"",
-) -> @${httpAlias}.Response raise @runtime.CfError {
-  self.svc.fetch(url, http_method~, headers?, body~)
-}`,
-    );
-    items.push(
-      `pub async fn ${clientName}::fetch_request(
-  self : ${clientName},
-  req : @${httpAlias}.Request,
-) -> @${httpAlias}.Response raise @runtime.CfError {
-  self.svc.fetch_request(req)
+  body? : Bytes,
+) -> @${httpAlias}.Response raise @workers.CfError {
+  self.svc.fetch(input, http_method?, headers?, body?)
 }`,
     );
   }
   for (const method of spec.rpcMethods) {
-    if (method.name === "fetch" || (httpAlias && method.name === "fetch_request")) {
+    if (method.name === "fetch") {
       continue; // avoid duplicate `fetch` on `<Svc>Client`
     }
     items.push(
@@ -440,9 +424,9 @@ function renderAppExports(configExports, doNames, svcNames) {
 
   const items = [
     `struct AppExports {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
 }`,
-    `pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+    `pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
   { ctx, }
 }`,
   ];
@@ -452,20 +436,20 @@ function renderAppExports(configExports, doNames, svcNames) {
     if (entry.kind === "durableObject") {
       if (doNames.has(entry.key)) {
         items.push(`pub fn AppExports::${method}(self : AppExports) -> ${entry.key}Namespace {
-  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, ${exportKey}), }
+  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, ${exportKey}), }
 }`);
       } else {
-        items.push(`pub fn AppExports::${method}(self : AppExports) -> @bindings.DurableObjectNamespace {
-  @bindings.DurableObjectNamespace::from_exports(self.ctx, ${exportKey})
+        items.push(`pub fn AppExports::${method}(self : AppExports) -> @workers.DurableObjectNamespace {
+  @workers.DurableObjectNamespace::from_exports(self.ctx, ${exportKey})
 }`);
       }
     } else if (svcNames.has(entry.key)) {
       items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> ${entry.key}Client {
-  { svc: @bindings.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?), }
+  { svc: @workers.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?), }
 }`);
     } else {
-      items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> @bindings.ServiceFetcher {
-  @bindings.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?)
+      items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> @workers.ServiceFetcher {
+  @workers.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?)
 }`);
     }
   }
@@ -486,12 +470,12 @@ function assembleContent({
   const items = [];
 
   items.push(`struct AppEnv {
-  env : @runtime.Env
+  env : @workers.Env
 }`);
-  items.push(`pub fn AppEnv::from(raw_env : @runtime.Env) -> AppEnv {
+  items.push(`pub fn AppEnv::from(raw_env : @workers.Env) -> AppEnv {
   { env: raw_env, }
 }`);
-  items.push(`pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
+  items.push(`pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
   self.env
 }`);
 
@@ -532,7 +516,7 @@ function assembleContent({
 
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
-    extraBlocked: ["runtime", "bindings", "http", "cf", "cf_sys"],
+    extraBlocked: ["workers", "http", "cf", "cf_sys"],
   });
   const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases);
   for (const spec of durableObjects) {
@@ -564,8 +548,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const masked = maskMoonbitLiteralsAndComments(content);
   const usesJsonFromJson = /@json\s*\.\s*from_json\b/.test(masked);
   const KNOWN = {
-    runtime: "jmorrell/moonflare/runtime",
-    bindings: "jmorrell/moonflare/bindings",
+    workers: "jmorrell/moonflare/workers",
     http: "jmorrell/moonflare/http",
     cf: "jmorrell/moonflare/cf",
     cf_sys: "jmorrell/cf_sys",
@@ -579,7 +562,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const rootImportObj = Object.fromEntries(imports);
   const nonJsonAliases = collectNonJsonAliases(rootImportObj, allSpecs, {
-    extraBlocked: ["runtime", "bindings", "http", "cf", "cf_sys"],
+    extraBlocked: ["workers", "http", "cf", "cf_sys"],
   });
   const aliasSources = [KNOWN, rootImportObj];
   for (const spec of allSpecs) {

@@ -1,12 +1,12 @@
 ///|
 /// A Cloudflare WorkflowEntrypoint orchestrated completely in MoonBit.
 pub struct OrderWorkflow {
-  ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  ctx : @workers.ExecutionContext
+  env : @workers.Env
 }
 
 ///|
-pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
+pub impl @workers.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
   { ctx, env }
 }
 
@@ -35,8 +35,8 @@ fn bump_validate_attempts(instance_id : String) -> Int {
 ///|
 pub async fn OrderWorkflow::run(
   self : OrderWorkflow,
-  event : @bindings.WorkflowEvent,
-  step : @bindings.WorkflowStep,
+  event : @workers.WorkflowEvent,
+  step : @workers.WorkflowStep,
 ) -> Json raise Error {
   let _ = self
   let top_fail_mode = match event.payload {
@@ -44,31 +44,31 @@ pub async fn OrderWorkflow::run(
     _ => ""
   }
   if top_fail_mode == "run-non-retryable" {
-    raise @bindings.NonRetryableError("fatal top-level error")
+    raise @workers.NonRetryableError("fatal top-level error")
   }
   if top_fail_mode == "catch-non-retryable" {
     let caught_msg : String = try {
       let _ = step.do_step(
         "validate-order",
-        config=@bindings.WorkflowStepConfig::new(
+        config=@workers.WorkflowStepConfig::new(
           retries_limit=3,
           retries_delay="10 milliseconds",
         ),
         (_step_ctx) => {
           let _ = bump_validate_attempts(event.instance_id)
-          raise @bindings.NonRetryableError("invalid payment method")
+          raise @workers.NonRetryableError("invalid payment method")
         },
       )
       ""
     } catch {
-      @bindings.NonRetryableError(msg) => msg
+      @workers.NonRetryableError(msg) => msg
       err => "unexpected: \{err}"
     }
     return { "caught": true, "reason": caught_msg }
   }
   let validated : @json.Json = step.do_step(
     "validate-order",
-    config=@bindings.WorkflowStepConfig::new(
+    config=@workers.WorkflowStepConfig::new(
       retries_limit=3,
       retries_delay="10 milliseconds",
     ),
@@ -80,7 +80,7 @@ pub async fn OrderWorkflow::run(
       }
       let fail_mode = object_string_or(payload_obj, "failMode", "")
       if fail_mode == "non-retryable" {
-        raise @bindings.NonRetryableError("invalid payment method")
+        raise @workers.NonRetryableError("invalid payment method")
       }
       if fail_mode == "retry-once" && recorded_attempts == 1 {
         fail("transient validation failure")
@@ -116,7 +116,7 @@ pub async fn OrderWorkflow::run(
   }
   step.do_step(
     "finalize-order",
-    config=@bindings.WorkflowStepConfig::new(
+    config=@workers.WorkflowStepConfig::new(
       retries_limit=2,
       retries_delay="1 second",
     ),
@@ -140,7 +140,7 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Post, "/orders") => {

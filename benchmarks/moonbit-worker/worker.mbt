@@ -2,7 +2,7 @@
 let cached_runtime_tag : Ref[String?] = { val: None, }
 
 ///|
-fn runtime_tag(env : @runtime.Env) -> String {
+fn runtime_tag(env : @workers.Env) -> String {
   match cached_runtime_tag.val {
     Some(tag) => tag
     None => {
@@ -17,7 +17,7 @@ fn runtime_tag(env : @runtime.Env) -> String {
 ///|
 async fn route_fetch(
   req : @http.Request,
-  env : @runtime.Env,
+  env : @workers.Env,
 ) -> @http.Response raise Error {
   let verb = req.http_method
   let path = req.url.pathname
@@ -77,8 +77,8 @@ async fn route_fetch(
 ///|
 async fn handle_fetch(
   req : @http.Request,
-  env : @runtime.Env,
-  ctx : @runtime.ExecutionContext,
+  env : @workers.Env,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let _ = ctx
   let resp = route_fetch(req, env)
@@ -88,5 +88,5 @@ async fn handle_fetch(
 ///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
-  @http.on_fetch(handle_fetch)
+  @workers.on_fetch(handle_fetch)
 }

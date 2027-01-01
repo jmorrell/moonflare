@@ -14,14 +14,14 @@ pub(all) struct Note {
 /// SQLite-backed Durable Object defined in its own MoonBit package (`notes/`).
 /// Re-exported from `src/worker.mbt` via `pub using @notes { type Notes }`.
 pub struct Notes {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 
 ///|
 /// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object and runs
 /// once per instance wake-up to initialize the SQLite schema atomically inside
 /// `ctx.storage.transaction_sync`, tracking `schema_version` in sync `storage.kv`.
-pub impl @bindings.DurableObject for Notes with fn init(ctx, _env) {
+pub impl @workers.DurableObject for Notes with fn init(ctx, _env) {
   ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -56,14 +56,14 @@ pub fn Notes::create_pair_atomic(
   fail_second : Bool,
 ) -> Int32 raise Error {
   self.ctx.storage.transaction_sync(() => {
-    let q1 = @bindings.SqlQuery::new()
+    let q1 = @workers.SqlQuery::new()
     q1 <+ "INSERT INTO notes (title, body) VALUES (\{first_title}, \{"tx-1"})"
     let _ = self.ctx.storage.sql.exec_query(q1)
     self.ctx.storage.kv.put_value("last_batch", first_title)
     if fail_second {
       fail("simulated transaction_sync failure")
     }
-    let q2 = @bindings.SqlQuery::new()
+    let q2 = @workers.SqlQuery::new()
     q2 <+ "INSERT INTO notes (title, body) VALUES (\{second_title}, \{"tx-2"})"
     let _ = self.ctx.storage.sql.exec_query(q2)
     self.ctx.storage.kv.put_value("last_batch", second_title)
@@ -78,7 +78,7 @@ pub fn Notes::create_note(
   title : String,
   body : String,
 ) -> Json raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|INSERT INTO notes (title, body)
     $|VALUES (\{title}, \{body})
@@ -112,7 +112,7 @@ pub fn Notes::list_notes(
   offset? : Int32,
 ) -> Array[Json] raise Error {
   let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, title, body, done
     $|FROM notes
@@ -125,7 +125,7 @@ pub fn Notes::list_notes(
 ///|
 /// Toggle a note's `done` flag and return the updated row (or `None` if missing).
 pub fn Notes::toggle_note(self : Notes, id : Int32) -> Json? raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|UPDATE notes
     $|SET done = CASE WHEN done = 0 THEN 1 ELSE 0 END
@@ -138,7 +138,7 @@ pub fn Notes::toggle_note(self : Notes, id : Int32) -> Json? raise Error {
 ///|
 /// Delete a note by ID and return whether a row was removed.
 pub fn Notes::delete_note(self : Notes, id : Int32) -> Bool raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|DELETE FROM notes
     $|WHERE id = \{id}
@@ -176,7 +176,7 @@ pub fn Notes::stats(self : Notes) -> Json raise Error {
 /// Typed Workers RPC: fetch a single note by id as a strongly-typed `Note`
 /// (`moonflare/vite` decodes the wire JSON back into `Note` via `FromJson`).
 pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, title, body, done
     $|FROM notes
@@ -195,7 +195,7 @@ pub fn Notes::all_notes(
   offset? : Int32,
 ) -> Array[Note] raise Error {
   let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, title, body, done
     $|FROM notes

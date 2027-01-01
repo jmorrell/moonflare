@@ -31,13 +31,13 @@ pub(all) struct StoredHighlight {
 /// - Accepts hibernatable WebSockets with lossless `StructuredValue` attachments
 /// - Runs deferred search-index reconciliation in `alarm()`
 pub struct UserArchive {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
   env : AppEnv
   mut cached_total : Int32
 }
 
 ///|
-pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
+pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
   ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -90,7 +90,7 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
 /// Declare idempotent read RPC methods safe for Cloudflare `retryable()`.
 /// Methods with optional labelled arguments use a typed arrow wrapper since
 /// MoonBit requires direct application for labelled parameters.
-pub impl @bindings.DurableObject for UserArchive with fn configure(cfg) {
+pub impl @workers.DurableObject for UserArchive with fn configure(cfg) {
   cfg.retryable(UserArchive::get_article)
   cfg.retryable(
     (
@@ -111,9 +111,9 @@ pub async fn UserArchive::save_article(
   excerpt : String?,
   starred : Bool,
 ) -> ArchivedArticle raise Error {
-  let now = @runtime.now_ms()
+  let now = @workers.now_ms()
   let article = self.ctx.storage.transaction_sync(() => {
-    let q = @bindings.SqlQuery::new()
+    let q = @workers.SqlQuery::new()
     q <+
       $|INSERT INTO articles (id, url, title, status, excerpt, starred, updated_at)
       $|VALUES (\{id}, \{url}, \{title}, \{"library"}, \{excerpt}, \{starred}, \{now})
@@ -128,7 +128,7 @@ pub async fn UserArchive::save_article(
       Some(a) => a
       None => fail("article upsert returned no row")
     }
-    let sync_q = @bindings.SqlQuery::new()
+    let sync_q = @workers.SqlQuery::new()
     sync_q <+
       $|INSERT OR REPLACE INTO pending_search_sync (article_id, queued_at)
       $|VALUES (\{row.id}, \{now})
@@ -150,7 +150,7 @@ pub fn UserArchive::get_article(
   self : UserArchive,
   id : String,
 ) -> ArchivedArticle? raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
     $|FROM articles
@@ -166,7 +166,7 @@ pub fn UserArchive::find_articles_by_ids(
   self : UserArchive,
   ids : Array[String],
 ) -> Array[ArchivedArticle] raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
     $|FROM articles
@@ -185,7 +185,7 @@ pub fn UserArchive::search_articles(
   starred_only? : Bool,
   limit? : Int32,
 ) -> Array[ArchivedArticle] raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
     $|FROM articles
@@ -193,7 +193,7 @@ pub fn UserArchive::search_articles(
 
   match status {
     Some(st) => {
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND status = \{st}"
       q.append(clause)
     }
@@ -201,7 +201,7 @@ pub fn UserArchive::search_articles(
   }
   match starred_only {
     Some(true) => {
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND starred = \{true}"
       q.append(clause)
     }
@@ -210,7 +210,7 @@ pub fn UserArchive::search_articles(
   match query_text {
     Some(term) if term.length() > 0 => {
       let pattern = "%\{term}%"
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
       q.append(clause)
     }
@@ -251,7 +251,7 @@ pub fn UserArchive::storage_summary(
 ///|
 /// Unified `@http.Request -> @http.Response` handler directly on the Durable
 /// Object, supporting both WebSocket Hibernation upgrades and REST calls.
-pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
+pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/ws") => {
       let is_upgrade = match req.header("upgrade") {
@@ -266,17 +266,17 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
         )
       }
       let device_id = req.query("device").unwrap_or("web")
-      let (client, server) = @bindings.WebSocketPair::new()
+      let (client, server) = @http.WebSocketPair::new()
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
       self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
-      let attachment = @bindings.StructuredValue::Object({
-        "device_id": @bindings.StructuredValue::String(device_id),
-        "connected_at": @bindings.StructuredValue::Date(@runtime.now_ms()),
-        "nonce": @bindings.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
+      let attachment = @workers.StructuredValue::Object({
+        "device_id": @workers.StructuredValue::String(device_id),
+        "connected_at": @workers.StructuredValue::Date(@workers.now_ms()),
+        "nonce": @workers.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
       })
       server.serialize_attachment_structured(attachment)
-      @bindings.websocket_upgrade_response(client)
+      @http.websocket_upgrade_response(client)
     }
     (@http.Method::Get, "/articles") => {
       let articles = self.search_articles(
@@ -308,22 +308,22 @@ fn UserArchive::broadcast_sync_event(
 ///|
 /// Handle incoming frames on hibernated sync sockets, restoring lossless
 /// `StructuredValue` device metadata across evictions.
-pub impl @bindings.DurableObject for UserArchive with fn web_socket_message(
+pub impl @workers.DurableObject for UserArchive with fn web_socket_message(
   self,
   ws,
   message,
 ) {
   let device_id = match
     (ws.deserialize_attachment_structured() catch { _ => None }) {
-    Some(@bindings.StructuredValue::Object(m)) =>
+    Some(@workers.StructuredValue::Object(m)) =>
       match m.get("device_id") {
-        Some(@bindings.StructuredValue::String(id)) => id
+        Some(@workers.StructuredValue::String(id)) => id
         _ => "unknown"
       }
     _ => "unknown"
   }
   match message {
-    @bindings.WebSocketMessage::Text(text) => {
+    @http.WebSocketMessage::Text(text) => {
       let ack : Json = { "from": device_id, "echo": text }
       for peer in (self.ctx.get_websockets(tag="sync") catch { _ => [] }) {
         peer.send_text(ack.stringify()) catch {
@@ -331,7 +331,7 @@ pub impl @bindings.DurableObject for UserArchive with fn web_socket_message(
         }
       }
     }
-    @bindings.WebSocketMessage::Binary(bytes) =>
+    @http.WebSocketMessage::Binary(bytes) =>
       ws.send_bytes(bytes) catch {
         _ => ()
       }
@@ -339,7 +339,7 @@ pub impl @bindings.DurableObject for UserArchive with fn web_socket_message(
 }
 
 ///|
-pub impl @bindings.DurableObject for UserArchive with fn web_socket_close(
+pub impl @workers.DurableObject for UserArchive with fn web_socket_close(
   _self,
   ws,
   code,
@@ -354,8 +354,8 @@ pub impl @bindings.DurableObject for UserArchive with fn web_socket_close(
 ///|
 /// Background alarm: drain pending search re-indexing work and push a batch to
 /// the `ENRICH_QUEUE` binding so heavy embedding work runs outside the DO.
-pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
-  let pending_q = @bindings.SqlQuery::new()
+pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
+  let pending_q = @workers.SqlQuery::new()
   pending_q <+
     "SELECT article_id FROM pending_search_sync ORDER BY queued_at ASC LIMIT \{20}"
   let raw = self.ctx.storage.sql.exec_query_raw(pending_q)
@@ -375,14 +375,14 @@ pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
     { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), article_id: id, }
   })
   let _ = queue.send_batch_values(jobs)
-  let clear_q = @bindings.SqlQuery::new()
+  let clear_q = @workers.SqlQuery::new()
   clear_q <+
     "DELETE FROM pending_search_sync WHERE article_id IN (\{q => q.write_in(ids)})"
   let _ = self.ctx.storage.sql.exec_query(clear_q)
 }
 
 ///|
-/// Outer-Worker helper showing typed `UserArchiveStub::fetch_request` (e.g.
+/// Outer-Worker helper showing typed `UserArchiveStub::fetch` (e.g.
 /// WebSocket upgrades or REST passthrough).
 pub async fn forward_user_sync_socket(
   req : @http.Request,
@@ -390,5 +390,5 @@ pub async fn forward_user_sync_socket(
   user_id : String,
 ) -> @http.Response raise Error {
   let archive = env.user_archive().get_by_name(user_id)
-  archive.fetch_request(req.with_pathname("/ws"))
+  archive.fetch(req.with_pathname("/ws"))
 }

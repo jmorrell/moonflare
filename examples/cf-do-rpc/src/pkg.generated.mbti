@@ -4,26 +4,26 @@ package "jmorrell/moonflare_examples/cf-do-rpc/src"
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare_examples/cf-do-rpc/counter",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
 pub fn AppEnv::counter(Self) -> CounterNamespace
-pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::env_tag(Self) -> String raise @cf_sys.CfError
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::from(@workers.Env) -> Self
 
 type AppExports
 pub fn AppExports::counter(Self) -> CounterNamespace
-pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
 
 type CounterNamespace
 pub fn CounterNamespace::get_by_id(Self, String, location_hint? : String) -> CounterStub
@@ -31,8 +31,7 @@ pub fn CounterNamespace::get_by_name(Self, String, location_hint? : String) -> C
 pub fn CounterNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 type CounterStub
-pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn CounterStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn CounterStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn CounterStub::get_count(Self) -> Int32
 pub async fn CounterStub::get_stats(Self, String) -> @json.Json
 pub async fn CounterStub::increment(Self, Int32) -> Int32

@@ -3,32 +3,31 @@ package "jmorrell/moonflare_examples/cf-ws-chat/src"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
 
 type AppExports
 pub fn AppExports::chat_room(Self) -> ChatRoomNamespace
-pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
 
 pub struct ChatRoom {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 pub fn ChatRoom::get_connection_count(Self) -> Int32 raise
 pub fn ChatRoom::get_users(Self) -> Array[String] raise
-pub impl @bindings.DurableObject for ChatRoom
+pub impl @workers.DurableObject for ChatRoom
 
 type ChatRoomNamespace
 pub fn ChatRoomNamespace::get_by_id(Self, String, location_hint? : String) -> ChatRoomStub
@@ -36,8 +35,7 @@ pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> 
 pub fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 type ChatRoomStub
-pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn ChatRoomStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn ChatRoomStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
 pub async fn ChatRoomStub::get_users(Self) -> Array[String]
 

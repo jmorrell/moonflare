@@ -1,4 +1,3 @@
 import {
-  "jmorrell/moonflare/runtime",
-  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/workers",
 }

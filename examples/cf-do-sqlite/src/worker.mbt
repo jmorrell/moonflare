@@ -10,7 +10,7 @@ fn board_of(req : @http.Request) -> String {
 ///|
 fn parse_id(req : @http.Request) -> Int? {
   match req.param("id") {
-    Some(raw) => @runtime.parse_int(raw)
+    Some(raw) => @workers.parse_int(raw)
     None => None
   }
 }
@@ -27,7 +27,7 @@ fn parse_pagination(
   let limit : Int? = match req.query("limit") {
     None => None
     Some(raw) =>
-      match @runtime.parse_int(raw) {
+      match @workers.parse_int(raw) {
         Some(n) if n >= 1 && n <= 200 => Some(n)
         _ =>
           return Err(
@@ -38,7 +38,7 @@ fn parse_pagination(
   let offset : Int? = match req.query("offset") {
     None => None
     Some(raw) =>
-      match @runtime.parse_int(raw) {
+      match @workers.parse_int(raw) {
         Some(n) if n >= 0 => Some(n)
         _ => return Err(json_error("offset must be a non-negative integer"))
       }
@@ -135,7 +135,7 @@ let app : @router.Router[AppEnv] = @router.Router::new()
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   app.handle(req, env, ctx)
 }

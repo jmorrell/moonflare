@@ -51,7 +51,7 @@ fn vectorize_matches_json(m : @cf_sys.VectorizeMatches) -> Json {
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let raw_env = env.env()
   match req.url.pathname {
@@ -1044,7 +1044,7 @@ pub async fn fetch(
       // 1. Top-level wait_until without ctx.
       let kv = env.demo_kv()
       @cf_sys.wait_until(async fn() noraise {
-        @runtime.sleep_ms(10) catch {
+        @workers.sleep_ms(10) catch {
           _ => ()
         }
         let handle_ok = try {
@@ -1060,8 +1060,8 @@ pub async fn fetch(
           _ => ()
         }
       })
-      @runtime.wait_until(async fn() noraise {
-        @runtime.sleep_ms(10) catch {
+      @workers.wait_until(async fn() noraise {
+        @workers.sleep_ms(10) catch {
           _ => ()
         }
         kv.put_text("rt-wait-until", "done-rt") catch {

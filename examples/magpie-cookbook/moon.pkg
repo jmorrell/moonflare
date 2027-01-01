@@ -1,9 +1,8 @@
 import {
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/cf",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/router",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/json",
 }
 

@@ -169,7 +169,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
     });
     const source = helperBlocks.join("\n\n");
     expect(source).toContain("ctx.get_or_init(");
-    expect(source).toContain("@bindings.DurableObject::init(ctx, env)");
+    expect(source).toContain("@workers.DurableObject::init(ctx, env)");
     expect(source).not.toContain("mf_do_Notes_instances");
     expect(source).not.toContain("ctx.incarnation");
   });
@@ -206,8 +206,7 @@ describe("generateMoonflareTypes", () => {
       [
         "import {",
         '  "testprobe/notes",',
-        '  "jmorrell/moonflare/bindings",',
-        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/workers",',
         '  "jmorrell/moonflare/http",',
         '  "moonbitlang/core/json",',
         "}",
@@ -219,7 +218,7 @@ describe("generateMoonflareTypes", () => {
       [
         "pub using @notes { type Notes }",
         "",
-        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response {",
+        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {",
         "  let _ = (req, env, ctx)",
         "  @http.Response::not_found()",
         "}",
@@ -229,16 +228,16 @@ describe("generateMoonflareTypes", () => {
     fs.mkdirSync(path.join(dir, "notes"));
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/workers",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
       [
         "pub struct Notes {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
         "",
-        "pub impl @bindings.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         "",
@@ -285,7 +284,7 @@ describe("generateMoonflareTypes", () => {
 
       const content = result.content;
       expect(content).toContain("struct AppEnv {");
-      expect(content).toContain("pub fn AppEnv::from(raw_env : @runtime.Env) -> AppEnv");
+      expect(content).toContain("pub fn AppEnv::from(raw_env : @workers.Env) -> AppEnv");
       expect(content).toContain("pub fn AppEnv::notes(self : AppEnv) -> NotesNamespace");
       expect(content).toContain("struct NotesNamespace {");
       expect(content).toContain("struct NotesStub {");
@@ -297,12 +296,14 @@ describe("generateMoonflareTypes", () => {
 
       // AppEnv accessor for text -> var_required (synchronous)
       expect(content).toContain(
-        "pub fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.CfError",
+        "pub fn AppEnv::greeting(self : AppEnv) -> String raise @workers.CfError",
       );
       expect(content).toContain('self.env.var_required("GREETING")');
-      // `@http` IS imported, so NotesStub::fetch_request is emitted alongside fetch.
-      expect(content).toContain("pub async fn NotesStub::fetch_request(");
-      expect(content).toContain("self.stub.fetch_request(req)");
+      // `@http` IS imported, so NotesStub::fetch takes unified `&@http.FetchInput` (no fetch_request).
+      expect(content).toContain("pub async fn NotesStub::fetch(");
+      expect(content).toContain("input : &@http.FetchInput,");
+      expect(content).toContain("self.stub.fetch(input, http_method?, headers?, body?)");
+      expect(content).not.toContain("fetch_request");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -328,7 +329,7 @@ describe("generateMoonflareTypes", () => {
     }
   });
 
-  it("fallback to @bindings.DurableObjectNamespace when the DO is not discovered", async () => {
+  it("fallback to @workers.DurableObjectNamespace when the DO is not discovered", async () => {
     const dir = createScratchPackage();
     try {
       // Rename the exportName to an undiscovered class.
@@ -343,7 +344,7 @@ describe("generateMoonflareTypes", () => {
         moduleName: "testprobe",
       });
       expect(result.content).toContain(
-        "pub fn AppEnv::notes(self : AppEnv) -> @bindings.DurableObjectNamespace",
+        "pub fn AppEnv::notes(self : AppEnv) -> @workers.DurableObjectNamespace",
       );
       // Typed stubs are still generated for every discovered DO, so the
       // accessor fallback is the generic namespace even though `NotesStub`
@@ -423,10 +424,10 @@ describe("generateMoonflareTypes", () => {
 // Real regression tests (Wave 2 hardening)
 // ---------------------------------------------------------------------------
 
-describe(".mbti parser parses all public functions in packages/moonflare/bindings/pkg.generated.mbti", () => {
+describe(".mbti parser parses all public functions in packages/moonflare/workers/pkg.generated.mbti", () => {
   it("parses 100% of public functions incl. tuple & labelled-optional params", () => {
     const text = fs.readFileSync(
-      path.join(ROOT, "packages", "moonflare", "bindings", "pkg.generated.mbti"),
+      path.join(ROOT, "packages", "moonflare", "workers", "pkg.generated.mbti"),
       "utf8",
     );
     const expectedCount = text
@@ -442,7 +443,7 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
     expect(serviceFetch).toBeTruthy();
     expect(serviceFetch.params).toEqual([
       "Self",
-      "String",
+      "&@http.FetchInput",
       "http_method? : String",
       "headers? : &@http.ToHeaders",
       "body? : Bytes",
@@ -454,7 +455,7 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
     );
     expect(stubFetch.params).toEqual([
       "Self",
-      "String",
+      "&@http.FetchInput",
       "http_method? : String",
       "headers? : &@http.ToHeaders",
       "body? : Bytes",
@@ -849,15 +850,15 @@ describe("source is authoritative over stale .mbti + static methods are excluded
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-counter-"));
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/workers",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "counter.mbt"),
       [
         "pub struct Counter {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         "pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {",
@@ -877,15 +878,15 @@ describe("source is authoritative over stale .mbti + static methods are excluded
       [
         'package "stale/counter"',
         "import {",
-        '  "jmorrell/moonflare/bindings",',
+        '  "jmorrell/moonflare/workers",',
         "}",
         "// Types and methods",
         "pub struct Counter {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
         "pub async fn Counter::increment(Self, String) -> String",
         "pub async fn Counter::deleted_method(Self) -> Int32",
-        "pub impl @bindings.DurableObject for Counter",
+        "pub impl @workers.DurableObject for Counter",
       ].join("\n"),
     );
     return dir;
@@ -943,8 +944,7 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
       [
         "import {",
         `  "jmorrell/moonflare_examples/${name}/notes",`,
-        '  "jmorrell/moonflare/bindings",',
-        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/workers",',
         '  "jmorrell/moonflare/http",',
         "}",
       ].join("\n"),
@@ -954,8 +954,8 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
       [
         "pub using @notes { type Notes }",
         "",
-        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-        '  let _ = @bindings.fetch("https://example.com")',
+        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+        '  let _ = @http.fetch("https://example.com")',
         "  let _ = (req, env, ctx)",
         "  @http.Response::not_found()",
         "}",
@@ -963,15 +963,15 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     );
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/workers",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
       [
         "pub struct Notes {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @bindings.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         'pub async fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {',
@@ -1060,20 +1060,20 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
 describe("moonfmt `with fn` trait impl syntax", () => {
   function createMoonfmtDo() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-moonfmt-"));
-    fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+    fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
     fs.writeFileSync(
       path.join(dir, "alarm.mbt"),
       [
         "pub struct Alarm {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @bindings.DurableObject for Alarm with fn init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Alarm with fn init(ctx, _env) {",
         "  { ctx, }",
         "}",
-        "pub impl @bindings.DurableObject for Alarm with fn alarm(self) {",
+        "pub impl @workers.DurableObject for Alarm with fn alarm(self) {",
         "  ignore(self)",
         "}",
-        "pub impl @bindings.DurableObject for Alarm with fn web_socket_message(self, _ws, _msg) {",
+        "pub impl @workers.DurableObject for Alarm with fn web_socket_message(self, _ws, _msg) {",
         "  ignore((self, _ws, _msg))",
         "}",
         "pub async fn Alarm::poke(self : Alarm, limit? : Int32) -> Int32 raise Error {",
@@ -1136,14 +1136,14 @@ describe("source is authoritative over stale .mbti (structural)", () => {
   it("drops deleted structs/traits and never rewrites Array[Int]/Int? from a stale .mbti", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-stale2-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
           "pub struct Counter {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
           "  { ctx, }",
           "}",
           "pub async fn Counter::items(self : Counter) -> Array[Int] raise Error {",
@@ -1162,15 +1162,15 @@ describe("source is authoritative over stale .mbti (structural)", () => {
         [
           'package "stale/counter2"',
           "pub struct Counter {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
           "pub struct Ghost {",
           "  x : Int32",
           "}",
           "pub async fn Counter::items(Self) -> Array[String]",
           "pub async fn Counter::maybe(Self, Int) -> Int",
-          "pub impl @bindings.DurableObject for Counter",
-          "pub impl @bindings.DurableObject for Ghost",
+          "pub impl @workers.DurableObject for Counter",
+          "pub impl @workers.DurableObject for Ghost",
         ].join("\n"),
       );
       const { durableObjects } = discoverPackage({
@@ -1192,14 +1192,14 @@ describe("source is authoritative over stale .mbti (structural)", () => {
   it("enriches bare Json → @json.Json but never changes Array[Int] → Array[String]", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-enrich-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
           "pub struct Counter {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
           "  { ctx, }",
           "}",
           "pub async fn Counter::get(self : Counter) -> Json raise Error {",
@@ -1217,11 +1217,11 @@ describe("source is authoritative over stale .mbti (structural)", () => {
         [
           'package "stale/counter3"',
           "pub struct Counter {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
           "pub async fn Counter::get(Self) -> @json.Json",
           "pub async fn Counter::tags(Self) -> Array[Int]",
-          "pub impl @bindings.DurableObject for Counter",
+          "pub impl @workers.DurableObject for Counter",
         ].join("\n"),
       );
       const { durableObjects } = discoverPackage({
@@ -1244,13 +1244,13 @@ describe("string literals & target gating do not leak into discovery", () => {
   it("ignores a string literal that looks like a handler/struct", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-str-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
           'let s = "pub async fn fetch(req, env : AppEnv, ctx)"',
           'let t = "pub struct Fake { x : Int }"',
-          'let u = "pub impl @bindings.DurableObject for Fake"',
+          'let u = "pub impl @workers.DurableObject for Fake"',
           "",
         ].join("\n"),
       );
@@ -1270,24 +1270,24 @@ describe("string literals & target gating do not leak into discovery", () => {
   it("excludes #cfg-gated items for other targets", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "gated.mbt"),
         [
           '#cfg(target="js")',
           "pub struct JsOnly {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
           '#cfg(target="js")',
-          "pub impl @bindings.DurableObject for JsOnly with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for JsOnly with init(ctx, _env) {",
           "  { ctx, }",
           "}",
           '#cfg(any(target="wasm", target="wasm-gc"))',
           "pub struct WasmOnly {",
-          "  ctx : @bindings.DurableObjectContext",
+          "  ctx : @workers.DurableObjectContext",
           "}",
           '#cfg(any(target="wasm", target="wasm-gc"))',
-          "pub impl @bindings.DurableObject for WasmOnly with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for WasmOnly with init(ctx, _env) {",
           "  { ctx, }",
           "}",
         ].join("\n"),
@@ -1325,8 +1325,7 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
     const imports = [
       '  "probe/notes",',
-      '  "jmorrell/moonflare/bindings",',
-      '  "jmorrell/moonflare/runtime",',
+      '  "jmorrell/moonflare/workers",',
       '  "jmorrell/moonflare/http",',
       '  "moonbitlang/core/json",',
     ];
@@ -1339,7 +1338,7 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
       path.join(dir, "worker.mbt"),
       [
         "pub using @notes { type Notes }",
-        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response {",
+        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {",
         "  let _ = (req, env, ctx)",
         "  @http.Response::not_found()",
         "}",
@@ -1348,15 +1347,15 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     fs.mkdirSync(path.join(dir, "notes"));
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/bindings",\n  "probe/models" @models,\n}\n',
+      'import {\n  "jmorrell/moonflare/workers",\n  "probe/models" @models,\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
       [
         "pub struct Notes {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @bindings.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         "pub async fn Notes::get_item(self : Notes) -> @models.Item raise Error {",
@@ -1409,8 +1408,7 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
         [
           "import {",
           '  "probe/library" @lib,',
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
           "}",
         ].join("\n"),
@@ -1418,7 +1416,7 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub async fn fetch(req : @http.Request, env : @lib.AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response {",
+          "pub async fn fetch(req : @http.Request, env : @lib.AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {",
           "  let _ = (req, env, ctx)",
           "  @http.Response::not_found()",
           "}",
@@ -1493,7 +1491,7 @@ describe("atomic wrapper dirs & generated-file marker", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(path.join(dir, "worker.mbt"), "// no handlers\n");
       fs.writeFileSync(path.join(dir, "moonflare.generated.mbt"), "// user-owned file\n");
@@ -1537,8 +1535,7 @@ describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
       [
         "import {",
         `  "jmorrell/moonflare_examples/${name}/notes",`,
-        '  "jmorrell/moonflare/bindings",',
-        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/workers",',
         '  "jmorrell/moonflare/http",',
         "}",
       ].join("\n"),
@@ -1547,23 +1544,23 @@ describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
       path.join(dir, "worker.mbt"),
       [
         "pub using @notes { type Notes }",
-        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-        '  let _ = @bindings.fetch("https://example.com")',
+        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+        '  let _ = @http.fetch("https://example.com")',
         "  let _ = (req, env, ctx)",
         "  @http.Response::not_found()",
         "}",
-        "pub async fn scheduled(event : @bindings.ScheduledEvent, env : AppEnv, ctx : @runtime.ExecutionContext) -> Unit raise Error {",
-        '  let _ = @bindings.fetch("https://example.com")',
+        "pub async fn scheduled(event : @workers.ScheduledEvent, env : AppEnv, ctx : @workers.ExecutionContext) -> Unit raise Error {",
+        '  let _ = @http.fetch("https://example.com")',
         "  let _ = (event, env, ctx)",
         "}",
         "pub struct Greeter {",
-        "  ctx : @runtime.ExecutionContext",
+        "  ctx : @workers.ExecutionContext",
         "}",
-        "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) {",
+        "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         "pub async fn Greeter::hello(self : Greeter, name : String, limit? : Int32) -> Json raise Error {",
-        '  let _ = @bindings.fetch("https://example.com")',
+        '  let _ = @http.fetch("https://example.com")',
         "  let _ = (self, name, limit)",
         "  Json::null()",
         "}",
@@ -1571,15 +1568,15 @@ describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
     );
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/workers",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
       [
         "pub struct Notes {",
-        "  ctx : @bindings.DurableObjectContext",
+        "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @bindings.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
         "  { ctx, }",
         "}",
         "pub async fn Notes::create_note(self : Notes, title : String, body : String, limit? : Int32) -> Json raise Error {",
@@ -1682,12 +1679,12 @@ describe("Wave 2 Round 4 hardening regressions", () => {
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-qual-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
-          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub struct Counter { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
           "pub async fn Counter::get_items(self : Counter, one : @current.Item) -> Array[@current.Item?] raise Error {",
           "  let _ = (self, one)",
           "  []",
@@ -1698,9 +1695,9 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "pkg.generated.mbti"),
         [
           'package "p/counter"',
-          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub struct Counter { ctx : @workers.DurableObjectContext }",
           "pub async fn Counter::get_items(Self, @old.Item) -> Array[@old.Item?]",
-          "pub impl @bindings.DurableObject for Counter",
+          "pub impl @workers.DurableObject for Counter",
         ].join("\n"),
       );
       const { durableObjects } = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir });
@@ -1715,12 +1712,12 @@ describe("Wave 2 Round 4 hardening regressions", () => {
   it("P1-R3-03: strict isReceiverParam rejects foreign @other.Counter, labelled/optional/defaulted, and untyped non-self", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-recv-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
-          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub struct Counter { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
           "pub fn Counter::from_other(other : @old.Counter) -> Int32 { let _ = other; 1 }",
           "pub fn Counter::labelled(self~ : Counter) -> Int32 { let _ = self; 1 }",
           "pub fn Counter::optional(self? : Counter) -> Int32 { let _ = self; 1 }",
@@ -1745,22 +1742,22 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
         [
-          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/http", "jmorrell/moonflare/runtime" }',
+          'import { "jmorrell/moonflare/workers", "jmorrell/moonflare/http", "jmorrell/moonflare/workers" }',
           'options(targets: { "js_only.mbt": ["js"], "non_js.mbt": ["not", "js"] })',
         ].join("\n"),
       );
       fs.writeFileSync(
         path.join(dir, "js_only.mbt"),
         [
-          "pub struct JsOnly { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for JsOnly with init(ctx, _env) { { ctx, } }",
+          "pub struct JsOnly { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for JsOnly with init(ctx, _env) { { ctx, } }",
         ].join("\n"),
       );
       fs.writeFileSync(
         path.join(dir, "non_js.mbt"),
         [
-          "pub struct NonJs { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for NonJs with init(ctx, _env) { { ctx, } }",
+          "pub struct NonJs { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for NonJs with init(ctx, _env) { { ctx, } }",
         ].join("\n"),
       );
       // Brace-less #cfg items in a_braceless.mbt MUST NOT swallow following items or next file b_live.mbt!
@@ -1785,7 +1782,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir, "b_live.mbt"),
         [
-          "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response {",
+          "pub async fn fetch(req : @http.Request, env : @workers.Env, ctx : @workers.ExecutionContext) -> @http.Response {",
           "  let _ = (req, env, ctx)",
           "  @http.Response::not_found()",
           "}",
@@ -1819,7 +1816,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
   it("P1-R3-05: masks nested MoonBit string interpolations in \"...\" and $|...", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-interp-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import { "jmorrell/moonflare/bindings" }\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import { "jmorrell/moonflare/workers" }\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
@@ -1837,27 +1834,27 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     }
   });
 
-  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, passes raw @runtime.Env to trait init, and rejects unresolved aliases", async () => {
+  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, passes raw @workers.Env to trait init, and rejects unresolved aliases", async () => {
     // 1. Subpackage imports @models (worker does NOT import @models): wrapper merges spec.importMap.
     const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-subimp-"));
     try {
       fs.writeFileSync(path.join(dir1, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir1, "moon.pkg"),
-        'import {\n  "probe/notes",\n  "jmorrell/moonflare/bindings",\n}\n',
+        'import {\n  "probe/notes",\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(path.join(dir1, "worker.mbt"), "pub using @notes { type Notes }\n");
       fs.mkdirSync(path.join(dir1, "notes"));
       fs.writeFileSync(
         path.join(dir1, "notes", "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "probe/models" @models,\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n  "probe/models" @models,\n}\n',
       );
       fs.writeFileSync(
         path.join(dir1, "notes", "notes.mbt"),
         [
           "pub struct LocalRow { id : Int32 }",
-          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Notes with init(ctx, _env : @runtime.Env) { { ctx, } }",
+          "pub struct Notes { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Notes with init(ctx, _env : @workers.Env) { { ctx, } }",
           "pub async fn Notes::get_item(self : Notes, item : @models.Item, row : LocalRow) -> LocalRow raise Error {",
           "  let _ = (self, item); row",
           "}",
@@ -1875,8 +1872,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
         const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
         expect(entry).toContain("@models.Item");
-        // DurableObject::init trait always takes @runtime.Env directly.
-        expect(entry).toContain("@bindings.DurableObject::init(ctx, env)");
+        // DurableObject::init trait always takes @workers.Env directly.
+        expect(entry).toContain("@workers.DurableObject::init(ctx, env)");
         expect(entry).not.toContain("AppEnv::from(env)");
         expect(pkg).toContain('"probe/models",');
         expect(pkg).toContain('"probe/notes",');
@@ -1893,11 +1890,11 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir2, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir2, "moon.pkg"),
-        'import {\n  "probe/library" @mf_user,\n  "jmorrell/moonflare/http",\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "probe/library" @mf_user,\n  "jmorrell/moonflare/http",\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir2, "worker.mbt"),
-        "pub async fn fetch(req : @http.Request, env : @mf_user.AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response {\n  let _ = (req, env, ctx)\n  @http.Response::not_found()\n}\n",
+        "pub async fn fetch(req : @http.Request, env : @mf_user.AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {\n  let _ = (req, env, ctx)\n  @http.Response::not_found()\n}\n",
       );
       const disc = discoverPackage({ moduleRoot: dir2, moduleName: "probe", pkgDir: dir2 });
       const wrapper = createZeroBoilerplateWrapper({
@@ -1932,8 +1929,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
           '  "probe/sub_a",',
           '  "probe/sub_b",',
           '  "probe/v2/models" @models,',
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json",',
           "}",
         ].join("\n"),
@@ -1945,26 +1941,26 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.mkdirSync(path.join(dir3, "sub_a"));
       fs.writeFileSync(
         path.join(dir3, "sub_a", "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "probe/v1/models" @models }\n',
+        'import { "jmorrell/moonflare/workers", "probe/v1/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(dir3, "sub_a", "a.mbt"),
         [
-          "pub struct DoA { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for DoA with init(ctx, _env) { { ctx, } }",
+          "pub struct DoA { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for DoA with init(ctx, _env) { { ctx, } }",
           "pub async fn DoA::get(self : DoA, item : @models.Item) -> @models.Item { let _ = self; item }",
         ].join("\n"),
       );
       fs.mkdirSync(path.join(dir3, "sub_b"));
       fs.writeFileSync(
         path.join(dir3, "sub_b", "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "probe/v2/models" @models }\n',
+        'import { "jmorrell/moonflare/workers", "probe/v2/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(dir3, "sub_b", "b.mbt"),
         [
-          "pub struct DoB { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for DoB with init(ctx, _env) { { ctx, } }",
+          "pub struct DoB { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for DoB with init(ctx, _env) { { ctx, } }",
           "pub async fn DoB::get(self : DoB, item : @models.Item) -> @models.Item { let _ = self; item }",
         ].join("\n"),
       );
@@ -1991,7 +1987,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir4, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir4, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/runtime" @rt,\n  "jmorrell/moonflare/http",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers" @rt,\n  "jmorrell/moonflare/http",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir4, "worker.mbt"),
@@ -2008,9 +2004,9 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       try {
         const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
         const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
-        const runtimeImports = pkg.split('"jmorrell/moonflare/runtime"').length - 1;
+        const runtimeImports = pkg.split('"jmorrell/moonflare/workers"').length - 1;
         expect(runtimeImports).toBe(1);
-        expect(entry).toContain("@runtime.AppEnv::from(raw_env)");
+        expect(entry).toContain("@workers.AppEnv::from(raw_env)");
         expect(entry).not.toContain("@rt.");
       } finally {
         wrapper.cleanup();
@@ -2023,12 +2019,12 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     const dir5 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-unres-"));
     try {
       fs.writeFileSync(path.join(dir5, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir5, "moon.pkg"), 'import { "jmorrell/moonflare/bindings" }\n');
+      fs.writeFileSync(path.join(dir5, "moon.pkg"), 'import { "jmorrell/moonflare/workers" }\n');
       fs.writeFileSync(
         path.join(dir5, "worker.mbt"),
         [
-          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub struct Counter { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
           "pub async fn Counter::boom(self : Counter, x : @ghost.Thing) -> @ghost.Thing { let _ = self; x }",
         ].join("\n"),
       );
@@ -2055,15 +2051,15 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "demo"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "jmorrell/cf_sys",\n  "moonbitlang/core/json",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n  "jmorrell/cf_sys",\n  "moonbitlang/core/json",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
-          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub struct Notes { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub struct Greeter { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
           'pub async fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
         ].join("\n"),
       );
@@ -2164,13 +2160,13 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         moduleRoot: dir,
         moduleName: "demo",
       });
-      expect(content).toContain("pub fn AppEnv::remote_ident(self : AppEnv) -> @bindings.ServiceFetcher");
-      expect(content).toContain("pub fn AppEnv::remote_quoted(self : AppEnv) -> @bindings.ServiceFetcher");
+      expect(content).toContain("pub fn AppEnv::remote_ident(self : AppEnv) -> @workers.ServiceFetcher");
+      expect(content).toContain("pub fn AppEnv::remote_quoted(self : AppEnv) -> @workers.ServiceFetcher");
       expect(content).toContain("pub fn AppEnv::local_nested_props(self : AppEnv) -> GreeterClient");
       expect(content).toContain("pub fn AppEnv::local_by_name(self : AppEnv) -> GreeterClient");
       expect(content).toContain("pub fn AppEnv::local_self(self : AppEnv) -> GreeterClient");
-      expect(content).toContain("pub fn AppEnv::remote_do_str(self : AppEnv) -> @bindings.DurableObjectNamespace");
-      expect(content).toContain("pub fn AppEnv::remote_do_ident(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      expect(content).toContain("pub fn AppEnv::remote_do_str(self : AppEnv) -> @workers.DurableObjectNamespace");
+      expect(content).toContain("pub fn AppEnv::remote_do_ident(self : AppEnv) -> @workers.DurableObjectNamespace");
       expect(content).toContain("pub fn AppEnv::local_do_name(self : AppEnv) -> NotesNamespace");
       expect(content).toContain("pub fn AppEnv::local_do_omitted(self : AppEnv) -> NotesNamespace");
       expect(content).toContain("pub fn AppEnv::nested_q(self : AppEnv) -> @cf_sys.Queue raise @cf_sys.CfError");
@@ -2184,7 +2180,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-hdr-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/runtime",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/workers",\n}\n');
       fs.writeFileSync(path.join(dir, "worker.mbt"), "// empty\n");
 
       // Legacy header from pre-R3 must upgrade cleanly.
@@ -2223,7 +2219,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       } catch (e) {
         errMsg = e.message;
       }
-      expect(errMsg).toContain('"jmorrell/moonflare/runtime" @runtime,');
+      expect(errMsg).toContain('"jmorrell/moonflare/workers" @workers,');
       expect(errMsg).not.toContain(" as @");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -2261,15 +2257,15 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       const modJson = path.join(rootDir, "moon.mod.json");
       fs.writeFileSync(modJson, JSON.stringify({ name: "ws" }));
       const workerPkg = path.join(workerDir, "moon.pkg");
-      fs.writeFileSync(workerPkg, 'import { "ws/apps/api/counter", "jmorrell/moonflare/bindings" }\n');
+      fs.writeFileSync(workerPkg, 'import { "ws/apps/api/counter", "jmorrell/moonflare/workers" }\n');
       const subPkg = path.join(subDir, "moon.pkg");
-      fs.writeFileSync(subPkg, 'import { "jmorrell/moonflare/bindings" }\n');
+      fs.writeFileSync(subPkg, 'import { "jmorrell/moonflare/workers" }\n');
       const cfCfg = path.join(workerDir, "cloudflare.config.ts");
       fs.writeFileSync(cfCfg, "export default { worker: { name: 'api' } };\n");
       fs.writeFileSync(path.join(workerDir, "worker.mbt"), "pub using @counter { type Counter }\n");
       fs.writeFileSync(
         path.join(subDir, "counter.mbt"),
-        "pub struct Counter { ctx : @bindings.DurableObjectContext }\npub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }\n",
+        "pub struct Counter { ctx : @workers.DurableObjectContext }\npub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }\n",
       );
 
       const { watchFiles } = discoverPackage({
@@ -2358,8 +2354,7 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
@@ -2368,11 +2363,11 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub struct Greeter { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
           'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
-          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub struct Notes { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
           'pub fn Notes::ping(self : Notes) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
@@ -2402,15 +2397,16 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         ].join("\n"),
       );
       const gen = await generateMoonflareTypes({ pkgDir: dir, target: "js" });
-      expect(gen.content).toContain("pub fn AppEnv::spread_svc(self : AppEnv) -> @bindings.ServiceFetcher");
-      expect(gen.content).toContain("pub fn AppEnv::spread_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
-      expect(gen.content).toContain("pub fn AppEnv::comp_svc(self : AppEnv) -> @bindings.ServiceFetcher");
-      expect(gen.content).toContain("pub fn AppEnv::comp_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      expect(gen.content).toContain("pub fn AppEnv::spread_svc(self : AppEnv) -> @workers.ServiceFetcher");
+      expect(gen.content).toContain("pub fn AppEnv::spread_do(self : AppEnv) -> @workers.DurableObjectNamespace");
+      expect(gen.content).toContain("pub fn AppEnv::comp_svc(self : AppEnv) -> @workers.ServiceFetcher");
+      expect(gen.content).toContain("pub fn AppEnv::comp_do(self : AppEnv) -> @workers.DurableObjectNamespace");
       // Local DO still gets typed namespace + fetch on stub returning @http.Response.
       expect(gen.content).toContain("pub fn AppEnv::local_do(self : AppEnv) -> NotesNamespace");
       expect(gen.content).toContain("pub async fn NotesStub::fetch(");
-      expect(gen.content).toContain("pub async fn NotesStub::fetch_request(");
-      expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError");
+      expect(gen.content).toContain("input : &@http.FetchInput,");
+      expect(gen.content).not.toContain("fetch_request");
+      expect(gen.content).toContain(") -> @http.Response raise @workers.CfError");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -2455,7 +2451,7 @@ describe("Wave 2 Round 5 hardening regressions", () => {
           "",
           "import {",
           '  "probe/notes",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           "}",
         ].join("\n") + "\n",
       );
@@ -2463,13 +2459,13 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       fs.mkdirSync(path.join(dir, "notes"));
       fs.writeFileSync(
         path.join(dir, "notes", "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "notes", "notes.mbt"),
         [
-          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub struct Notes { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
           "pub fn Notes::ping(self : Notes) -> String { let _ = self; \"pong\" }",
         ].join("\n") + "\n",
       );
@@ -2534,7 +2530,7 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "moonflare.generated.mbt"),
@@ -2676,8 +2672,7 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
@@ -2686,8 +2681,8 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Fetcher { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Fetcher with init(ctx, _env) { { ctx, } }",
+          "pub struct Fetcher { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Fetcher with init(ctx, _env) { { ctx, } }",
           "pub async fn Fetcher::fetch_http(self : Fetcher, url : String) -> Int32 raise Error {",
           "  let _ = (self, url); 200",
           "}",
@@ -2730,8 +2725,7 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/helper",',
           "}",
@@ -2748,8 +2742,8 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Svc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
           'pub fn Svc::echo(self : Svc, payload : @j.Json) -> String { let _ = (self, payload); @helper.greeting() }',
         ].join("\n") + "\n",
       );
@@ -2826,8 +2820,7 @@ describe("Wave 2 Round 7 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/sub",',
           "}",
@@ -2835,13 +2828,13 @@ describe("Wave 2 Round 7 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(subDir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct RemoteSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for RemoteSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct RemoteSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for RemoteSvc with init(ctx, _env) { { ctx, } }",
           'pub fn RemoteSvc::greet(self : RemoteSvc, who : String) -> String { let _ = self; who }',
         ].join("\n") + "\n",
       );
@@ -2892,8 +2885,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/sub",',
           "}",
@@ -2903,8 +2895,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @codec,',
           "}",
         ].join("\n") + "\n",
@@ -2912,8 +2903,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> String { let _ = (self, body); "ok" }',
         ].join("\n") + "\n",
       );
@@ -2964,8 +2955,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @codec,',
           '  "probe/sub" @sub,',
           "}",
@@ -2975,8 +2965,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "probe/custom" @codec,',
           "}",
         ].join("\n") + "\n",
@@ -2984,8 +2973,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> Unit { let _ = (self, body); () }",
         ].join("\n") + "\n",
       );
@@ -3023,8 +3012,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/custom" @json,',
           '  "probe/sub" @sub,',
@@ -3035,8 +3023,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "probe/custom" @json,',
           "}",
         ].join("\n") + "\n",
@@ -3044,8 +3031,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, body : @json.Json) -> String { let _ = (self, body); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3110,8 +3097,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "probe/custom" @json,',
           '  "probe/sub" @sub,',
           "}",
@@ -3121,8 +3107,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/custom" @json,',
           "}",
@@ -3131,8 +3116,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, s : String) -> @j.Json { let _ = (self, s); Json::null() }',
         ].join("\n") + "\n",
       );
@@ -3174,8 +3159,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "probe/custom" @j,',
           '  "probe/sub" @sub,',
           "}",
@@ -3185,8 +3169,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           "}",
         ].join("\n") + "\n",
@@ -3194,11 +3177,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "rpc.mbt"),
         [
-          "pub struct CounterDo { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for CounterDo with init(ctx, _env) { { ctx, } }",
+          "pub struct CounterDo { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for CounterDo with init(ctx, _env) { { ctx, } }",
           "pub fn CounterDo::add(self : CounterDo, n : Int) -> Int { let _ = self; n }",
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3253,8 +3236,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json",',
           '  "probe/custom" @j,',
           '  "probe/sub" @sub,',
@@ -3327,8 +3309,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirRev, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json",',
           '  "probe/custom" @j,',
           "}",
@@ -3338,8 +3319,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(customDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json" @j,',
           "}",
         ].join("\n") + "\n",
@@ -3348,8 +3328,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(customDir, "svc.mbt"),
         [
           "pub struct Payload { v : String } derive(ToJson, FromJson)",
-          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, body : Payload, meta : @j.Json) -> Payload { let _ = (self, meta); body }",
         ].join("\n") + "\n",
       );
@@ -3407,8 +3387,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirSib, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "probe/sub1",',
           '  "probe/sub2",',
           "}",
@@ -3416,25 +3395,25 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(sub1, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "moonbitlang/core/json" @j }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub1, "do1.mbt"),
         [
-          "pub struct Do1 { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Do1 with init(ctx, _env) { { ctx, } }",
+          "pub struct Do1 { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Do1 with init(ctx, _env) { { ctx, } }",
           "pub fn Do1::echo(self : Do1, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(sub2, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "probe/custom" @j }\n',
+        'import { "jmorrell/moonflare/workers", "probe/custom" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub2, "do2.mbt"),
         [
-          "pub struct Do2 { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Do2 with init(ctx, _env) { { ctx, } }",
+          "pub struct Do2 { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Do2 with init(ctx, _env) { { ctx, } }",
           "pub fn Do2::ping(self : Do2, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3474,13 +3453,13 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirOptSpread, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirOptSpread, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" }\n',
       );
       fs.writeFileSync(
         path.join(dirOptSpread, "worker.mbt"),
         [
-          "pub struct Svc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
           'pub fn Svc::ping(self : Svc) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
@@ -3539,30 +3518,30 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirMultiJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirMultiJson, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/workers", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @j }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
         [
           "pub struct Item { id : String } derive(ToJson, FromJson)",
-          "pub struct Svc1 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc1 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, s : String) -> @j.Json { let _ = (self, s); Json::null() }",
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @j, "moonbitlang/core/json" @codec }\n',
+        'import { "jmorrell/moonflare/workers", "probe/sub1" @j, "moonbitlang/core/json" @codec }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
         [
-          "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc2 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
           "pub fn Svc2::echo(self : Svc2, item : @j.Item) -> @codec.Json { let _ = (self, item); Json::null() }",
         ].join("\n") + "\n",
       );
@@ -3602,17 +3581,17 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirPrivJ, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirPrivJ, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @j, "probe/sub" }\n',
       );
       fs.writeFileSync(
         path.join(sub, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/custom" @j }\n',
+        'import { "jmorrell/moonflare/workers", "probe/custom" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub, "svc.mbt"),
         [
-          "pub struct Svc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
           "pub fn Svc::echo(self : Svc, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3672,29 +3651,29 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirJson, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/workers", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @http }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
         [
-          "pub struct Svc1 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc1 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, v : @http.Json) -> @http.Json { let _ = self; v }",
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
         [
-          "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc2 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
           'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3731,17 +3710,17 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         fs.writeFileSync(path.join(dirPro, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
         fs.writeFileSync(
           path.join(dirPro, "moon.pkg"),
-          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+          'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @j, "probe/sub" }\n',
         );
         fs.writeFileSync(
           path.join(subDir, "moon.pkg"),
-          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/custom" @j }\n',
+          'import { "jmorrell/moonflare/workers", "probe/custom" @j }\n',
         );
         fs.writeFileSync(
           path.join(subDir, "svc.mbt"),
           [
-            "pub struct Svc { ctx : @runtime.ExecutionContext }",
-            "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+            "pub struct Svc { ctx : @workers.ExecutionContext }",
+            "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
             'pub fn Svc::echo(self : Svc, item : @j.Item) -> String { let _ = (self, item); "ok" }',
           ].join("\n") + "\n",
         );
@@ -3785,29 +3764,29 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirAlias, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/workers", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @http }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
         [
-          "pub struct Svc1 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc1 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, v : @http .Json, s : String) -> @http .Json { let _ = (self, s); v }",
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
         [
-          "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc2 { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
           'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3831,7 +3810,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       // 2. Adding probe/models + core/json @codec lets generateMoonflareTypes pick @codec (never @http).
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models, "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @codec, "probe/models" @models, "probe/sub1" @json, "probe/sub2" }\n',
       );
       const gen = await generateMoonflareTypes({ pkgDir: dirAlias, moduleRoot: dirAlias, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@codec.from_json");
@@ -3842,7 +3821,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirAlias, "worker.mbt"), "pub using @json { type Svc1 }\n");
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json }\n',
+        'import { "jmorrell/moonflare/workers", "probe/sub1" @json }\n',
       );
       const discSyn = discoverPackage({ moduleRoot: dirAlias, moduleName: "probe", pkgDir: dirAlias, target: "js" });
       const wrapSyn = createZeroBoilerplateWrapper({
@@ -3879,8 +3858,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirWs, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           '  "probe/models" @models,',
@@ -3890,13 +3868,13 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(subDir, "moon.pkg"),
-        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http, "probe/models" @m }\n',
+        'import { "jmorrell/moonflare/workers", "moonbitlang/core/json" @http, "probe/models" @m }\n',
       );
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct Svc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
           "pub fn Svc::echo(self : Svc, v : @http . Json, box : @m\n  .Box[Json]) -> @http . Json { let _ = (self, box); v }",
         ].join("\n") + "\n",
       );
@@ -3904,8 +3882,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirWs, "worker.mbt"),
         [
           "pub using @sub { type Svc }",
-          "pub struct RootDo { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for RootDo with init(ctx, _env) { { ctx, } }",
+          "pub struct RootDo { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for RootDo with init(ctx, _env) { { ctx, } }",
           "pub fn RootDo::get(self : RootDo, b : @models.Box[Json]) -> @models.Box[Json] { let _ = self; b }",
         ].join("\n") + "\n",
       );
@@ -3942,8 +3920,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
-          "pub struct Svc { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub struct Svc { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
           "pub fn Svc::echo(self : Svc, v : @http . Json) -> @http . Json { let _ = self; v }",
         ].join("\n") + "\n",
       );
@@ -3967,8 +3945,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
@@ -3978,14 +3955,14 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub struct Counter { ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
           "pub async fn Counter::increment(self : Counter, delta : Int32) -> Int32 raise Error {",
           "  let _ = (self, delta)",
           "  0",
           "}",
-          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub struct Greeter { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
           "pub async fn Greeter::fetch(self : Greeter, _req : @http.Request) -> @http.Response {",
           "  let _ = self",
           "  @http.Response::not_found()",
@@ -4037,9 +4014,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         userAlias: "mf_user",
       });
       const init = rendered.initLines.join("\n");
-      expect(init).toContain("@bindings.on_service_fetch(\"Greeter\"");
+      expect(init).toContain("@workers.on_service_fetch(\"Greeter\"");
       expect(init).toContain("@mf_user.Greeter::fetch(inst, req)");
-      expect(init).toContain("@bindings.on_service_rpc(\"Greeter\"");
+      expect(init).toContain("@workers.on_service_rpc(\"Greeter\"");
 
       const gen = await generateMoonflareTypes({
         pkgDir: dir,
@@ -4050,30 +4027,29 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       });
       expect(gen.content).toContain("struct AppExports {");
       expect(gen.content).toContain(
-        "pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports",
+        "pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports",
       );
       expect(gen.content).toContain(
         "pub fn AppExports::counter(self : AppExports) -> CounterNamespace",
       );
       expect(gen.content).toContain(
-        '@bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter")',
+        '@workers.DurableObjectNamespace::from_exports(self.ctx, "Counter")',
       );
       expect(gen.content).toContain(
         "pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient",
       );
       expect(gen.content).toContain(
-        '@bindings.ServiceFetcher::from_exports(self.ctx, "Greeter", props?)',
+        '@workers.ServiceFetcher::from_exports(self.ctx, "Greeter", props?)',
       );
       expect(gen.content).not.toContain("AppExports::gone");
       expect(gen.content).toContain(
         "pub async fn GreeterClient::fetch(",
       );
+      expect(gen.content).toContain("input : &@http.FetchInput,");
+      expect(gen.content).not.toContain("fetch_request");
+      expect(gen.content).toContain(") -> @http.Response raise @workers.CfError {");
       expect(gen.content).toContain(
-        "pub async fn GreeterClient::fetch_request(",
-      );
-      expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError {");
-      expect(gen.content).toContain(
-        "pub fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.CfError {",
+        "pub fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @workers.CfError {",
       );
       expect(gen.content).toContain('self.env.var_json("FEATURE_FLAGS")');
     } finally {
@@ -4090,8 +4066,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "moonbitlang/core/json",',
           "}",
         ].join("\n") + "\n",
@@ -4100,15 +4075,15 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "worker.mbt"),
         [
           "pub struct OrderWorkflow {",
-          "  ctx : @runtime.ExecutionContext",
+          "  ctx : @workers.ExecutionContext",
           "}",
-          "pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for OrderWorkflow with init(ctx, _env) {",
           "  { ctx, }",
           "}",
           "pub async fn OrderWorkflow::run(",
           "  self : OrderWorkflow,",
-          "  event : @bindings.WorkflowEvent,",
-          "  step : @bindings.WorkflowStep,",
+          "  event : @workers.WorkflowEvent,",
+          "  step : @workers.WorkflowStep,",
           ") -> Json raise Error {",
           "  let _ = (self, event)",
           "  step.do_step(\"done\", async fn(_ctx) { Json::null() })",
@@ -4156,9 +4131,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         userAlias: "mf_user",
       });
       const init = rendered.initLines.join("\n");
-      expect(init).toContain('@bindings.on_workflow_run("OrderWorkflow"');
+      expect(init).toContain('@workers.on_workflow_run("OrderWorkflow"');
       expect(init).toContain(
-        "let inst : @mf_user.OrderWorkflow = @bindings.WorkflowEntrypoint::init(ctx, env)",
+        "let inst : @mf_user.OrderWorkflow = @workers.WorkflowEntrypoint::init(ctx, env)",
       );
       expect(init).toContain(
         "let res = @mf_user.OrderWorkflow::run(inst, event, step)",
@@ -4187,7 +4162,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "worker.mbt"),
         [
           "pub struct BrokenWorkflow {}",
-          "pub impl @bindings.WorkflowEntrypoint for BrokenWorkflow with init(_ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for BrokenWorkflow with init(_ctx, _env) {",
           "  BrokenWorkflow::{ }",
           "}",
         ].join("\n") + "\n",
@@ -4214,8 +4189,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         [
           "import {",
           '  "probe/workflows",',
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           "}",
         ].join("\n"),
       );
@@ -4225,8 +4199,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "workflows", "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           "}",
         ].join("\n"),
       );
@@ -4234,10 +4207,10 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "workflows", "workflow.mbt"),
         [
           "pub struct RemoteWorkflow {}",
-          "pub impl @bindings.WorkflowEntrypoint for RemoteWorkflow with init(_ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for RemoteWorkflow with init(_ctx, _env) {",
           "  RemoteWorkflow::{ }",
           "}",
-          "pub async fn RemoteWorkflow::run(self : RemoteWorkflow, _event : @bindings.WorkflowEvent, _step : @bindings.WorkflowStep) -> Json raise Error {",
+          "pub async fn RemoteWorkflow::run(self : RemoteWorkflow, _event : @workers.WorkflowEvent, _step : @workers.WorkflowStep) -> Json raise Error {",
           "  let _ = self",
           "  Json::null()",
           "}",
@@ -4268,8 +4241,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/cf_sys",',
           '  "moonbitlang/core/json",',
           "}",
@@ -4278,8 +4250,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
-          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub struct Greeter { ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
           'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
         ].join("\n") + "\n",
       );
@@ -4402,7 +4374,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       // user to add `"jmorrell/moonflare/cf" @cf,` to moon.pkg.
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n  "moonbitlang/core/json",\n}\n',
       );
       await expect(
         generateMoonflareTypes({
@@ -4456,7 +4428,7 @@ describe("jmorrell/moonflare/cf single-dependency Worker re-export", () => {
           "import {",
           '  "jmorrell/moonflare/cf",',
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           "}",
           "",
         ].join("\n"),
@@ -4483,7 +4455,7 @@ describe("jmorrell/moonflare/cf single-dependency Worker re-export", () => {
           "pub async fn fetch(",
           "  req : @http.Request,",
           "  env : AppEnv,",
-          "  _ctx : @runtime.ExecutionContext,",
+          "  _ctx : @workers.ExecutionContext,",
           ") -> @http.Response raise Error {",
           "  match env.kv().get_text(req.url.pathname) {",
           "    Some(v) => @http.Response::text(v)",
@@ -4527,8 +4499,7 @@ describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", 
         [
           "import {",
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           "}",
         ].join("\n"),
       );
@@ -4537,16 +4508,16 @@ describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", 
         [
           "pub fn fetch(",
           "  _req : @http.Request,",
-          "  _env : @runtime.Env,",
-          "  _ctx : @runtime.ExecutionContext,",
+          "  _env : @workers.Env,",
+          "  _ctx : @workers.ExecutionContext,",
           ") -> @http.Response {",
           '  @http.Response::text("sync ok")',
           "}",
           "",
           "pub fn tail(",
-          "  events : Array[@bindings.TailEvent],",
-          "  _env : @runtime.Env,",
-          "  _ctx : @runtime.ExecutionContext,",
+          "  events : Array[@workers.TailEvent],",
+          "  _env : @workers.Env,",
+          "  _ctx : @workers.ExecutionContext,",
           ") -> Unit {",
           "  let _ = events.length()",
           "}",
@@ -4599,10 +4570,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/cf",',
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json",',
           "}",
           "",
@@ -4673,9 +4643,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct MyDo {",
-          "  _ctx : @bindings.DurableObjectContext",
+          "  _ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @bindings.DurableObject for MyDo with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for MyDo with init(ctx, _env) {",
           "  { _ctx: ctx }",
           "}",
           "pub fn MyDo::ping(self : MyDo) -> String {",
@@ -4684,12 +4654,12 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "}",
           "",
           "pub struct MyWf {",
-          "  _env : @runtime.Env",
+          "  _env : @workers.Env",
           "}",
-          "pub impl @bindings.WorkflowEntrypoint for MyWf with init(_ctx, env) {",
+          "pub impl @workers.WorkflowEntrypoint for MyWf with init(_ctx, env) {",
           "  { _env: env }",
           "}",
-          "pub async fn MyWf::run(self : MyWf, _event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error {",
+          "pub async fn MyWf::run(self : MyWf, _event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error {",
           "  ignore(self)",
           '  step.sleep("wait", "1 second")',
           '  Json::string("ok")',
@@ -4698,7 +4668,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub async fn fetch(",
           "  _req : @http.Request,",
           "  env : AppEnv,",
-          "  _ctx : @runtime.ExecutionContext,",
+          "  _ctx : @workers.ExecutionContext,",
           ") -> @http.Response raise Error {",
           "  let _ : @cf.AgentMemoryNamespace = env.agent_memory()",
           "  let _ : @cf.Ai = env.ai()",
@@ -4707,7 +4677,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "  let _ : @cf.AnalyticsEngineDataset = env.ae()",
           "  let _ : @cf.AnalyticsSQLBinding = env.analytics_sql()",
           "  let _ : @cf.Artifacts = env.artifacts()",
-          "  let _ : @bindings.ServiceFetcher = env.assets()",
+          "  let _ : @workers.ServiceFetcher = env.assets()",
           "  let _ : @cf.BrowserRun = env.browser()",
           "  let _ : @cf.D1Database = env.db()",
           "  let _ : @cf.DispatchNamespace = env.dispatch()",
@@ -4739,7 +4709,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "  let _ : @cf.WorkerVersionMetadata = env.version()",
           "  let _ : @cf.Fetcher = env.vpc_net()",
           "  let _ : @cf.Fetcher = env.vpc_svc()",
-          "  let _ : @bindings.ServiceFetcher = env.svc()",
+          "  let _ : @workers.ServiceFetcher = env.svc()",
           "  let _ : @cf.WorkerLoader = env.loader()",
           "  let _ : @cf.Workflow = env.wf()",
           '  @http.Response::text("all-41-ok")',
@@ -4805,7 +4775,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
     try {
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
@@ -4878,9 +4848,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json",',
           "}",
           "",
@@ -4906,12 +4875,12 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct EnrichEvents {",
-          "  _env : @runtime.Env",
+          "  _env : @workers.Env",
           "}",
-          "pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {",
+          "pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {",
           "  { _env: env }",
           "}",
-          "pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with run(self, records, metadata) {",
+          "pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents with run(self, records, metadata) {",
           "  ignore(self)",
           "  let out : Array[Json] = []",
           "  for rec in records {",
@@ -4924,7 +4893,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "  }",
           "  out",
           "}",
-          "pub fn fetch(_req : @http.Request, _env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
+          "pub fn fetch(_req : @http.Request, _env : @workers.Env, _ctx : @workers.ExecutionContext) -> @http.Response {",
           '  @http.Response::text("ok")',
           "}",
           "",
@@ -5038,9 +5007,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
           "}",
           "",
         ].join("\n"),
@@ -5049,19 +5017,19 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter {",
-          "  _ctx : @bindings.DurableObjectContext",
+          "  _ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
           "  { _ctx: ctx }",
           "}",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) {",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) {",
           "  cfg.retryable(Counter::get_count)",
           "}",
           "pub fn Counter::get_count(self : Counter) -> Int {",
           "  ignore(self)",
           "  42",
           "}",
-          "pub fn fetch(_req : @http.Request, _env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
+          "pub fn fetch(_req : @http.Request, _env : @workers.Env, _ctx : @workers.ExecutionContext) -> @http.Response {",
           '  @http.Response::text("ok")',
           "}",
           "",
@@ -5090,13 +5058,13 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "pub impl @bindings.DurableObject for Counter with fetch(_self, _req) {",
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with fetch(_self, _req) {",
           '  @http.Response::text("counter")',
           "}",
-          "pub impl @bindings.DurableObject for Counter with alarm(_self) { () }",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) {",
+          "pub impl @workers.DurableObject for Counter with alarm(_self) { () }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) {",
           "  cfg",
           "    ..retryable((Counter::get_count, Counter::get_stats))",
           "    ..retryable((s : Counter) => s.search())",
@@ -5127,9 +5095,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::does_not_exist) }",
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::does_not_exist) }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5146,9 +5114,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          'pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable("get_count") }',
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          'pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable("get_count") }',
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5165,9 +5133,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable_fetch() }",
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable_fetch() }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5184,9 +5152,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable_alarm() }",
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable_alarm() }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5203,9 +5171,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::helper) }",
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::helper) }",
           "fn Counter::helper(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5255,10 +5223,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/workers",',
           '  "jmorrell/moonflare/cf",',
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
           "}",
           "",
         ].join("\n"),
@@ -5266,18 +5233,18 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub struct DemoWf { _env : @runtime.Env }",
-          "pub impl @bindings.WorkflowEntrypoint for DemoWf with init(_ctx, env) { { _env: env } }",
-          "pub async fn DemoWf::run(self : DemoWf, _event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error {",
+          "pub struct DemoWf { _env : @workers.Env }",
+          "pub impl @workers.WorkflowEntrypoint for DemoWf with init(_ctx, env) { { _env: env } }",
+          "pub async fn DemoWf::run(self : DemoWf, _event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error {",
           "  ignore(self)",
           '  let _ = step.do_step("fail-fast", (_step_ctx) => {',
           '    let _ = self._env.var_opt("UNUSED")',
-          '    raise @bindings.NonRetryableError("stop now")',
+          '    raise @workers.NonRetryableError("stop now")',
           "  })",
           '  Json::string("ok")',
           "}",
-          "pub async fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-          '  @runtime.wait_until(fn() { let _ = env.var_opt("BG") })',
+          "pub async fn fetch(_req : @http.Request, env : @workers.Env, _ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+          '  @workers.wait_until(fn() { let _ = env.var_opt("BG") })',
           '  let msg = @cf.EmailMessage::new("a@example.com", "b@example.com", "Subject: hi\\r\\n\\r\\nhello")',
           '  let mailer = @cf.SendEmail::from_env(env, "MAILER")',
           "  let _ = mailer.send_email(msg)",
@@ -5304,7 +5271,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
     }
   });
 
-  it("emits cloudflare:workers when only @runtime.wait_until is used without @cf", async () => {
+  it("emits cloudflare:workers when only @workers.wait_until is used without @cf", async () => {
     const workDir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-runtime-wait-until-")),
     );
@@ -5338,7 +5305,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         [
           "import {",
           '  "jmorrell/moonflare/http",',
-          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/workers",',
           "}",
           "",
         ].join("\n"),
@@ -5346,8 +5313,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
-          "pub fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
-          '  @runtime.wait_until(fn() { let _ = env.var_opt("BG") })',
+          "pub fn fetch(_req : @http.Request, env : @workers.Env, _ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+          '  @workers.wait_until(fn() { let _ = env.var_opt("BG") })',
           '  @http.Response::text("bg-ok")',
           "}",
           "",
@@ -5370,14 +5337,14 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
     try {
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/workers",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
-          "pub struct Dual { _env : @runtime.Env }",
-          "pub impl @bindings.WorkerEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
-          "pub impl @bindings.PipelineTransformationEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
+          "pub struct Dual { _env : @workers.Env }",
+          "pub impl @workers.WorkerEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
+          "pub impl @workers.PipelineTransformationEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
           "",
         ].join("\n"),
       );
@@ -5690,6 +5657,117 @@ describe("@cloudflare/config resolution under local file: symlinks", () => {
       expect(findCloudflareConfig(path.join(projB, "src"))).toBeNull();
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("generated typed DO stubs and Service clients accept String, Url, and Request via unified &@http.FetchInput", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-fetch-input-codegen-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "fetch_input_probe"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/workers",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "fetch_input_probe",',
+          '    entrypoint: "./worker.mbt",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          '      ECHO_DO: bindings.durableObject({ worker: "fetch_input_probe", exportName: "EchoDo" }),',
+          '      ECHO_SVC: bindings.worker({ worker: "fetch_input_probe", exportName: "EchoSvc" }),',
+          "    },",
+          "    exports: {",
+          '      EchoDo: exports.durableObject({ storage: "sqlite" }),',
+          "      EchoSvc: exports.worker(),",
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct EchoDo { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for EchoDo with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for EchoDo with fetch(_self, req) { @http.Response::text(req.http_method.to_string()) }",
+          "",
+          "pub struct EchoSvc { _ctx : @workers.ExecutionContext }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { _ctx: ctx } }",
+          "pub fn EchoSvc::fetch(_self : EchoSvc, req : @http.Request) -> @http.Response { @http.Response::text(req.http_method.to_string()) }",
+          "",
+          "pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+          '  let stub = env.echo_do().get_by_name("main")',
+          "  let svc = env.echo_svc()",
+          "  match req.url.pathname {",
+          '    "/do/req" => stub.fetch(req)',
+          '    "/do/url" => stub.fetch(@http.Url::parse("https://do/ping"))',
+          '    "/do/override" => stub.fetch(req, http_method="PUT", headers=[("x-ovr", "1")])',
+          '    "/svc/req" => svc.fetch(req)',
+          '    "/svc/str" => svc.fetch("https://svc/ping")',
+          '    "/svc/override" => svc.fetch(req, http_method="PATCH", headers=[("x-ovr", "2")])',
+          "    _ => @http.Response::not_found()",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const gen = await generateMoonflareTypes({
+        pkgDir: appDir,
+        moduleRoot: appDir,
+        moduleName: "fetch_input_probe",
+      });
+      expect(gen.content).toContain("pub async fn EchoDoStub::fetch(");
+      expect(gen.content).toContain("pub async fn EchoSvcClient::fetch(");
+      expect(gen.content).toContain("input : &@http.FetchInput,");
+      expect(gen.content).not.toContain("fetch_request");
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflare({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain('export const EchoDo = __mf_createNativeDurableObjectClass("EchoDo"');
+      expect(jsOut).toContain('export const EchoSvc = __mf_createNativeWorkerEntrypointClass("EchoSvc"');
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
     }
   });
 });

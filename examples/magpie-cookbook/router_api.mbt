@@ -54,8 +54,8 @@ fn extract_bearer_token(req : @http.Request) -> String? {
 pub async fn require_auth(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
-  next : async (@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response,
+  ctx : @workers.ExecutionContext,
+  next : async (@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response,
 ) -> @http.Response raise Error {
   let token = match extract_bearer_token(req) {
     Some(t) => t
@@ -81,14 +81,14 @@ pub async fn require_auth(
 }
 
 ///|
-/// Fetch a remote preview using `@bindings.fetch` with Cloudflare-specific
+/// Fetch a remote preview using `@http.fetch` with Cloudflare-specific
 /// `RequestInitCfProperties` caching hints and typed `Response::read_json_as()`.
 pub async fn fetch_link_preview(
   target_url : String,
   env : AppEnv,
 ) -> LinkPreview raise Error {
   let api_key = env.preview_api_key()
-  let resp = @bindings.fetch(
+  let resp = @http.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
     http_method="GET",
     headers={
@@ -111,7 +111,7 @@ pub async fn fetch_link_preview(
 }
 
 ///|
-/// Forward an incoming `@http.Request` through `@bindings.fetch_request` with
+/// Forward an incoming `@http.Request` through `@http.fetch` with
 /// Cloudflare cache hints while inspecting typed `IncomingRequestCfProperties`.
 pub async fn proxy_with_edge_metadata(
   req : @http.Request,
@@ -121,7 +121,7 @@ pub async fn proxy_with_edge_metadata(
   let country = cf.country.unwrap_or("XX")
   let proto = cf.http_protocol.unwrap_or("HTTP/1.1")
 
-  let upstream = @bindings.fetch_request(
+  let upstream = @http.fetch(
     req,
     cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
     timeout_ms=10_000,
@@ -143,7 +143,7 @@ pub async fn proxy_with_edge_metadata(
 pub async fn handle_import_upload(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let user = match req.get_local(auth_user_key) {
     Some(u) => u
@@ -227,7 +227,7 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
       }
       let rest = req.param("rest").unwrap_or("")
       let archive = env.user_archive().get_by_name(user.id)
-      archive.fetch_request(req.with_pathname("/" + rest))
+      archive.fetch(req.with_pathname("/" + rest))
     })
     // Save a bookmark via typed DO RPC and return 201 with &ToHeaders map literal
     .post("/articles", async fn(req, env, _ctx) {
@@ -301,7 +301,7 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
     @http.Response::json({ "error": "Not found" }, status=404)
   })
   .on_error(fn(_req, _env, _ctx, err) {
-    @runtime.log_error("magpie.unhandled_error", data=Json::string("\{err}"))
+    @workers.log_error("magpie.unhandled_error", data=Json::string("\{err}"))
     @http.Response::json({ "error": "Internal server error" }, status=500)
   })
 }
@@ -317,7 +317,7 @@ let magpie_app : @router.Router[AppEnv] = build_magpie_router()
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   magpie_app.handle(req, env, ctx)
 }

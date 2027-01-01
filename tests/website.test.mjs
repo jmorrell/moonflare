@@ -159,10 +159,10 @@ describe("MoonFlare Astro Starlight docs site", () => {
     expect(warningHits).toEqual([]);
   });
 
-  it("contains zero stale removed @bindings.*, TestEnv mock, or dropped Wasm/Bridge-A references", () => {
+  it("contains zero stale removed @runtime/@bindings, fetch_request, TestEnv mock, or dropped Wasm/Bridge-A references", () => {
     const mdxFiles = walkFiles(DOCS_DIR, ".mdx");
     const stalePattern =
-      /@bindings\.(kv|d1|r2|queue|ai|vectorize|hyperdrive|analytics_engine|rate_limiter|cache_default|cache_open|fetch_stream)\b|\.(with_kv|with_r2|with_d1_mock|with_queue|with_cache|fetch_http)\(|moonflareJs|moonflareWasm|vite\/wasm|vite\/js|DurableObjectRequest|DurableObjectResponse|FetchResponse|StreamingFetchResponse|host_ffi|wasm-engine/;
+      /jmorrell\/moonflare\/(?:runtime|bindings)\b|@(?:runtime|bindings)\b|\bfetch_request\b|\.(with_kv|with_r2|with_d1_mock|with_queue|with_cache|fetch_http)\(|moonflareJs|moonflareWasm|vite\/wasm|vite\/js|DurableObjectRequest|DurableObjectResponse|FetchResponse|StreamingFetchResponse|host_ffi|wasm-engine/;
     const hits = [];
     for (const file of mdxFiles) {
       const text = fs.readFileSync(file, "utf8");

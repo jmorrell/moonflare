@@ -55,12 +55,12 @@ pub(all) struct ResizeImageProps {
 /// upserts into Vectorize, optionally waits for an approval event, and records
 /// spans with `@cf.tracing()`.
 pub struct EnrichArticleWorkflow {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 
 ///|
-pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
+pub impl @workers.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
   ctx,
   env,
 ) {
@@ -70,8 +70,8 @@ pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
 ///|
 pub async fn EnrichArticleWorkflow::run(
   self : EnrichArticleWorkflow,
-  event : @bindings.WorkflowEvent,
-  step : @bindings.WorkflowStep,
+  event : @workers.WorkflowEvent,
+  step : @workers.WorkflowStep,
 ) -> Json raise Error {
   let params : EnrichArticleParams = event.payload_as()
 
@@ -84,7 +84,7 @@ pub async fn EnrichArticleWorkflow::run(
 
     let extracted : ExtractedArticleStep = step.do_step_as(
       "fetch-and-archive",
-      config=@bindings.WorkflowStepConfig::new(
+      config=@workers.WorkflowStepConfig::new(
         retries_limit=3,
         retries_delay="5 seconds",
         retries_backoff="exponential",
@@ -94,13 +94,13 @@ pub async fn EnrichArticleWorkflow::run(
         if !params.url.has_prefix("https://") &&
           !params.url.has_prefix("http://") {
           // Permanent validation failure — skip retries immediately.
-          raise @bindings.NonRetryableError(
+          raise @workers.NonRetryableError(
             "Unsupported URL scheme: \{params.url}",
           )
         }
-        let resp = @bindings.fetch(params.url, timeout_ms=10_000)
+        let resp = @http.fetch(params.url, timeout_ms=10_000)
         if resp.status == 404 || resp.status == 410 {
-          raise @bindings.NonRetryableError(
+          raise @workers.NonRetryableError(
             "Origin returned permanent HTTP \{resp.status}",
           )
         }
@@ -147,7 +147,7 @@ pub async fn EnrichArticleWorkflow::run(
         })
       let vector = match emb.data.get(0) {
         Some(v) => v
-        None => raise @bindings.NonRetryableError("AI returned empty embedding")
+        None => raise @workers.NonRetryableError("AI returned empty embedding")
       }
       let mutation = self
         .env
@@ -238,9 +238,9 @@ pub async fn enqueue_reindex_jobs(
 
 ///|
 pub async fn handle_reindex_batch(
-  batch : @bindings.MessageBatch,
+  batch : @workers.MessageBatch,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
@@ -311,12 +311,12 @@ pub async fn generate_cover_image(
 /// in `ctx.props()`, resizes an R2 image stream via Cloudflare Images, and returns
 /// a cacheable response.
 pub struct ResizeImage {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 
 ///|
-pub impl @bindings.WorkerEntrypoint for ResizeImage with fn init(ctx, env) {
+pub impl @workers.WorkerEntrypoint for ResizeImage with fn init(ctx, env) {
   { ctx, env: AppEnv::from(env), }
 }
 
@@ -359,12 +359,12 @@ pub async fn ResizeImage::fetch(
 /// `WorkerEntrypoint` modeled on Magpie's `CachedSession` supporting RPC
 /// invalidation via `@cf.cache().purge(...)`.
 pub struct CachedSession {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 
 ///|
-pub impl @bindings.WorkerEntrypoint for CachedSession with fn init(ctx, env) {
+pub impl @workers.WorkerEntrypoint for CachedSession with fn init(ctx, env) {
   { ctx, env: AppEnv::from(env), }
 }
 
@@ -380,7 +380,7 @@ pub async fn CachedSession::invalidate(
 ///|
 /// Register manual Service RPC dispatch when not using Vite auto-discovery.
 pub fn register_manual_session_rpc() -> Unit {
-  @bindings.on_service_rpc("CachedSession", async fn(
+  @workers.on_service_rpc("CachedSession", async fn(
     _ctx,
     _env,
     method_name,
@@ -404,14 +404,14 @@ pub fn register_manual_session_rpc() -> Unit {
 /// Typed Tail Worker consumer inspecting `TraceLog` and `TraceException`
 /// structs directly (no untyped JSON indexing required).
 pub fn handle_tail_events(
-  events : Array[@bindings.TailEvent],
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  events : Array[@workers.TailEvent],
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit {
   for ev in events {
     let script = ev.script_name.unwrap_or("unknown")
     for exc in ev.exceptions {
-      @runtime.log_error("magpie.tail.exception", data={
+      @workers.log_error("magpie.tail.exception", data={
         "script": script,
         "outcome": ev.outcome,
         "name": exc.name,
@@ -420,7 +420,7 @@ pub fn handle_tail_events(
     }
     for entry in ev.logs {
       if entry.level == "error" {
-        @runtime.log_warn("magpie.tail.error_log", data={
+        @workers.log_warn("magpie.tail.error_log", data={
           "script": script,
           "timestamp": entry.timestamp,
         })
@@ -480,9 +480,9 @@ pub fn inspect_raw_cf_headers(
 /// (`msg.raw_bytes()` / `msg.raw_stream()`), zero-cost header rejection, and
 /// forwarding to multiple recipients.
 pub async fn handle_inbound_newsletter_email(
-  msg : @bindings.EmailMessage,
+  msg : @workers.EmailMessage,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   // Reject spam on envelope/headers without ever touching or reading message.raw
   if msg.header("x-spam-flag") == Some("YES") {
@@ -508,16 +508,16 @@ pub async fn fetch_article_with_retry(
   env : AppEnv,
   user_id : String,
   article_id : String,
-) -> @bindings.StructuredValue raise @cf.CfError {
-  let stub = @bindings.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
+) -> @workers.StructuredValue raise @cf.CfError {
+  let stub = @workers.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
     user_id,
   )
   stub.rpc_structured("get_article", args=[
-    @bindings.StructuredValue::String(article_id),
+    @workers.StructuredValue::String(article_id),
   ]) catch {
     err if err.is_retryable() && !err.is_overloaded() =>
       stub.rpc_structured("get_article", args=[
-        @bindings.StructuredValue::String(article_id),
+        @workers.StructuredValue::String(article_id),
       ])
     err => raise err
   }
@@ -526,18 +526,18 @@ pub async fn fetch_article_with_retry(
 ///|
 /// Untyped Escape Hatch: for dynamic method names or cross-Worker TypeScript
 /// Durable Objects without a generated MoonBit stub, drop down to raw
-/// `@runtime.Env` and `stub.rpc_structured` / `stub.rpc_js`.
+/// `@workers.Env` and `stub.rpc_structured` / `stub.rpc_js`.
 pub async fn call_external_ts_do(
-  raw_env : @runtime.Env,
+  raw_env : @workers.Env,
   tenant_id : String,
   payload : Bytes,
-) -> (@bindings.StructuredValue, @cf.JsValue) raise @cf.CfError {
-  let stub = @bindings.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
+) -> (@workers.StructuredValue, @cf.JsValue) raise @cf.CfError {
+  let stub = @workers.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
     tenant_id,
   )
   let structured = stub.rpc_structured("ingestBinary", args=[
-    @bindings.StructuredValue::Bytes(payload),
-    @bindings.StructuredValue::Date(@runtime.now_ms()),
+    @workers.StructuredValue::Bytes(payload),
+    @workers.StructuredValue::Date(@workers.now_ms()),
   ])
   let js_result = stub.rpc_js("getRawHandle", args=[
     @cf.js_from_string(tenant_id),

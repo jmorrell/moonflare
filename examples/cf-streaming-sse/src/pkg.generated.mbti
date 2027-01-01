@@ -3,18 +3,18 @@ package "jmorrell/moonflare_examples/cf-streaming-sse/src"
 
 import {
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
 }
 
 // Values
-pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, @workers.Env, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 
 // Type aliases
 

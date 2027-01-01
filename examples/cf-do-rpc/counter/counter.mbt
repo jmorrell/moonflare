@@ -2,15 +2,15 @@
 /// Durable Object defined in its own MoonBit package (`counter/`).
 /// Re-exported from `src/worker.mbt` via `pub using @counter { type Counter }`.
 pub struct Counter {
-  ctx : @bindings.DurableObjectContext
-  env : @runtime.Env
+  ctx : @workers.DurableObjectContext
+  env : @workers.Env
   mut in_memory_calls : Int
 }
 
 ///|
 /// Explicit opt-in: marks `Counter` as a Cloudflare Durable Object and
 /// initializes per-instance state.
-pub impl @bindings.DurableObject for Counter with init(ctx, env) {
+pub impl @workers.DurableObject for Counter with init(ctx, env) {
   { ctx, env, in_memory_calls: 0 }
 }
 
@@ -50,12 +50,12 @@ pub async fn Counter::get_stats(
 
 ///|
 /// Durable Object alarm lifecycle hook: reset the counter to zero.
-pub impl @bindings.DurableObject for Counter with alarm(self) {
+pub impl @workers.DurableObject for Counter with alarm(self) {
   self.ctx.storage.put_value("count", 0)
 }
 
 ///|
 /// Mark read-only RPC methods safe for automatic retry via `cloudflare:durable-objects`.
-pub impl @bindings.DurableObject for Counter with configure(cfg) {
+pub impl @workers.DurableObject for Counter with configure(cfg) {
   cfg.retryable((Counter::get_count, Counter::get_stats))
 }

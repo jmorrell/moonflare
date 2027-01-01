@@ -4,24 +4,24 @@ package "jmorrell/moonflare_examples/cf-do-sqlite/src"
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare_examples/cf-do-sqlite/notes",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::notes(Self) -> NotesNamespace
 
 type AppExports
-pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
 pub fn AppExports::notes(Self) -> NotesNamespace
 
 type NotesNamespace
@@ -34,8 +34,7 @@ pub async fn NotesStub::all_notes(Self, limit? : Int32, offset? : Int32) -> Arra
 pub async fn NotesStub::create_note(Self, String, String) -> @json.Json
 pub async fn NotesStub::create_pair_atomic(Self, String, String, Bool) -> Int32
 pub async fn NotesStub::delete_note(Self, Int32) -> Bool
-pub async fn NotesStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn NotesStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn NotesStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn NotesStub::find_note(Self, Int32) -> @notes.Note?
 pub async fn NotesStub::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.Json]
 pub async fn NotesStub::schema_version(Self) -> Int32

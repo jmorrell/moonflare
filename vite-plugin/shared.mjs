@@ -1269,26 +1269,26 @@ export function createZeroBoilerplateWrapper({
   if (handlers.register) initLines.push(`  @${userAlias}.register()`);
 
   const wrapEnv = (key, event) =>
-    `  @bindings.on_${key}(async fn(${event}, raw_env, ctx) {
+    `  @workers.on_${key}(async fn(${event}, raw_env, ctx) {
     @${userAlias}.${key}(${event}, ${appEnvFrom(key)}(raw_env), ctx)
   })`;
 
   const wrapSync = (key, event) =>
-    `  @bindings.on_${key}(async fn(${event}, raw_env, ctx) {
+    `  @workers.on_${key}(async fn(${event}, raw_env, ctx) {
     @${userAlias}.${key}(${event}, raw_env, ctx)
   })`;
 
   if (handlers.fetch) {
     if (handlers.fetchUsesAppEnv) {
-      initLines.push(`  @http.on_fetch(async fn(req, raw_env, ctx) {
+      initLines.push(`  @workers.on_fetch(async fn(req, raw_env, ctx) {
     @${userAlias}.fetch(req, ${appEnvFrom("fetch")}(raw_env), ctx)
   })`);
     } else if (handlers.fetchIsSync) {
-      initLines.push(`  @http.on_fetch(async fn(req, raw_env, ctx) {
+      initLines.push(`  @workers.on_fetch(async fn(req, raw_env, ctx) {
     @${userAlias}.fetch(req, raw_env, ctx)
   })`);
     } else {
-      initLines.push(`  @http.on_fetch(@${userAlias}.fetch)`);
+      initLines.push(`  @workers.on_fetch(@${userAlias}.fetch)`);
     }
   }
   for (const key of ["scheduled", "queue", "tail", "email"]) {
@@ -1299,7 +1299,7 @@ export function createZeroBoilerplateWrapper({
     } else if (handlers[`${key}IsSync`]) {
       initLines.push(wrapSync(key, event));
     } else {
-      initLines.push(`  @bindings.on_${key}(@${userAlias}.${key})`);
+      initLines.push(`  @workers.on_${key}(@${userAlias}.${key})`);
     }
   }
   initLines.push(...doCode.initLines);
@@ -1380,9 +1380,8 @@ options(
  * canonical package path (rewriting secondary aliases in `entry.mbt`).
  */
 const WRAPPER_KNOWN_IMPORTS = {
-  runtime: "jmorrell/moonflare/runtime",
+  workers: "jmorrell/moonflare/workers",
   http: "jmorrell/moonflare/http",
-  bindings: "jmorrell/moonflare/bindings",
 };
 
 /**

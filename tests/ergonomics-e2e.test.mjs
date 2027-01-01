@@ -32,12 +32,12 @@ struct MetaTag {
 
 ///|
 pub struct ErgoDo {
-  ctx : @bindings.DurableObjectContext
-  env : @runtime.Env
+  ctx : @workers.DurableObjectContext
+  env : @workers.Env
 }
 
 ///|
-pub impl @bindings.DurableObject for ErgoDo with init(ctx, env) {
+pub impl @workers.DurableObject for ErgoDo with init(ctx, env) {
   let _ = ctx.storage.sql.exec(
     "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT, raw BLOB)",
   ) catch {
@@ -61,7 +61,7 @@ fn bytes_to_hex(b : Bytes) -> String {
 }
 
 ///|
-pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
+pub impl @workers.DurableObject for ErgoDo with fetch(self, req) {
   match req.url.pathname {
     "/sql-test" => {
       let sql = self.ctx.storage.sql
@@ -71,7 +71,7 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
       let none_note : String? = None
       let blob_bytes = b"\x00\x01\xde\xad\xff"
 
-      let q1 = @bindings.SqlQuery::new()
+      let q1 = @workers.SqlQuery::new()
       q1 <+ "INSERT INTO items (id, name, note, raw) VALUES (\{1}, \{injection}, \{none_note}, \{blob_bytes})"
       let _ = sql.exec_query(q1)
 
@@ -85,19 +85,19 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
       )
 
       // Exact lookup for SQL injection payload treated strictly as a bound string
-      let q_inj = @bindings.SqlQuery::new()
+      let q_inj = @workers.SqlQuery::new()
       q_inj <+ "SELECT id, name, note, raw FROM items WHERE name = \{injection}"
       let inj_raw = sql.exec_query_raw(q_inj)
       let inj_matched = inj_raw.rows.length() == 1 &&
         inj_raw.rows[0] == [
-          @bindings.SqlValue::Int(1L),
-          @bindings.SqlValue::Text(injection),
-          @bindings.SqlValue::Null,
-          @bindings.SqlValue::Blob(blob_bytes),
+          @workers.SqlValue::Int(1L),
+          @workers.SqlValue::Text(injection),
+          @workers.SqlValue::Null,
+          @workers.SqlValue::Blob(blob_bytes),
         ]
 
       // Non-empty write_in
-      let q_in = @bindings.SqlQuery::new()
+      let q_in = @workers.SqlQuery::new()
       let pick : Array[Int] = [1, 3]
       q_in <+ "SELECT id FROM items WHERE id IN (\{q => q.write_in(pick)}) ORDER BY id"
       let in_rows = sql.exec_query_raw(q_in).rows.map(fn(r) {
@@ -109,11 +109,11 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
 
       // Empty write_in: IN -> 0 rows, NOT IN -> all 3 rows
       let empty : Array[Int] = []
-      let q_empty_in = @bindings.SqlQuery::new()
+      let q_empty_in = @workers.SqlQuery::new()
       q_empty_in <+ "SELECT id FROM items WHERE id IN (\{q => q.write_in(empty)}) ORDER BY id"
       let empty_in_count = sql.exec_query(q_empty_in).rows.length()
 
-      let q_empty_not_in = @bindings.SqlQuery::new()
+      let q_empty_not_in = @workers.SqlQuery::new()
       q_empty_not_in <+ "SELECT id FROM items WHERE id NOT IN (\{q => q.write_in(empty)}) ORDER BY id"
       let empty_not_in_count = sql.exec_query(q_empty_not_in).rows.length()
 
@@ -138,34 +138,34 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
         headers=[("x-do-sse", "direct")],
       )
     "/ws" => {
-      let (client, server) = @bindings.WebSocketPair::new()
+      let (client, server) = @http.WebSocketPair::new()
       self.ctx.accept_websocket(server)
-      @bindings.websocket_upgrade_response(client)
+      @http.websocket_upgrade_response(client)
     }
     "/do/int64-and-null" => {
       let sql = self.ctx.storage.sql
       let _ = sql.exec("DELETE FROM items")
       // 1. Safe Int64 boundary (2^53 - 1) round-trips losslessly via exec_query_raw
-      let q_safe = @bindings.SqlQuery::new()
+      let q_safe = @workers.SqlQuery::new()
       q_safe <+ "INSERT INTO items (id, name, note) VALUES (\{9007199254740991L}, \{"max-safe"}, \{(None : String?)})"
       let _ = sql.exec_query(q_safe)
-      let q_safe_read = @bindings.SqlQuery::new()
+      let q_safe_read = @workers.SqlQuery::new()
       q_safe_read <+ "SELECT id, name, note FROM items WHERE name = \{"max-safe"}"
       let raw_safe = sql.exec_query_raw(q_safe_read)
       let safe_int64_ok = raw_safe.rows.length() == 1 &&
-        raw_safe.rows[0][0] == @bindings.SqlValue::Int(9007199254740991L)
+        raw_safe.rows[0][0] == @workers.SqlValue::Int(9007199254740991L)
 
       // 2. M3: NULL column decodes into Option[String] (None) via rows_as / one_as
-      let q_null = @bindings.SqlQuery::new()
+      let q_null = @workers.SqlQuery::new()
       q_null <+ "INSERT INTO items (id, name, note) VALUES (\{42}, \{"null-row"}, \{(None : String?)})"
       let _ = sql.exec_query(q_null)
-      let q_read = @bindings.SqlQuery::new()
+      let q_read = @workers.SqlQuery::new()
       q_read <+ "SELECT id, name, note FROM items WHERE id = \{42}"
       let decoded_one : ItemRow? = sql.exec_query(q_read).one_as()
       let decoded_all : Array[ItemRow] = sql.exec_query(q_read).rows_as()
 
       // 3. H4: > 2^53 - 1 rejected cleanly on both exec_query and exec_raw
-      let q_unsafe = @bindings.SqlQuery::new()
+      let q_unsafe = @workers.SqlQuery::new()
       q_unsafe <+ "SELECT \{9007199254740992L}"
       let unsafe_err : Ref[String] = { val: "" }
       let _ = try {
@@ -178,7 +178,7 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
       let raw_unsafe_err : Ref[String] = { val: "" }
       let _ = try {
         let _ = sql.exec_raw("SELECT ?", params=[
-          @bindings.SqlValue::Int(-9007199254740992L),
+          @workers.SqlValue::Int(-9007199254740992L),
         ])
         ()
       } catch {
@@ -221,7 +221,7 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
       }
     }
     "/do/sync-ws-meta" => {
-      let (client, server) = @bindings.WebSocketPair::new()
+      let (client, server) = @http.WebSocketPair::new()
       self.ctx.accept_websocket(server, tags=["sync-tag"])
       self.ctx.set_websocket_auto_response("ping", "pong")
       let count = self.ctx.get_websockets(tag="sync-tag").length()
@@ -232,9 +232,9 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
     }
     "/do/forward" => {
       if req.header("upgrade").unwrap_or("").to_lower() == "websocket" {
-        let (client, server) = @bindings.WebSocketPair::new()
+        let (client, server) = @http.WebSocketPair::new()
         self.ctx.accept_websocket(server)
-        @bindings.websocket_upgrade_response(client)
+        @http.websocket_upgrade_response(client)
       } else {
         let body = req.text()
         @http.Response::json({
@@ -244,19 +244,27 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
         })
       }
     }
+    "/do/forward-override" => {
+      let body = req.text()
+      @http.Response::json({
+        "method": req.http_method.to_string(),
+        "header": req.header("x-forward-test").unwrap_or(""),
+        "body": body,
+      })
+    }
     _ => @http.Response::not_found()
   }
 }
 
 ///|
-pub impl @bindings.DurableObject for ErgoDo with web_socket_message(
+pub impl @workers.DurableObject for ErgoDo with web_socket_message(
   _self,
   ws,
   message,
 ) {
   match message {
-    @bindings.WebSocketMessage::Text(text) => ws.send_text("do-echo:" + text)
-    @bindings.WebSocketMessage::Binary(bytes) => ws.send_bytes(bytes)
+    @http.WebSocketMessage::Text(text) => ws.send_text("do-echo:" + text)
+    @http.WebSocketMessage::Binary(bytes) => ws.send_bytes(bytes)
   }
 }
 
@@ -271,8 +279,8 @@ fn[T : ToJson] opt_to_json(opt : T?) -> Json {
 ///|
 pub async fn fetch(
   req : @http.Request,
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match req.url.pathname {
     "/d1-sql" => {
@@ -516,31 +524,52 @@ pub async fn fetch(
       })
     }
     "/do/sql" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/sql-test", headers={ "x-caller": "worker-map" })
     }
     "/do/sse" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/sse")
     }
     "/do/ws" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/ws", headers=[("Upgrade", "websocket")])
     }
     "/do/int64-and-null" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/do/int64-and-null")
     }
     "/do/forward" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
-      stub.fetch_request(req)
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
+      stub.fetch(req)
+    }
+    "/do/forward-override" => {
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
+      stub.fetch(
+        req,
+        http_method="PUT",
+        headers=[("x-forward-test", "overridden")],
+        body=@workers.encode_utf8("replaced-body"),
+      )
+    }
+    "/workers-direct" => {
+      let kv = @cf.KVNamespace::from_env(env, "KV")
+      let span_res = try {
+        @workers.tracing().enter_span("ergo.direct", fn(_s) { "ok" })
+      } catch {
+        _ => "no-tracing"
+      }
+      @workers.wait_until(async fn() noraise {
+        let _ = kv.put_text("workers-bg", "ran") catch { _ => () }
+      })
+      @http.Response::json({ "span": span_res })
     }
     "/do/sql-error-meta" => {
-      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/do/sql-error-meta")
     }
     "/do/sync-ws-meta" => {
-      let ns = @bindings.durable_object(env, "ERGO_DO")
+      let ns = @workers.durable_object(env, "ERGO_DO")
       let uid = ns.new_unique_id()
       let resp = ns.get_by_id(uid).fetch("https://do/do/sync-ws-meta")
       let payload = resp.read_json()
@@ -558,7 +587,7 @@ pub async fn fetch(
       } catch {
         err => caught.val = Some(err)
       }
-      let roundtrip_p = @runtime.run_js_promise(async fn() {
+      let roundtrip_p = @workers.run_js_promise(async fn() {
         let _ = @cf.await_promise(js_reject_cf_meta_error())
         @cf.js_undefined()
       })
@@ -603,9 +632,9 @@ extern "js" fn js_reject_cf_meta_error() -> @cf.JsPromise =
 
 ///|
 pub async fn queue(
-  batch : @bindings.MessageBatch,
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  batch : @workers.MessageBatch,
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   let kv = @cf.KVNamespace::from_env(env, "KV")
   let prev = match kv.get_json("q-log") {
@@ -691,10 +720,9 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
       path.join(appDir, "moon.pkg"),
       [
         "import {",
-        '  "jmorrell/moonflare/bindings",',
         '  "jmorrell/moonflare/cf",',
         '  "jmorrell/moonflare/http",',
-        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/workers",',
         "}",
         "",
       ].join("\n"),
@@ -1031,7 +1059,7 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
     expect(body).toContain("Multipart body too large");
   });
 
-  it("DurableObjectStub::fetch_request forwards POST body/headers and WebSocket upgrades directly in workerd", async () => {
+  it("DurableObjectStub::fetch(&FetchInput) forwards POST body/headers, supports overrides, and upgrades WebSockets in workerd", async () => {
     const postResp = await mf.dispatchFetch("https://example.com/do/forward", {
       method: "POST",
       headers: { "x-forward-test": "one-liner" },
@@ -1044,6 +1072,18 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
       body: "proxied-payload",
     });
 
+    const overrideResp = await mf.dispatchFetch("https://example.com/do/forward-override", {
+      method: "POST",
+      headers: { "x-forward-test": "original" },
+      body: "original-body",
+    });
+    expect(overrideResp.status).toBe(200);
+    expect(await overrideResp.json()).toEqual({
+      method: "PUT",
+      header: "overridden",
+      body: "replaced-body",
+    });
+
     const wsResp = await mf.dispatchFetch("https://example.com/do/forward", {
       headers: { Upgrade: "websocket" },
     });
@@ -1052,10 +1092,15 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
     expect(ws).toBeTruthy();
     ws.accept();
     const msgPromise = waitForWsEvent(ws, "message");
-    ws.send("via-fetch-request");
+    ws.send("via-fetch-input");
     const ev = await msgPromise;
-    expect(ev.data).toBe("do-echo:via-fetch-request");
+    expect(ev.data).toBe("do-echo:via-fetch-input");
     ws.close(1000, "done");
+
+    const directResp = await mf.dispatchFetch("https://example.com/workers-direct");
+    expect(directResp.status).toBe(200);
+    const directData = await directResp.json();
+    expect(["ok", "no-tracing"]).toContain(directData.span);
   });
 
   it("Pre-1.0 polish: Response::html_raw, sync DO new_unique_id/WS methods, and rich CfError metadata in real workerd", async () => {

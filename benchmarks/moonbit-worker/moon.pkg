@@ -1,5 +1,5 @@
 import {
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/cf",
   "jmorrell/moonflare_benchmarks/workloads",

@@ -16,7 +16,7 @@ let app : @router.Router[AppEnv] = @router.Router::new()
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   app.handle(req, env, ctx)
 }

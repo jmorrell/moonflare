@@ -20,11 +20,11 @@ pub(all) struct CalcResult {
 ///|
 /// Named `WorkerEntrypoint` exported as `MathService` in `cloudflare.config.ts`.
 pub struct MathService {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
 }
 
 ///|
-pub impl @bindings.WorkerEntrypoint for MathService with init(ctx, _env) {
+pub impl @workers.WorkerEntrypoint for MathService with init(ctx, _env) {
   { ctx, }
 }
 
@@ -72,7 +72,7 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 fn query_int_strict(req : @http.Request, key : String, default_val : Int) -> Int? {
   match req.query(key) {
     None => Some(default_val)
-    Some(raw) => @runtime.parse_int(raw)
+    Some(raw) => @workers.parse_int(raw)
   }
 }
 
@@ -80,7 +80,7 @@ fn query_int_strict(req : @http.Request, key : String, default_val : Int) -> Int
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/add") => {
@@ -102,7 +102,7 @@ pub async fn fetch(
         err => return json_error("invalid CalcInput payload: \{err}")
       }
       let res = env.math().compute(input) catch {
-        @runtime.CfError::CfError(msg, ..) =>
+        @workers.CfError::CfError(msg, ..) =>
           match msg.split_once("CALC_BAD_INPUT: ") {
             Some((_, detail)) => return json_error(detail.to_owned(), status=400)
             None => return json_error("MathService RPC failed", status=502)

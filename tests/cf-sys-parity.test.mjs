@@ -27,8 +27,8 @@ fn bytes_to_hex(b : Bytes) -> String {
 ///|
 pub async fn fetch(
   req : @http.Request,
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match req.url.pathname {
       "/headers" => {
@@ -95,7 +95,7 @@ pub async fn fetch(
       }
       "/cf-props" => {
         let cf = req.cf()
-        let upstream = @bindings.fetch(
+        let upstream = @http.fetch(
           "https://upstream.example/cached",
           cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=120.0),
         )
@@ -248,9 +248,9 @@ pub async fn fetch(
 
 ///|
 pub async fn queue(
-  batch : @bindings.MessageBatch,
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  batch : @workers.MessageBatch,
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   let recorder = @cf.KVNamespace::from_env(env, "RECORDER")
   let items : Array[Json] = []
@@ -260,8 +260,8 @@ pub async fn queue(
       None => Json::null()
     }
     let structured_kind = match m.body_structured() {
-      @bindings.StructuredValue::Bytes(_) => "bytes"
-      @bindings.StructuredValue::Object(_) => "object"
+      @workers.StructuredValue::Bytes(_) => "bytes"
+      @workers.StructuredValue::Object(_) => "object"
       _ => "other"
     }
     items.push({
@@ -283,9 +283,9 @@ pub async fn queue(
 
 ///|
 pub async fn tail(
-  events : Array[@bindings.TailEvent],
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  events : Array[@workers.TailEvent],
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   let recorder = @cf.KVNamespace::from_env(env, "RECORDER")
   let out : Array[Json] = []
@@ -323,9 +323,9 @@ pub async fn tail(
 
 ///|
 pub async fn email(
-  msg : @bindings.EmailMessage,
-  env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  msg : @workers.EmailMessage,
+  env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   let recorder = @cf.KVNamespace::from_env(env, "RECORDER")
   if msg.header("x-spam") == Some("yes") {
@@ -335,7 +335,7 @@ pub async fn email(
   }
   msg.forward("primary@example.com")
   msg.forward("archive@example.com", headers=[("x-copy", "1")])
-  let body = @runtime.decode_utf8_lossy(msg.raw_bytes())
+  let body = @workers.decode_utf8_lossy(msg.raw_bytes())
   recorder.put_text("email-body", body)
 }
 `;
@@ -375,10 +375,9 @@ describe("Compiled MoonBit JS cf_sys v2 + bindings E2E", () => {
       path.join(appDir, "moon.pkg"),
       [
         "import {",
-        '  "jmorrell/moonflare/bindings",',
         '  "jmorrell/moonflare/cf",',
         '  "jmorrell/moonflare/http",',
-        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/workers",',
         "}",
         "",
       ].join("\n"),

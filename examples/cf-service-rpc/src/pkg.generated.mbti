@@ -3,25 +3,24 @@ package "jmorrell/moonflare_examples/cf-service-rpc/src"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
 type AppEnv
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::math(Self) -> MathServiceClient
 
 type AppExports
-pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
 pub fn AppExports::math_service(Self, props? : @json.Json) -> MathServiceClient
 
 #derive(Eq, @json.FromJson, @json.ToJson)
@@ -39,17 +38,16 @@ pub(all) struct CalcResult {
 }
 
 pub struct MathService {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
 }
 pub fn MathService::add(Self, Int32, Int32) -> Int32
 pub fn MathService::compute(Self, CalcInput) -> CalcResult raise
-pub impl @bindings.WorkerEntrypoint for MathService
+pub impl @workers.WorkerEntrypoint for MathService
 
 type MathServiceClient
 pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
 pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
-pub async fn MathServiceClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn MathServiceClient::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn MathServiceClient::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 
 // Type aliases
 

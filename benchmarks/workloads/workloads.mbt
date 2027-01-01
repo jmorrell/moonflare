@@ -30,7 +30,7 @@ pub fn sieve_primes(limit : Int32) -> (Int32, Int64) {
 /// SharpFlare `POST /json` workload: parse `{id, message, values}`, reverse
 /// `message` by Unicode characters, sum `values`, and return a JSON string.
 pub fn transform_json(raw : String, runtime_name : String) -> String raise {
-  let root = @runtime.parse_json(raw)
+  let root = @workers.parse_json(raw)
   let obj = match root {
     Object(map) => map
     _ => fail("JSON body must be an object")
@@ -56,9 +56,9 @@ pub fn transform_json(raw : String, runtime_name : String) -> String raise {
   }
   let reversed = message.rev()
   let count = values.length()
-  let id_text = @runtime.stringify_json(id)
-  let reversed_text = @runtime.stringify_json(Json::string(reversed))
-  let runtime_text = @runtime.stringify_json(Json::string(runtime_name))
+  let id_text = @workers.stringify_json(id)
+  let reversed_text = @workers.stringify_json(Json::string(reversed))
+  let runtime_text = @workers.stringify_json(Json::string(runtime_name))
   let out = StringBuilder()
   out.write_string("{\"id\":")
   out.write_string(id_text)
@@ -78,7 +78,7 @@ pub fn transform_json(raw : String, runtime_name : String) -> String raise {
 /// Parse a query-string `n` parameter, defaulting to `50000` when absent or
 /// malformed.
 pub fn parse_limit(raw : String) -> Int32 {
-  match @runtime.parse_int(raw) {
+  match @workers.parse_int(raw) {
     Some(v) => v
     None => 50000
   }
@@ -90,7 +90,7 @@ pub fn parse_limit(raw : String) -> Int32 {
 pub fn compute_json(limit : Int32, runtime_name : String) -> String {
   let n = if limit < 2 { 2 } else if limit > 500000 { 500000 } else { limit }
   let (count, sum) = sieve_primes(n)
-  let runtime_text = @runtime.stringify_json(Json::string(runtime_name))
+  let runtime_text = @workers.stringify_json(Json::string(runtime_name))
   let out = StringBuilder()
   out.write_string("{\"limit\":")
   out.write_string(n.to_string())

@@ -2,7 +2,7 @@
  * `.mbti` (MoonBit compiler interface) discovery for MoonFlare Vite plugins.
  *
  * Parses `pkg.generated.mbti` files (MoonBit v1.0-rc2 syntax) to discover:
- *  - top-level handlers: `fetch` (incl. `AppEnv` vs `@runtime.Env`), `scheduled`,
+ *  - top-level handlers: `fetch` (incl. `AppEnv` vs `@workers.Env`), `scheduled`,
  *    `queue`, `tail`, `email`, `register`
  *  - struct-based `DurableObject`s (local and re-exported via `pub using @pkg { type Name }`)
  *    plus their RPC methods and trait lifecycle hooks (`fetch`/`alarm`/`web_socket_*`)
@@ -942,8 +942,8 @@ function discoverStructsInDir(pkgDir, owner, target) {
       if (!runMethod || runMethod.params.length < 3) {
         throw new Error(
           `[moonflare/vite] WorkflowEntrypoint "${name}" must define ` +
-            `\`pub async fn ${name}::run(self, event : @bindings.WorkflowEvent, ` +
-            `step : @bindings.WorkflowStep) -> Json raise Error\`.`,
+            `\`pub async fn ${name}::run(self, event : @workers.WorkflowEvent, ` +
+            `step : @workers.WorkflowStep) -> Json raise Error\`.`,
         );
       }
       const mbtiMethods = mbti

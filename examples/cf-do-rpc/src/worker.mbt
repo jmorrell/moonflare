@@ -13,7 +13,7 @@ let app : @router.Router[AppEnv] = @router.Router::new()
     let delta = match req.query("by") {
       None => 1
       Some(raw) =>
-        match @runtime.parse_int(raw) {
+        match @workers.parse_int(raw) {
           Some(n) => n
           None =>
             return @http.Response::json(
@@ -49,7 +49,7 @@ let app : @router.Router[AppEnv] = @router.Router::new()
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   app.handle(req, env, ctx)
 }

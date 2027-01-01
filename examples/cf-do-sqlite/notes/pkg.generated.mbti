@@ -2,8 +2,7 @@
 package "jmorrell/moonflare_examples/cf-do-sqlite/notes"
 
 import {
-  "jmorrell/moonflare/bindings",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/json",
 }
 
@@ -21,7 +20,7 @@ pub(all) struct Note {
 }
 
 pub struct Notes {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 pub fn Notes::all_notes(Self, limit? : Int32, offset? : Int32) -> Array[Note] raise
 pub fn Notes::create_note(Self, String, String) -> @json.Json raise
@@ -32,7 +31,7 @@ pub fn Notes::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.J
 pub fn Notes::schema_version(Self) -> Int32 raise
 pub fn Notes::stats(Self) -> @json.Json raise
 pub fn Notes::toggle_note(Self, Int32) -> @json.Json? raise
-pub impl @bindings.DurableObject for Notes
+pub impl @workers.DurableObject for Notes
 
 // Type aliases
 

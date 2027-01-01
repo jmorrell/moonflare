@@ -3,10 +3,9 @@ package "jmorrell/moonflare_examples/magpie-cookbook"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/router",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -18,15 +17,15 @@ pub let auth_user_key : @http.TypedKey[SessionUser]
 
 pub fn build_magpie_router() -> @router.Router[AppEnv]
 
-pub async fn call_external_ts_do(@runtime.Env, String, Bytes) -> (@bindings.StructuredValue, @cf_sys.JsValue) raise @cf_sys.CfError
+pub async fn call_external_ts_do(@workers.Env, String, Bytes) -> (@cf_sys.StructuredValue, @cf_sys.JsValue) raise @cf_sys.CfError
 
 pub async fn catalog_d1_operations(@cf_sys.D1Database, Array[String], Int32?) -> Array[PublicCatalogRow]
 
 pub async fn enqueue_reindex_jobs(AppEnv, Array[ReindexJob]) -> Unit
 
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
-pub async fn fetch_article_with_retry(AppEnv, String, String) -> @bindings.StructuredValue raise @cf_sys.CfError
+pub async fn fetch_article_with_retry(AppEnv, String, String) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 pub async fn fetch_link_preview(String, AppEnv) -> LinkPreview
 
@@ -36,13 +35,13 @@ pub async fn forward_user_sync_socket(@http.Request, AppEnv, String) -> @http.Re
 
 pub async fn generate_cover_image(AppEnv, String) -> Bytes
 
-pub async fn handle_import_upload(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn handle_import_upload(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
-pub async fn handle_inbound_newsletter_email(@bindings.EmailMessage, AppEnv, @runtime.ExecutionContext) -> Unit
+pub async fn handle_inbound_newsletter_email(@workers.EmailMessage, AppEnv, @workers.ExecutionContext) -> Unit
 
-pub async fn handle_reindex_batch(@bindings.MessageBatch, AppEnv, @runtime.ExecutionContext) -> Unit
+pub async fn handle_reindex_batch(@workers.MessageBatch, AppEnv, @workers.ExecutionContext) -> Unit
 
-pub fn handle_tail_events(Array[@bindings.TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit
+pub fn handle_tail_events(Array[@workers.TailEvent], @workers.Env, @workers.ExecutionContext) -> Unit
 
 pub fn inspect_hyperdrive_target(AppEnv) -> (String, Int32, String) raise @cf_sys.CfError
 
@@ -62,7 +61,7 @@ pub fn render_article_reader(ReaderArticle) -> @http.Response
 
 pub fn render_highlight_card(ReaderHighlight) -> @http.Html
 
-pub async fn require_auth(@http.Request, AppEnv, @runtime.ExecutionContext, async (@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response) -> @http.Response
+pub async fn require_auth(@http.Request, AppEnv, @workers.ExecutionContext, async (@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response) -> @http.Response
 
 pub async fn semantic_search_library(AppEnv, String, String) -> Array[@cf_sys.VectorizeMatch]
 
@@ -84,9 +83,9 @@ pub fn AppEnv::db(Self) -> @cf_sys.D1Database raise @cf_sys.CfError
 pub fn AppEnv::digest_limiter(Self) -> @cf_sys.RateLimit raise @cf_sys.CfError
 pub fn AppEnv::enrich_queue(Self) -> @cf_sys.Queue raise @cf_sys.CfError
 pub fn AppEnv::enrich_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
-pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::environment(Self) -> String raise @cf_sys.CfError
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::hyperdrive(Self) -> @cf_sys.Hyperdrive raise @cf_sys.CfError
 pub fn AppEnv::images(Self) -> @cf_sys.ImagesBinding raise @cf_sys.CfError
 pub fn AppEnv::mailer(Self) -> @cf_sys.SendEmail raise @cf_sys.CfError
@@ -99,7 +98,7 @@ pub fn AppEnv::vectors(Self) -> @cf_sys.Vectorize raise @cf_sys.CfError
 
 type AppExports
 pub fn AppExports::cached_session(Self, props? : @json.Json) -> CachedSessionClient
-pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
 pub fn AppExports::resize_image(Self, props? : @json.Json) -> ResizeImageClient
 pub fn AppExports::user_archive(Self) -> UserArchiveNamespace
 
@@ -115,15 +114,14 @@ pub(all) struct ArchivedArticle {
 }
 
 pub struct CachedSession {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 pub async fn CachedSession::invalidate(Self, String) -> Unit
-pub impl @bindings.WorkerEntrypoint for CachedSession
+pub impl @workers.WorkerEntrypoint for CachedSession
 
 type CachedSessionClient
-pub async fn CachedSessionClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn CachedSessionClient::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn CachedSessionClient::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn CachedSessionClient::invalidate(Self, String) -> Unit
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -140,11 +138,11 @@ pub(all) struct EnrichArticleParams {
 }
 
 pub struct EnrichArticleWorkflow {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
-pub async fn EnrichArticleWorkflow::run(Self, @bindings.WorkflowEvent, @bindings.WorkflowStep) -> @json.Json
-pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow
+pub async fn EnrichArticleWorkflow::run(Self, @workers.WorkflowEvent, @workers.WorkflowStep) -> @json.Json
+pub impl @workers.WorkflowEntrypoint for EnrichArticleWorkflow
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ExtractedArticleStep {
@@ -211,15 +209,14 @@ pub(all) struct ReindexJob {
 }
 
 pub struct ResizeImage {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 pub async fn ResizeImage::fetch(Self, @http.Request) -> @http.Response
-pub impl @bindings.WorkerEntrypoint for ResizeImage
+pub impl @workers.WorkerEntrypoint for ResizeImage
 
 type ResizeImageClient
-pub async fn ResizeImageClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn ResizeImageClient::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn ResizeImageClient::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ResizeImageProps {
@@ -264,7 +261,7 @@ pub(all) struct StoredHighlight {
 }
 
 pub struct UserArchive {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
   env : AppEnv
   mut cached_total : Int32
 }
@@ -273,7 +270,7 @@ pub fn UserArchive::get_article(Self, String) -> ArchivedArticle? raise
 pub async fn UserArchive::save_article(Self, String, String, String, String?, Bool) -> ArchivedArticle
 pub fn UserArchive::search_articles(Self, status? : String, query_text? : String, starred_only? : Bool, limit? : Int32) -> Array[ArchivedArticle] raise
 pub fn UserArchive::storage_summary(Self, String) -> @json.Json raise
-pub impl @bindings.DurableObject for UserArchive
+pub impl @workers.DurableObject for UserArchive
 
 type UserArchiveNamespace
 pub fn UserArchiveNamespace::get_by_id(Self, String, location_hint? : String) -> UserArchiveStub
@@ -281,8 +278,7 @@ pub fn UserArchiveNamespace::get_by_name(Self, String, location_hint? : String) 
 pub fn UserArchiveNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 type UserArchiveStub
-pub async fn UserArchiveStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn UserArchiveStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn UserArchiveStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn UserArchiveStub::find_articles_by_ids(Self, Array[String]) -> Array[ArchivedArticle]
 pub async fn UserArchiveStub::get_article(Self, String) -> ArchivedArticle?
 pub async fn UserArchiveStub::save_article(Self, String, String, String, String?, Bool) -> ArchivedArticle

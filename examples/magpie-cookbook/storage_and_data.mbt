@@ -95,7 +95,7 @@ pub async fn catalog_d1_operations(
   let log_q = @cf.SqlQuery::new()
   log_q <+
     $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
-    $|VALUES (\{"9223372036854775801"}, \{rows.length()}, \{@runtime.now_ms()})
+    $|VALUES (\{"9223372036854775801"}, \{rows.length()}, \{@workers.now_ms()})
   let _ = db.run_query(log_q)
 
   // 3. Batching prepared statements including heterogeneous `bind_params`
@@ -103,10 +103,10 @@ pub async fn catalog_d1_operations(
     .prepare(
       "UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?",
     )
-    .bind_params([@runtime.now_ms(), true, slugs.get(0)])
+    .bind_params([@workers.now_ms(), true, slugs.get(0)])
   let insert_q = @cf.SqlQuery::new()
   insert_q <+
-    "INSERT INTO view_events (slug, seen_at) VALUES (\{slugs.get(0)}, \{@runtime.now_ms()})"
+    "INSERT INTO view_events (slug, seen_at) VALUES (\{slugs.get(0)}, \{@workers.now_ms()})"
   let _ = db.batch([update_stmt, db.prepare_query(insert_q)])
 
   rows

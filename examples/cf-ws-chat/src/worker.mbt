@@ -4,11 +4,11 @@
 /// incoming messages are delivered via `web_socket_message`, disconnects via
 /// `web_socket_close`.
 pub struct ChatRoom {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 
 ///|
-pub impl @bindings.DurableObject for ChatRoom with fn init(ctx, _env) {
+pub impl @workers.DurableObject for ChatRoom with fn init(ctx, _env) {
   { ctx, }
 }
 
@@ -78,12 +78,12 @@ fn upgrade_required_response() -> @http.Response {
 
 ///|
 /// Upgrade an incoming HTTP request into a hibernating WebSocket connection.
-pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
+pub impl @workers.DurableObject for ChatRoom with fn fetch(self, req) {
   if !is_websocket_upgrade(req) {
     return upgrade_required_response()
   }
   let user = extract_user(req)
-  let (client, server) = @bindings.WebSocketPair::new()
+  let (client, server) = @http.WebSocketPair::new()
   errdefer {
     server.close(code=1011, reason="init failed") catch {
       _ => ()
@@ -91,7 +91,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
   }
   self.ctx.accept_websocket(server, tags=[user])
   server.serialize_attachment_value(({ user, joined: true } : SocketMeta))
-  @bindings.websocket_upgrade_response(client)
+  @http.websocket_upgrade_response(client)
 }
 
 ///|
@@ -99,7 +99,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
 /// serialized attachment and its hibernation tags.
 fn ChatRoom::sender_of(
   self : ChatRoom,
-  ws : @bindings.WebSocket,
+  ws : @http.WebSocket,
 ) -> String {
   let attachment_user : String? = match
     (ws.deserialize_attachment_as() catch { _ => None }) {
@@ -121,14 +121,14 @@ fn ChatRoom::sender_of(
 ///|
 /// Broadcast an incoming message to every connected socket in the room,
 /// prefixing text frames with the restored sender identity.
-pub impl @bindings.DurableObject for ChatRoom with fn web_socket_message(
+pub impl @workers.DurableObject for ChatRoom with fn web_socket_message(
   self,
   ws,
   message,
 ) {
   let sender = self.sender_of(ws)
   match message {
-    @bindings.WebSocketMessage::Text(text) => {
+    @http.WebSocketMessage::Text(text) => {
       let payload = "\{sender}: \{text}"
       for peer in self.ctx.get_websockets() {
         peer.send_text(payload) catch {
@@ -136,7 +136,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn web_socket_message(
         }
       }
     }
-    @bindings.WebSocketMessage::Binary(bytes) =>
+    @http.WebSocketMessage::Binary(bytes) =>
       for peer in self.ctx.get_websockets() {
         peer.send_bytes(bytes) catch {
           _ => ()
@@ -148,7 +148,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn web_socket_message(
 ///|
 /// Acknowledge the close frame so the handshake completes promptly, then
 /// release the connection (Hibernation close must not hang).
-pub impl @bindings.DurableObject for ChatRoom with fn web_socket_close(
+pub impl @workers.DurableObject for ChatRoom with fn web_socket_close(
   _self,
   ws,
   code,
@@ -194,7 +194,7 @@ pub fn ChatRoom::get_users(self : ChatRoom) -> Array[String] raise Error {
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, path) =>
@@ -214,7 +214,7 @@ pub async fn fetch(
           if !is_websocket_upgrade(req) {
             return upgrade_required_response()
           }
-          env.rooms().get_by_name(rest).fetch_request(req)
+          env.rooms().get_by_name(rest).fetch(req)
         } else {
           @http.Response::not_found()
         }

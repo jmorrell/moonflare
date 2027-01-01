@@ -22,7 +22,7 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 fn query_int_strict(req : @http.Request, key : String, default_val : Int) -> Int? {
   match req.query(key) {
     None => Some(default_val)
-    Some(raw) => @runtime.parse_int(raw)
+    Some(raw) => @workers.parse_int(raw)
   }
 }
 
@@ -36,8 +36,8 @@ fn opt_str_json(value : String?) -> Json {
 /// request/response bodies, `multipart/form-data`, cookies, and `request.cf`.
 pub async fn fetch(
   req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/sse") => {
@@ -99,7 +99,7 @@ pub async fn fetch(
     (@http.Method::Get, "/chunks") => {
       // `create_stream_pair` + `StreamWriter`: a manually chunked response.
       let (stream, writer) = @http.create_stream_pair()
-      @runtime.spawn_background(async fn() {
+      @workers.spawn_background(async fn() {
         try {
           writer.write_text("chunk-1\n")
           writer.write_text("chunk-2\n")

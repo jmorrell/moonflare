@@ -13,11 +13,11 @@ priv struct GreeterProps {
 ///|
 /// SQLite-backed Durable Object invoked through `ctx.exports` (`AppExports`).
 pub struct Counter {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 
 ///|
-pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
+pub impl @workers.DurableObject for Counter with init(ctx, _env) {
   let init_sql =
     #| CREATE TABLE IF NOT EXISTS counter_state (
     #|   id INTEGER PRIMARY KEY,
@@ -32,7 +32,7 @@ pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
 
 ///|
 pub fn Counter::increment(self : Counter, delta : Int) -> Int raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|UPDATE counter_state
     $|SET value = value + \{delta}
@@ -59,11 +59,11 @@ pub fn Counter::get(self : Counter) -> Int raise Error {
 ///|
 /// WorkerEntrypoint implementing BOTH `fetch()` (reading `ctx.props`) and RPC.
 pub struct Greeter {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
 }
 
 ///|
-pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) {
+pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) {
   { ctx, }
 }
 
@@ -103,7 +103,7 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   let app_exports = AppExports::from(ctx)
   match (req.http_method, req.url.pathname) {
@@ -116,7 +116,7 @@ pub async fn fetch(
     (@http.Method::Get, "/counter/inc") => {
       let name = req.query("name").unwrap_or("default")
       let delta = match
-        @runtime.parse_int(req.query("delta").unwrap_or("1")) {
+        @workers.parse_int(req.query("delta").unwrap_or("1")) {
         Some(n) => n
         None => return json_error("invalid delta")
       }

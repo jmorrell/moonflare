@@ -4,11 +4,11 @@ package "jmorrell/moonflare_examples/cf-sys-demo/src"
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
 }
 
 // Values
-pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
 // Errors
 
@@ -17,8 +17,8 @@ type AppEnv
 pub fn AppEnv::demo_db(Self) -> @cf_sys.D1Database raise @cf_sys.CfError
 pub fn AppEnv::demo_kv(Self) -> @cf_sys.KVNamespace raise @cf_sys.CfError
 pub fn AppEnv::demo_r2(Self) -> @cf_sys.R2Bucket raise @cf_sys.CfError
-pub fn AppEnv::env(Self) -> @runtime.Env
-pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::from(@workers.Env) -> Self
 
 // Type aliases
 
