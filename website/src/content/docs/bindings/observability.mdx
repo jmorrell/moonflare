@@ -18,7 +18,7 @@ See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/obse
 
 ## Tracing
 
-`@cf.tracing()` returns the Workers `tracing` singleton (`import { tracing } from "cloudflare:workers"`). Tracing is a no-op when observability or traces are not enabled.
+`@workers.tracing()` (also available via `@cf.tracing()`) returns the Workers `tracing` singleton (`import { tracing } from "cloudflare:workers"`). Tracing is a no-op when observability or traces are not enabled.
 
 Scoped span helpers accept native MoonBit callbacks directly (sync and async) and automatically end the span, recording any raised error before re-raising:
 
@@ -71,7 +71,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
   let _ = span.set_attr("upstream.host", @http.Url::parse(url).host) catch {
     _ => span
   }
-  let resp = @bindings.fetch(url)
+  let resp = @http.fetch(url)
   if !resp.ok() {
     let _ = span.set_status({
       code: @cf.TracingSpanStatusCode::Error,
@@ -104,14 +104,14 @@ Export a `tail` handler to process producer logs and exceptions with typed `@cf.
 
 Official docs: [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
 
-`@runtime.log_info`, `log_warn`, and `log_error` emit an event name and optional `data : Json`:
+`@workers.log_info`, `log_warn`, and `log_error` emit an event name and optional `data : Json`:
 
 ```moonbit
 pub fn log_request(
   req : @http.Request,
   _env : AppEnv,
 ) -> @http.Response {
-  @runtime.log_info(
+  @workers.log_info(
     "request.received",
     data={
       "method": req.http_method.to_string(),
@@ -124,14 +124,14 @@ pub fn log_request(
 
 ## Clocks and Timers
 
-`@runtime.now_ms()` returns the current Unix wall-clock timestamp in milliseconds (`Int64`). `@runtime.sleep_ms(ms)` waits asynchronously; non-positive values resolve immediately.
+`@workers.now_ms()` returns the current Unix wall-clock timestamp in milliseconds (`Int64`). `@workers.sleep_ms(ms)` waits asynchronously; non-positive values resolve immediately.
 
 ```moonbit
 pub async fn timed_job() -> Int64 raise Error {
-  let started = @runtime.now_ms()
-  @runtime.sleep_ms(25)
-  let elapsed = @runtime.now_ms() - started
-  @runtime.log_info("job.timing", data={ "elapsed_ms": elapsed.to_double() })
+  let started = @workers.now_ms()
+  @workers.sleep_ms(25)
+  let elapsed = @workers.now_ms() - started
+  @workers.log_info("job.timing", data={ "elapsed_ms": elapsed.to_double() })
   elapsed
 }
 ```

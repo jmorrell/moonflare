@@ -190,7 +190,7 @@ it("runs OrderWorkflow across do_step, sleep, and waitForEvent", async () => {
 moon test --target js --deny-warn
 ```
 
-`TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
+`TestEnv` passes a raw `@workers.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
 
 ### Example
 
@@ -248,7 +248,7 @@ test "durable object storage and SQL mocks" {
 
 | Helper | Signature |
 | --- | --- |
-| `TestEnv::do_context` | `(Self, @runtime.Env, String, class_name? : String, do_name? : String?) -> @bindings.DurableObjectContext` |
+| `TestEnv::do_context` | `(Self, @workers.Env, String, class_name? : String, do_name? : String?) -> @workers.DurableObjectContext` |
 | `TestEnv::do_storage_{put,get,list,delete,delete_all}` | In-memory DO KV store helpers |
 | `TestEnv::do_alarm_{set,get,delete}` | In-memory DO alarm helpers |
 | `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @cf.CfError` |

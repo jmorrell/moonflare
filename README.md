@@ -16,8 +16,8 @@ Write a single MoonBit file (`src/worker.mbt`):
 ///|
 pub async fn fetch(
   req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   let name = req.query("name").unwrap_or("World")
   @http.Response::text("Hello, \{name}!")
@@ -93,15 +93,15 @@ doc <+
 
 | Feature | What you get |
 | --- | --- |
-| **Unified HTTP, `&ToHeaders`, `Html <+` & Router** | `@http.Request` & `@http.Response` everywhere (Worker `fetch`, Durable Object `fetch`, outbound `@bindings.fetch` / `fetch_request`, `ServiceFetcher`, `DurableObjectStub`). Safe-by-default `Response::html(Html)` + explicit `Response::html_raw(String)`, async response body consumers (`read_text`, `read_bytes`, `read_json`, `read_json_as`), `&@http.ToHeaders` (`Headers`, `Array[(String, String)]`, `Map[String, String]`), auto-escaping `@http.Html <+`, native V8 `FormData` (16 MiB + 1,000-part caps), native V8 `URL`, `@http.Cors`, and optional `@router.Router` with `:params`, `*wildcards`, `mount`, `TypedKey` locals, and automatic OTel span route tracing |
+| **Unified HTTP, `&FetchInput`, `&ToHeaders`, `Html <+`, WebSockets & Router** | `@http.Request` & `@http.Response` everywhere (Worker `fetch`, Durable Object `fetch`, outbound `@http.fetch`, `ServiceFetcher::fetch`, `DurableObjectStub::fetch`), unified `&@http.FetchInput` (`String`, `@http.Url`, `@http.Request`) that preserves method/headers/body when forwarding a `Request` and overrides cleanly, WebSockets (`WebSocket`, `WebSocketPair`, `WebSocketMessage`, `websocket_upgrade_response`), safe-by-default `Response::html(Html)` + explicit `Response::html_raw(String)`, async response body consumers (`read_text`, `read_bytes`, `read_json`, `read_json_as`), `&@http.ToHeaders` (`Headers`, `Array[(String, String)]`, `Map[String, String]`), auto-escaping `@http.Html <+`, native V8 `FormData` (16 MiB + 1,000-part caps), native V8 `URL`, `@http.Cors`, and optional `@router.Router` with `:params`, `*wildcards`, `mount`, `@http.TypedKey` locals, and automatic OTel span route tracing |
 | **Streaming & SSE** | Unified native V8 `ReadableStream` (`@http.ReadableStream` = `@cf.ReadableStream`, with `from_bytes`, `read_all`, `default_reader().read_bytes()`), `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` — pipe R2/Images streams directly with zero conversion |
 | **Parameterized SQL (`SqlQuery <+`)** | Shared across D1 (`db.query`, `db.query_as`, `db.first_as`, `db.run_query`, `stmt.bind_params`) and Durable Object `SqlStorage` (`sql.exec_query`, `sql.exec_query_raw`, `sql.exec_params`), with `write_in` (safe empty-array handling), `SqlQuery::append`, unified SQL `NULL` → `Option[T]` decoding, and IEEE-754 safe integer enforcement on `Int64` |
-| **Durable Objects + SQLite + WebSocket Hibernation** | Struct-based DOs (`pub using @notes { type Notes }`) with `DurableObject::fetch(Self, @http.Request) -> @http.Response`, synchronous SQLite, `SyncKvStorage`, `new_unique_id`, and WebSocket hibernation methods (`accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response`), atomic `transaction_sync`, `block_concurrency_while`, `alarm`, compiler-checked `configure(cfg)` / `cfg.retryable(...)` (`cloudflare:durable-objects`), and lossless `StructuredValue` / `JsValue` attachments |
-| **`WorkerEntrypoint`, Service RPC & Pipelines** | `@bindings.WorkerEntrypoint` trait with typed RPC methods and `fetch()`, `@bindings.PipelineTransformationEntrypoint`, `ctx.props()`, loopback `ctx.exports`, `@cf.RpcStub` / `@cf.RpcTarget`, and `ServiceFetcher::{fetch, fetch_request, rpc, rpc_structured, rpc_js}` |
-| **Cloudflare Workflows** | `@bindings.WorkflowEntrypoint` trait (`init(ctx, env)` + `run(self, event, step)`), `WorkflowStep` (`do_step`, `do_step_as`, `do_step_structured`, `sleep`, `sleep_until`, `wait_for_event`), `@bindings.NonRetryableError`, and instance management via `@cf.Workflow` / `WorkflowInstance` |
-| **Zero-Config `cf_sys` v2 (`@cf`)** | Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency; standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` (zero MoonFlare dep). Generated directly from `@cloudflare/workers-types` + `@cloudflare/config`: **98 interfaces (532 methods/getters)**, **43 enums** with `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), plus ergonomic helpers in `extensions.mbt` and `sql.mbt` |
+| **Durable Objects + SQLite + WebSocket Hibernation** | Struct-based DOs (`pub using @notes { type Notes }`) implementing `@workers.DurableObject` with `fetch(Self, @http.Request) -> @http.Response`, synchronous SQLite, `SyncKvStorage`, `new_unique_id`, and WebSocket hibernation methods (`accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response`), atomic `transaction_sync`, `block_concurrency_while`, `alarm`, compiler-checked `configure(cfg)` / `cfg.retryable(...)` (`cloudflare:durable-objects`), and lossless `StructuredValue` / `JsValue` attachments |
+| **`WorkerEntrypoint`, Service RPC & Pipelines** | `@workers.WorkerEntrypoint` trait with typed RPC methods and `fetch()`, `@workers.PipelineTransformationEntrypoint`, `ctx.props()`, loopback `ctx.exports`, `@cf.RpcStub` / `@cf.RpcTarget`, and `ServiceFetcher::{fetch(&@http.FetchInput), rpc, rpc_structured, rpc_js}` |
+| **Cloudflare Workflows** | `@workers.WorkflowEntrypoint` trait (`init(ctx, env)` + `run(self, event, step)`), `WorkflowStep` (`do_step`, `do_step_as`, `do_step_structured`, `sleep`, `sleep_until`, `wait_for_event`), `@workers.NonRetryableError`, and instance management via `@cf.Workflow` / `WorkflowInstance` |
+| **Zero-Config `cf_sys` v2 (`@cf`)** | Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency; standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` (zero MoonFlare dep). Generated directly from `@cloudflare/workers-types` + `@cloudflare/config`: **98 interfaces (532 methods/getters)**, **43 enums** with `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), plus `StructuredValue` and ergonomic helpers in `extensions.mbt` and `sql.mbt` |
 | **Ergonomic Storage & Platform Helpers** | `R2Bucket::{get_object, get_conditional -> R2GetResult, get_text, get_bytes, get_json, get_as, put_text, put_bytes, put_json, put_value, put_stream, delete_key, delete_keys}`, `KVNamespace::{get_text, put_text, get_json, get_as, put_value, get_bytes, put_bytes, get_with_metadata_{text,json,as}}`, `Ai::{run_json, run_as, run_bytes}`, `Vectorize::{query_vector, upsert_vectors, insert_vectors}`, `Queue::{send_text, send_json, send_value, send_bytes, send_batch_values}`, `Cache::{match_url, put_url, delete_url}`, `RateLimit::is_allowed`, `EmailMessage::new` |
-| **Queues, Cron, Tail, Email & TCP** | Immediate native `MessageBatch::{ack, retry, ack_all, retry_all}` ordering, `@bindings.on_scheduled`, typed `TailEvent` (`logs: Array[@cf.TraceLog]`, `exceptions: Array[@cf.TraceException]`), lazy inbound `on_email` (`raw_stream`, `raw_bytes`, multi-recipient `forward`, immediate `set_reject`, `reply`), unified rich `CfError` (`is_retryable`, `is_overloaded`, `name`, `stack`, `cause`, `raw`), outbound `RequestInitCfProperties` on `fetch` / `fetch_request`, and `connect_tcp` |
+| **Queues, Cron, Tail, Email & TCP** | Immediate native `MessageBatch::{ack, retry, ack_all, retry_all}` ordering, `@workers.on_scheduled`, typed `TailEvent` (`logs: Array[@cf.TraceLog]`, `exceptions: Array[@cf.TraceException]`), lazy inbound `on_email` (`raw_stream`, `raw_bytes`, multi-recipient `forward`, immediate `set_reject`, `reply`), unified rich `CfError` (`is_retryable`, `is_overloaded`, `name`, `stack`, `cause`, `raw`), `@workers.{tracing, cache, wait_until, env, exports}`, outbound `RequestInitCfProperties` on `@http.fetch`, and `@workers.connect_tcp` |
 | **Typed `AppEnv` & RPC Codegen** | Generates `src/moonflare.generated.mbt` from `cloudflare.config.ts` for all 41 `cf@1.2` bindings, `AppExports`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` |
 | **Testing (`moon test` + `cloudflare:test`)** | Pure-MoonBit `TestEnv` doubles in `jmorrell/moonflare/testing` plus real `workerd` tests via `@cloudflare/vitest-plugin` (`exports.default.fetch`, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `introspectWorkflowInstance`) |
 
@@ -111,7 +111,7 @@ doc <+
 
 ```text
                     Your Worker (pure MoonBit)
-          @http / @router / @bindings / @cf / @runtime
+            @http / @router / @workers / @cf
                                 │
                     moonflare() (moonflare/vite)
                                 │
@@ -189,13 +189,12 @@ Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.gi
 moonflare/                          # moon.work workspace root
 ├── moon.work                       # Workspace manifest (./packages/cf_sys, ./packages/moonflare, ./examples, ./benchmarks)
 ├── packages/
-│   ├── cf_sys/                     # Standalone jmorrell/cf_sys (js-only): direct V8 bindings (98 interfaces, 43 enums, 81 data structs, 63 option structs) + sql.mbt + extensions.mbt
+│   ├── cf_sys/                     # Standalone jmorrell/cf_sys (js-only): direct V8 bindings (98 interfaces, 43 enums, 81 data structs, 63 option structs) + sql.mbt + extensions.mbt + structured.mbt + primitives.mbt
 │   └── moonflare/                  # jmorrell/moonflare module (supported_targets = "js")
-│       ├── cf/                     # Auto-re-exports jmorrell/cf_sys as @cf for Workers
-│       ├── runtime/                # CPS async runtime + direct V8 Env / ExecutionContext / logging / timers
-│       ├── http/                   # Request, Response, Headers, &ToHeaders, Html <+, Url, Method, Streams, Cookies, V8 FormData, Cors, TypedKey
+│       ├── cf/                     # Pure auto-re-export of jmorrell/cf_sys as @cf for Workers
+│       ├── http/                   # Request, Response, Headers, &ToHeaders, &FetchInput + fetch, WebSockets, Html <+, Url, Method, Streams, Cookies, V8 FormData, Cors, TypedKey (zero dep on workers)
+│       ├── workers/                # Everything in cloudflare:workers + runtime: Env, ExecutionContext, on_fetch/scheduled/queue/tail/email, DurableObject + SQLite/SyncKv/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint (+ NonRetryableError), PipelineTransformationEntrypoint, TCP Sockets, logging, timers, & cf_sys re-exports (tracing, cache, wait_until, env, exports, StructuredValue, SqlQuery)
 │       ├── router/                 # Optional pure-MoonBit HTTP router (params, wildcards, mount, middleware, TypedKey, OTel tracing)
-│       ├── bindings/               # Entrypoints & bridges: DurableObject + SQLite/SyncKv/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint (+ NonRetryableError), PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request
 │       └── testing/                # Pure-MoonBit in-memory TestEnv doubles for `moon test`
 ├── tools/cf-sys-gen/               # Zero-config .d.ts -> IR -> MoonBit generator (extract.ts, emit-mbt.ts, generate.ts, manifest.json)
 ├── runtime-js/                     # Single 341-line native JS adapter (native-js-worker.mjs)

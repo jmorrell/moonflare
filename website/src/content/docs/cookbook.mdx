@@ -71,8 +71,8 @@ export default defineConfig({
 
 From that config, `moonflare()` (via `vite.config.ts`) generates:
 - **`AppEnv`** — `env.sessions()`, `env.r2_bucket()`, `env.db()`, `env.user_archive()`, `env.enrich_queue()`, `env.enrich_workflow()`, `env.ai()`, `env.vectors()`, `env.hyperdrive()`, `env.images()`, `env.digest_limiter()`, `env.mailer()`, `env.environment()`, `env.preview_api_key()`, `env.resize_image()`, `env.cached_session()`, plus `AppEnv::env()` for escape hatches.
-- **`UserArchiveNamespace` / `UserArchiveStub`** — typed `save_article(...)`, `get_article(...)`, `find_articles_by_ids(...)`, `search_articles(...)`, `storage_summary(...)`, `fetch(...)`, and `fetch_request(...)`.
-- **`ResizeImageClient` / `CachedSessionClient`** — typed `fetch(...)`, `fetch_request(...)`, and `invalidate(...)`.
+- **`UserArchiveNamespace` / `UserArchiveStub`** — typed `save_article(...)`, `get_article(...)`, `find_articles_by_ids(...)`, `search_articles(...)`, `storage_summary(...)`, and unified `fetch(&@http.FetchInput, ...)`.
+- **`ResizeImageClient` / `CachedSessionClient`** — unified `fetch(&@http.FetchInput, ...)` and `invalidate(...)`.
 - **`AppExports`** — `AppExports::from(ctx).user_archive()`, `.resize_image(props=...)`, and `.cached_session(props=...)`.
 
 ---
@@ -85,7 +85,7 @@ Source: [`examples/magpie-cookbook/router_api.mbt`](https://github.com/jmorrell/
 - **`@router.Router[AppEnv]`** threads the generated typed `AppEnv` through middleware, mounted sub-routers, and route handlers so every binding access is compile-checked.
 - **`TypedKey[T]`** passes authenticated user structs from middleware into mounted sub-routers without stringly-typed maps, `extenum` boilerplate, or unsafe casts.
 - **`&@http.ToHeaders`** lets every response constructor and outbound `fetch` accept `@http.Headers`, `Array[(String, String)]`, or `Map[String, String]` literals directly.
-- **Unified `@http.Request` / `@http.Response`** flows seamlessly across Worker `fetch`, `UserArchiveStub::fetch_request`, `ResizeImageClient::fetch`, and outbound `@bindings.fetch` / `@bindings.fetch_request`.
+- **Unified `@http.Request`, `@http.Response`, and `&@http.FetchInput`** flow seamlessly across Worker `fetch`, `UserArchiveStub::fetch(req)`, `ResizeImageClient::fetch("https://...")`, and outbound `@http.fetch(url)` / `@http.fetch(req)`.
 - **`Request::form_data()`** delegates to V8's native `FormData` parser with built-in 16 MiB body size and 1,000-part caps.
 
 ### Typed Auth Middleware (`TypedKey`)
@@ -105,8 +105,8 @@ pub let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
 pub async fn require_auth(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
-  next : async (@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response,
+  ctx : @workers.ExecutionContext,
+  next : async (@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response,
 ) -> @http.Response raise Error {
   let token = match extract_bearer_token(req) {
     Some(t) => t
@@ -153,7 +153,7 @@ pub async fn require_auth(
       }
       let rest = req.param("rest").unwrap_or("")
       let archive = env.user_archive().get_by_name(user.id)
-      archive.fetch_request(req.with_pathname("/" + rest))
+      archive.fetch(req.with_pathname("/" + rest))
     })
     // Save a bookmark via typed DO RPC and return 201 with &ToHeaders map literal
     .post("/articles", async fn(req, env, _ctx) {
@@ -227,7 +227,7 @@ pub async fn require_auth(
     @http.Response::json({ "error": "Not found" }, status=404)
   })
   .on_error(fn(_req, _env, _ctx, err) {
-    @runtime.log_error("magpie.unhandled_error", data=Json::string("\{err}"))
+    @workers.log_error("magpie.unhandled_error", data=Json::string("\{err}"))
     @http.Response::json({ "error": "Internal server error" }, status=500)
   })
 ```
@@ -240,7 +240,7 @@ let magpie_app : @router.Router[AppEnv] = build_magpie_router()
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   magpie_app.handle(req, env, ctx)
 }
@@ -252,7 +252,7 @@ pub async fn fetch(
 pub async fn handle_import_upload(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let user = match req.get_local(auth_user_key) {
     Some(u) => u
@@ -314,7 +314,7 @@ pub async fn fetch_link_preview(
   env : AppEnv,
 ) -> LinkPreview raise Error {
   let api_key = env.preview_api_key()
-  let resp = @bindings.fetch(
+  let resp = @http.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
     http_method="GET",
     headers={
@@ -337,7 +337,7 @@ pub async fn fetch_link_preview(
 }
 ```
 
-Inspecting typed incoming Cloudflare request properties (`@cf.IncomingRequestCfProperties` returned directly by `req.cf()`) and streaming the forwarded response with `@bindings.fetch_request`:
+Inspecting typed incoming Cloudflare request properties (`@cf.IncomingRequestCfProperties` returned directly by `req.cf()`) and streaming the forwarded response with `@http.fetch(req, ...)`:
 
 ```moonbit
 pub async fn proxy_with_edge_metadata(
@@ -348,7 +348,7 @@ pub async fn proxy_with_edge_metadata(
   let country = cf.country.unwrap_or("XX")
   let proto = cf.http_protocol.unwrap_or("HTTP/1.1")
 
-  let upstream = @bindings.fetch_request(
+  let upstream = @http.fetch(
     req,
     cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
     timeout_ms=10_000,
@@ -468,12 +468,12 @@ Source: [`examples/magpie-cookbook/user_archive_do.mbt`](https://github.com/jmor
 
 ```moonbit
 pub struct UserArchive {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
   env : AppEnv
   mut cached_total : Int32
 }
 
-pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
+pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
   ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -522,7 +522,7 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
   { ctx, env: AppEnv::from(env), cached_total: total, }
 }
 
-pub impl @bindings.DurableObject for UserArchive with fn configure(cfg) {
+pub impl @workers.DurableObject for UserArchive with fn configure(cfg) {
   cfg.retryable(UserArchive::get_article)
   cfg.retryable(
     (
@@ -540,7 +540,7 @@ pub fn UserArchive::find_articles_by_ids(
   self : UserArchive,
   ids : Array[String],
 ) -> Array[ArchivedArticle] raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
     $|FROM articles
@@ -556,7 +556,7 @@ pub fn UserArchive::search_articles(
   starred_only? : Bool,
   limit? : Int32,
 ) -> Array[ArchivedArticle] raise Error {
-  let q = @bindings.SqlQuery::new()
+  let q = @workers.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
     $|FROM articles
@@ -564,7 +564,7 @@ pub fn UserArchive::search_articles(
 
   match status {
     Some(st) => {
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND status = \{st}"
       q.append(clause)
     }
@@ -572,7 +572,7 @@ pub fn UserArchive::search_articles(
   }
   match starred_only {
     Some(true) => {
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND starred = \{true}"
       q.append(clause)
     }
@@ -581,7 +581,7 @@ pub fn UserArchive::search_articles(
   match query_text {
     Some(term) if term.length() > 0 => {
       let pattern = "%\{term}%"
-      let clause = @bindings.SqlQuery::new()
+      let clause = @workers.SqlQuery::new()
       clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
       q.append(clause)
     }
@@ -599,7 +599,7 @@ pub fn UserArchive::search_articles(
 ### Unified `fetch`, WebSocket Hibernation with `StructuredValue`, `alarm`, & Typed Forwarding
 
 ```moonbit
-pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
+pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/ws") => {
       let is_upgrade = match req.header("upgrade") {
@@ -614,17 +614,17 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
         )
       }
       let device_id = req.query("device").unwrap_or("web")
-      let (client, server) = @bindings.WebSocketPair::new()
+      let (client, server) = @http.WebSocketPair::new()
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
       self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
-      let attachment = @bindings.StructuredValue::Object({
-        "device_id": @bindings.StructuredValue::String(device_id),
-        "connected_at": @bindings.StructuredValue::Date(@runtime.now_ms()),
-        "nonce": @bindings.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
+      let attachment = @workers.StructuredValue::Object({
+        "device_id": @workers.StructuredValue::String(device_id),
+        "connected_at": @workers.StructuredValue::Date(@workers.now_ms()),
+        "nonce": @workers.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
       })
       server.serialize_attachment_structured(attachment)
-      @bindings.websocket_upgrade_response(client)
+      @http.websocket_upgrade_response(client)
     }
     (@http.Method::Get, "/articles") => {
       let articles = self.search_articles(
@@ -637,8 +637,8 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
   }
 }
 
-pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
-  let pending_q = @bindings.SqlQuery::new()
+pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
+  let pending_q = @workers.SqlQuery::new()
   pending_q <+
     "SELECT article_id FROM pending_search_sync ORDER BY queued_at ASC LIMIT \{20}"
   let raw = self.ctx.storage.sql.exec_query_raw(pending_q)
@@ -658,7 +658,7 @@ pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
     { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), article_id: id, }
   })
   let _ = queue.send_batch_values(jobs)
-  let clear_q = @bindings.SqlQuery::new()
+  let clear_q = @workers.SqlQuery::new()
   clear_q <+
     "DELETE FROM pending_search_sync WHERE article_id IN (\{q => q.write_in(ids)})"
   let _ = self.ctx.storage.sql.exec_query(clear_q)
@@ -670,7 +670,7 @@ pub async fn forward_user_sync_socket(
   user_id : String,
 ) -> @http.Response raise Error {
   let archive = env.user_archive().get_by_name(user_id)
-  archive.fetch_request(req.with_pathname("/ws"))
+  archive.fetch(req.with_pathname("/ws"))
 }
 ```
 
@@ -715,7 +715,7 @@ pub async fn catalog_d1_operations(
   let log_q = @cf.SqlQuery::new()
   log_q <+
     $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
-    $|VALUES (\{"9223372036854775801"}, \{rows.length()}, \{@runtime.now_ms()})
+    $|VALUES (\{"9223372036854775801"}, \{rows.length()}, \{@workers.now_ms()})
   let _ = db.run_query(log_q)
 
   // 3. Batching prepared statements including heterogeneous `bind_params`
@@ -723,10 +723,10 @@ pub async fn catalog_d1_operations(
     .prepare(
       "UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?",
     )
-    .bind_params([@runtime.now_ms(), true, slugs.get(0)])
+    .bind_params([@workers.now_ms(), true, slugs.get(0)])
   let insert_q = @cf.SqlQuery::new()
   insert_q <+
-    "INSERT INTO view_events (slug, seen_at) VALUES (\{slugs.get(0)}, \{@runtime.now_ms()})"
+    "INSERT INTO view_events (slug, seen_at) VALUES (\{slugs.get(0)}, \{@workers.now_ms()})"
   let _ = db.batch([update_stmt, db.prepare_query(insert_q)])
 
   rows
@@ -862,17 +862,17 @@ Source: [`examples/magpie-cookbook/async_pipelines.mbt`](https://github.com/jmor
 - **Workflows** combine typed `step.do_step_as`, `step.sleep`, `step.wait_for_event`, and real `cloudflare:workflows` `NonRetryableError` inside a `@cf.tracing().start_active_span_async(...)` span, accessing `self.env.r2_bucket()`, `self.env.ai()`, and `self.env.vectors()` via `AppEnv`.
 - **Queues** call Cloudflare's native `ack` / `retry` / `ack_all` / `retry_all` immediately in call order, preserving per-message decisions, and dispatch typed `archive.get_article(job.article_id)` RPC calls.
 - **Workers AI + Vectorize + Images** work with typed structs (`Ai::run_as`, `Ai::run_bytes`, `Vectorize::upsert_vectors`, `Vectorize::query_vector`) and zero-copy streams (`ImagesBinding::input(obj.body())`).
-- **Observability & Escape Hatches** expose typed `TailEvent` (`TraceLog`, `TraceException`), `RateLimit::is_allowed`, `EmailMessage::new`, native JS callbacks (`Headers::for_each`), forward-compatible `Unknown(String)` / `Other(String)` enum variants, and an explicit `@runtime.Env` / `rpc_structured` / `rpc_js` escape hatch for dynamic or cross-Worker TS calls.
+- **Observability & Escape Hatches** expose typed `TailEvent` (`TraceLog`, `TraceException`), `RateLimit::is_allowed`, `EmailMessage::new`, native JS callbacks (`Headers::for_each`), forward-compatible `Unknown(String)` / `Other(String)` enum variants, and an explicit `@workers.Env` / `rpc_structured` / `rpc_js` escape hatch for dynamic or cross-Worker TS calls.
 
 ### Durable Workflow (`EnrichArticleWorkflow`) + Tracing
 
 ```moonbit
 pub struct EnrichArticleWorkflow {
-  ctx : @runtime.ExecutionContext
+  ctx : @workers.ExecutionContext
   env : AppEnv
 }
 
-pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
+pub impl @workers.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
   ctx,
   env,
 ) {
@@ -881,8 +881,8 @@ pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
 
 pub async fn EnrichArticleWorkflow::run(
   self : EnrichArticleWorkflow,
-  event : @bindings.WorkflowEvent,
-  step : @bindings.WorkflowStep,
+  event : @workers.WorkflowEvent,
+  step : @workers.WorkflowStep,
 ) -> Json raise Error {
   let params : EnrichArticleParams = event.payload_as()
 
@@ -895,7 +895,7 @@ pub async fn EnrichArticleWorkflow::run(
 
     let extracted : ExtractedArticleStep = step.do_step_as(
       "fetch-and-archive",
-      config=@bindings.WorkflowStepConfig::new(
+      config=@workers.WorkflowStepConfig::new(
         retries_limit=3,
         retries_delay="5 seconds",
         retries_backoff="exponential",
@@ -905,13 +905,13 @@ pub async fn EnrichArticleWorkflow::run(
         if !params.url.has_prefix("https://") &&
           !params.url.has_prefix("http://") {
           // Permanent validation failure — skip retries immediately.
-          raise @bindings.NonRetryableError(
+          raise @workers.NonRetryableError(
             "Unsupported URL scheme: \{params.url}",
           )
         }
-        let resp = @bindings.fetch(params.url, timeout_ms=10_000)
+        let resp = @http.fetch(params.url, timeout_ms=10_000)
         if resp.status == 404 || resp.status == 410 {
-          raise @bindings.NonRetryableError(
+          raise @workers.NonRetryableError(
             "Origin returned permanent HTTP \{resp.status}",
           )
         }
@@ -958,7 +958,7 @@ pub async fn EnrichArticleWorkflow::run(
         })
       let vector = match emb.data.get(0) {
         Some(v) => v
-        None => raise @bindings.NonRetryableError("AI returned empty embedding")
+        None => raise @workers.NonRetryableError("AI returned empty embedding")
       }
       let mutation = self
         .env
@@ -1004,9 +1004,9 @@ pub async fn EnrichArticleWorkflow::run(
 
 ```moonbit
 pub async fn handle_reindex_batch(
-  batch : @bindings.MessageBatch,
+  batch : @workers.MessageBatch,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
@@ -1096,14 +1096,14 @@ pub async fn ResizeImage::fetch(
 
 ```moonbit
 pub fn handle_tail_events(
-  events : Array[@bindings.TailEvent],
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  events : Array[@workers.TailEvent],
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit {
   for ev in events {
     let script = ev.script_name.unwrap_or("unknown")
     for exc in ev.exceptions {
-      @runtime.log_error("magpie.tail.exception", data={
+      @workers.log_error("magpie.tail.exception", data={
         "script": script,
         "outcome": ev.outcome,
         "name": exc.name,
@@ -1112,7 +1112,7 @@ pub fn handle_tail_events(
     }
     for entry in ev.logs {
       if entry.level == "error" {
-        @runtime.log_warn("magpie.tail.error_log", data={
+        @workers.log_warn("magpie.tail.error_log", data={
           "script": script,
           "timestamp": entry.timestamp,
         })
@@ -1162,9 +1162,9 @@ pub fn inspect_raw_cf_headers(
 }
 
 pub async fn handle_inbound_newsletter_email(
-  msg : @bindings.EmailMessage,
+  msg : @workers.EmailMessage,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> Unit raise Error {
   // Reject spam on envelope/headers without ever touching or reading message.raw
   if msg.header("x-spam-flag") == Some("YES") {
@@ -1185,16 +1185,16 @@ pub async fn fetch_article_with_retry(
   env : AppEnv,
   user_id : String,
   article_id : String,
-) -> @bindings.StructuredValue raise @cf.CfError {
-  let stub = @bindings.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
+) -> @workers.StructuredValue raise @cf.CfError {
+  let stub = @workers.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
     user_id,
   )
   stub.rpc_structured("get_article", args=[
-    @bindings.StructuredValue::String(article_id),
+    @workers.StructuredValue::String(article_id),
   ]) catch {
     err if err.is_retryable() && !err.is_overloaded() =>
       stub.rpc_structured("get_article", args=[
-        @bindings.StructuredValue::String(article_id),
+        @workers.StructuredValue::String(article_id),
       ])
     err => raise err
   }
@@ -1203,20 +1203,20 @@ pub async fn fetch_article_with_retry(
 
 ### Untyped Escape Hatch (Dynamic & Cross-Worker TypeScript RPC)
 
-When calling a dynamic method name or an external TypeScript Durable Object whose MoonBit stub isn't generated locally, drop down to raw `@runtime.Env` (or `env.env()`) and `stub.rpc_structured` / `stub.rpc_js`:
+When calling a dynamic method name or an external TypeScript Durable Object whose MoonBit stub isn't generated locally, drop down to raw `@workers.Env` (or `env.env()`) and `stub.rpc_structured` / `stub.rpc_js`:
 
 ```moonbit
 pub async fn call_external_ts_do(
-  raw_env : @runtime.Env,
+  raw_env : @workers.Env,
   tenant_id : String,
   payload : Bytes,
-) -> (@bindings.StructuredValue, @cf.JsValue) raise @cf.CfError {
-  let stub = @bindings.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
+) -> (@workers.StructuredValue, @cf.JsValue) raise @cf.CfError {
+  let stub = @workers.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
     tenant_id,
   )
   let structured = stub.rpc_structured("ingestBinary", args=[
-    @bindings.StructuredValue::Bytes(payload),
-    @bindings.StructuredValue::Date(@runtime.now_ms()),
+    @workers.StructuredValue::Bytes(payload),
+    @workers.StructuredValue::Date(@workers.now_ms()),
   ])
   let js_result = stub.rpc_js("getRawHandle", args=[
     @cf.js_from_string(tenant_id),

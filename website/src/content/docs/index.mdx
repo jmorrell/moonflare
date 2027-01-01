@@ -34,8 +34,8 @@ Cloudflare calls `fetch` for each incoming HTTP request. MoonBit calls async fun
 ```moonbit
 pub async fn fetch(
   req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/") => @http.Response::text("Hello from MoonBit!")
@@ -59,7 +59,7 @@ Add `KV: bindings.kv()` to `worker.env` in `cloudflare.config.ts`. MoonFlare gen
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match req.http_method {
     @http.Method::Get =>
@@ -86,10 +86,10 @@ Each named object owns its persistent SQLite & KV storage. Requests for the same
 
 ```moonbit
 pub struct Counter {
-  ctx : @bindings.DurableObjectContext
+  ctx : @workers.DurableObjectContext
 }
 
-pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
+pub impl @workers.DurableObject for Counter with init(ctx, _env) {
   { ctx, }
 }
 

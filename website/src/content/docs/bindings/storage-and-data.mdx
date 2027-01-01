@@ -157,7 +157,7 @@ pub async fn insert_audit_log(
   let q = @cf.SqlQuery::new()
   q <+
     $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
-    $|VALUES (\{snowflake_id}, \{count}, \{@runtime.now_ms()})
+    $|VALUES (\{snowflake_id}, \{count}, \{@workers.now_ms()})
   let res = db.run_query(q)
   res.meta.last_row_id
 }
@@ -174,9 +174,9 @@ pub async fn record_view_batch(
 ) -> Array[@cf.D1Result] raise Error {
   let update_stmt = db
     .prepare("UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?")
-    .bind_params([@runtime.now_ms(), true, slug])
+    .bind_params([@workers.now_ms(), true, slug])
   let insert_q = @cf.SqlQuery::new()
-  insert_q <+ "INSERT INTO view_events (slug, seen_at) VALUES (\{slug}, \{@runtime.now_ms()})"
+  insert_q <+ "INSERT INTO view_events (slug, seen_at) VALUES (\{slug}, \{@workers.now_ms()})"
   db.batch([update_stmt, db.prepare_query(insert_q)])
 }
 ```
@@ -314,7 +314,7 @@ pub async fn purge_session_tag(session_id : String) -> Bool raise @cf.CfError {
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters (`connection_string()`, `host()`, `port()`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect with `@bindings.connect_tcp(hd.host(), hd.port().to_int())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
+Hyperdrive getters (`connection_string()`, `host()`, `port()`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect with `@workers.connect_tcp(hd.host(), hd.port().to_int())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
 
 ## Artifacts
 

@@ -61,6 +61,7 @@ moonfmt -w <path/to/file.mbt>
   ```
 - Hand-written ergonomic layers live in:
   - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, unified rich `CfError` (preserving JS `name`, `stack`, `retryable`, `overloaded`, `cause`, `raw` across sync and async FFI), `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, `R2HttpMetadataInput`, `R2ConditionalInput`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
+  - `packages/cf_sys/structured.mbt` & `primitives.mbt` — lossless `StructuredValue` (`from_json`, `to_js_value`, `from_js_value`) and tiny JS primitives (`encode_utf8`, `decode_utf8_lossy`, `parse_json`, `stringify_json`, `parse_int`, `run_async`, `run_js_promise`, `spawn_background`) so `http/` depends only on `cf_sys`.
   - `packages/cf_sys/sql.mbt` — `SqlQuery <+`, `ToSqlValue`, `write_in`, `append`, `write_raw`, `decode_sql_row` (unified SQL `NULL` → `Option[T]`), `sql_value_to_js` (enforcing IEEE-754 safe integer range `±(2^53 - 1)` on `Int64`), and D1 `SqlQuery` / `bind_params` helpers.
   - `packages/cf_sys/extensions.mbt` — `SqlValue` and ergonomic typed helpers for `ReadableStream` (`read_all`, `default_reader`) & `ReadableStreamDefaultReader::read_bytes`, KV, D1, R2 (`get_object`, `get_conditional -> R2GetResult`, `put_stream`, `get_as`, `put_value`, `delete_key`/`delete_keys`), Queue (`send_text`, `send_json`, `send_value`, `send_bytes`, `send_batch_values`), Vectorize (`query_vector`, `upsert_vectors`, `insert_vectors`), AI (`run_json`, `run_as`, `run_bytes`), Cache (`match_url`, `put_url`, `delete_url`), `RateLimit::is_allowed`, `Span::set_attr`, `WorkflowInstance::send_event_value`, `SendEmail::send_email`, etc.
 
@@ -76,17 +77,18 @@ moonflare/                        # moon.work workspace root
 │   ├── cf_sys/                   # Standalone jmorrell/cf_sys (supported_targets = "js"; only core/{json,string})
 │   │   ├── moon.mod              # jmorrell/cf_sys module
 │   │   ├── core.mbt              # JsValue, CfError, EnvLike, singletons, scoped env/exports, constructors
+│   │   ├── structured.mbt        # Lossless StructuredValue (BigInt, Bytes, Date, Map, Set, Array, Object, NaN/Inf)
+│   │   ├── primitives.mbt        # UTF-8, JSON, parse_int, CPS async/promise helpers (zero dep on workers)
 │   │   ├── sql.mbt               # SqlQuery <+, ToSqlValue, write_in, append, decode_sql_row, safe Int64
 │   │   ├── extensions.mbt        # SqlValue + ergonomic KV/D1/R2/Queue/AI/Vectorize/Cache/RateLimit/Email helpers
 │   │   ├── types.generated.mbt   # Generated structs, enums, option structs
 │   │   └── bindings.generated.mbt# Generated direct JS extern bindings
 │   └── moonflare/                # jmorrell/moonflare module (supported_targets = "js")
 │       ├── moon.mod
-│       ├── cf/                   # Auto-re-exports jmorrell/cf_sys as @cf (plus TypedKey)
-│       ├── runtime/              # CPS async runtime (%async.suspend), Env, ExecutionContext, logging, timers
-│       ├── http/                 # Unified Request (direct IncomingRequestCfProperties), Response, Headers, &ToHeaders, Html <+, Url, Method, unified ReadableStream, SSE, Cookies, V8 FormData, Cors, TypedKey
+│       ├── cf/                   # Pure auto-re-export of jmorrell/cf_sys as @cf (zero dep on http)
+│       ├── http/                 # Depends ONLY on cf_sys: Request (direct IncomingRequestCfProperties), Response, Headers, &ToHeaders, &FetchInput + unified fetch, WebSockets (WebSocket/WebSocketPair/WebSocketMessage/websocket_upgrade_response), Html <+, Url, Method, unified ReadableStream, SSE, Cookies, V8 FormData, Cors, TypedKey
+│       ├── workers/              # Everything in cloudflare:workers + runtime: Env, ExecutionContext, on_fetch/scheduled/queue/tail/email, DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, unified &@http.FetchInput on DurableObjectStub::fetch & ServiceFetcher::fetch, TCP Sockets, logging, timers, & cf_sys re-exports (tracing, cache, wait_until, env, exports, StructuredValue, SqlQuery, SqlValue)
 │       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)
-│       ├── bindings/             # Entrypoint registration & runtime bridges (DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request, StructuredValue)
 │       └── testing/              # Pure-MoonBit in-memory TestEnv doubles for `moon test`
 ├── runtime-js/
 │   └── native-js-worker.mjs      # Single 341-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink
@@ -115,7 +117,7 @@ Instead of an integer event-kind table or host bridge, `moonflare()` emits an ES
 - `WorkflowEntrypoint` classes (`extends WorkflowEntrypoint`): `workflowRun` (plus `NonRetryableError` from `cloudflare:workflows`)
 - `PipelineTransformationEntrypoint` classes (`extends PipelineTransformationEntrypoint`): `pipelineTransform`
 
-All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `@bindings.fetch`, `@bindings.fetch_request`, `ServiceFetcher::fetch` / `fetch_request`, `DurableObjectStub::fetch` / `fetch_request`) share the single unified `@http.Request` and `@http.Response` types.
+All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `@http.fetch`, `ServiceFetcher::fetch`, `DurableObjectStub::fetch`, and generated typed stubs/clients) share the single unified `@http.Request`, `@http.Response`, and `&@http.FetchInput` (`String`, `@http.Url`, `@http.Request`) types. Omitting `http_method`/`headers`/`body` when passing a `Request` preserves its method, headers, streaming body, and WebSocket upgrade headers untouched; passing them overrides cleanly.
 
 ---
 
@@ -137,7 +139,7 @@ All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`,
   let j : Json = ToJson::to_json(val)
   let out : T = @json.from_json(j)
   ```
-- **Error types:** Unified `@cf_sys.CfError` (re-exported as `@cf.CfError` and `@runtime.CfError`) across the entire workspace — `HostError` has been removed. Construct with `CfError::from_message("...")`, `CfError::new(...)`, or `CfError::from_js(js_err)`; inspect metadata with `err.message()`, `err.name()`, `err.stack()`, `err.is_retryable()`, `err.is_overloaded()`, `err.cause()`, and `err.raw()`. Match with `CfError(msg, ..)` (or `@cf.CfError::CfError(msg, ..)` through a re-export).
+- **Error types:** Unified `@cf_sys.CfError` (re-exported as `@cf.CfError` and `@workers.CfError`) across the entire workspace — `HostError` has been removed. Construct with `CfError::from_message("...")`, `CfError::new(...)`, or `CfError::from_js(js_err)`; inspect metadata with `err.message()`, `err.name()`, `err.stack()`, `err.is_retryable()`, `err.is_overloaded()`, `err.cause()`, and `err.raw()`. Match with `CfError(msg, ..)` (or `@cf.CfError::CfError(msg, ..)` through a re-export).
 - **Error handling (`try?` was REMOVED in v1.0-rc2!):**
   Never write `try? expr`. Write `Some(expr) catch { _ => None }` or `expr catch { err => ... }`.
 - **Maps, Options & StringBuilders:**

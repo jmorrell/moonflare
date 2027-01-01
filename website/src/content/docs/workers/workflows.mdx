@@ -5,7 +5,7 @@ description: Define durable Cloudflare Workflows with WorkflowEntrypoint, Workfl
 
 A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a multi-step job durably. Cloudflare checkpoints each completed step's result so the workflow can resume after sleeps, transient errors, or external events. Keep side effects inside steps and make steps idempotent; see Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
 
-MoonFlare exposes `@bindings.WorkflowEntrypoint` for defining workflows and `@cf.Workflow` / `@cf.WorkflowInstance` for creating and managing instances.
+MoonFlare exposes `@workers.WorkflowEntrypoint` for defining workflows and `@cf.Workflow` / `@cf.WorkflowInstance` for creating and managing instances.
 
 ## Defining a Workflow
 
@@ -13,11 +13,11 @@ Implement the trait and define a `pub async fn <Name>::run(self, event, step)` m
 
 ```moonbit
 pub(open) trait WorkflowEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
 }
 ```
 
-`moonflare()` (`moonflare/vite`) discovers every `pub struct` implementing `@bindings.WorkflowEntrypoint` and exports it as a Cloudflare `WorkflowEntrypoint` subclass.
+`moonflare()` (`moonflare/vite`) discovers every `pub struct` implementing `@workers.WorkflowEntrypoint` and exports it as a Cloudflare `WorkflowEntrypoint` subclass.
 
 Below is an excerpt from Magpie's `EnrichArticleWorkflow` ([full source in the Cookbook](/moonflare/cookbook/#durable-workflow-enricharticleworkflow--tracing)):
 
@@ -44,33 +44,33 @@ pub(all) struct ReviewApproval {
 }
 
 pub struct EnrichArticleWorkflow {
-  ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  ctx : @workers.ExecutionContext
+  env : @workers.Env
 }
 
-pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with init(ctx, env) {
+pub impl @workers.WorkflowEntrypoint for EnrichArticleWorkflow with init(ctx, env) {
   { ctx, env }
 }
 
 pub async fn EnrichArticleWorkflow::run(
   self : EnrichArticleWorkflow,
-  event : @bindings.WorkflowEvent,
-  step : @bindings.WorkflowStep,
+  event : @workers.WorkflowEvent,
+  step : @workers.WorkflowStep,
 ) -> Json raise Error {
   let params : EnrichArticleParams = event.payload_as()
 
   let extracted : ExtractedArticleStep = step.do_step_as(
     "fetch-and-archive",
-    config=@bindings.WorkflowStepConfig::new(
+    config=@workers.WorkflowStepConfig::new(
       retries_limit=3,
       retries_delay="5 seconds",
       retries_backoff="exponential",
       timeout="30 seconds",
     ),
     async fn(step_ctx) {
-      let resp = @bindings.fetch(params.url, timeout_ms=10_000)
+      let resp = @http.fetch(params.url, timeout_ms=10_000)
       if resp.status == 404 || resp.status == 410 {
-        raise @bindings.NonRetryableError("Origin returned permanent HTTP \{resp.status}")
+        raise @workers.NonRetryableError("Origin returned permanent HTTP \{resp.status}")
       }
       if !resp.ok() {
         fail("Transient origin HTTP \{resp.status}")
@@ -108,7 +108,7 @@ pub async fn EnrichArticleWorkflow::run(
 
 `WorkflowEvent` exposes `payload : @json.Json`, `raw_payload : @cf.JsValue`, `timestamp : String`, `instance_id : String`, and `workflow_name : String`, plus:
 - `event.payload_as[T : @json.FromJson]() -> T raise @json.JsonDecodeError`
-- `event.payload_structured() -> @bindings.StructuredValue raise @cf.CfError` (lossless V8 structured-clone values)
+- `event.payload_structured() -> @workers.StructuredValue raise @cf.CfError` (lossless V8 structured-clone values)
 - `event.payload_js() -> @cf.JsValue`
 
 ### `WorkflowStep`
@@ -120,11 +120,11 @@ pub async fn EnrichArticleWorkflow::run(
 | `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
 | `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
+`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts with `config=@workers.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
 
 ### Stopping retries with `NonRetryableError`
 
-Raise `@bindings.NonRetryableError("reason")` inside a `step.do_step*` callback or directly in `run` to fail immediately without consuming retries. MoonFlare throws a real `NonRetryableError` imported from `"cloudflare:workflows"` into `workerd`, and you can catch `@bindings.NonRetryableError(msg)` around a step inside `run` to handle permanent failures cleanly.
+Raise `@workers.NonRetryableError("reason")` inside a `step.do_step*` callback or directly in `run` to fail immediately without consuming retries. MoonFlare throws a real `NonRetryableError` imported from `"cloudflare:workflows"` into `workerd`, and you can catch `@workers.NonRetryableError(msg)` around a step inside `run` to handle permanent failures cleanly.
 
 ## Configuration
 
@@ -152,7 +152,7 @@ export default defineConfig({
 });
 ```
 
-On `AppEnv`, the binding becomes `env.enrich_workflow() -> @cf.Workflow raise @cf.CfError`. With a raw `@runtime.Env`, call `@cf.Workflow::from_env(env, "ENRICH_WORKFLOW")`.
+On `AppEnv`, the binding becomes `env.enrich_workflow() -> @cf.Workflow raise @cf.CfError`. With a raw `@workers.Env`, call `@cf.Workflow::from_env(env, "ENRICH_WORKFLOW")`.
 
 ## Creating and managing instances
 
@@ -173,7 +173,7 @@ Use `workflow.create_value(input, id?=...)` for typed `ToJson` params, or `Workf
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let workflow = env.enrich_workflow()
   match (req.http_method, req.url.pathname) {

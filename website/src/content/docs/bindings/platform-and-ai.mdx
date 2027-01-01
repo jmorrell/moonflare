@@ -3,7 +3,7 @@ title: Platform & AI
 description: Queues, Static Assets, unified outbound fetch with RequestInitCfProperties, TCP sockets, Workers AI, Vectorize, Images, Browser Run, Send Email, Rate Limiting, Analytics Engine, Web Crypto, and cf@1.2 platform bindings.
 ---
 
-Platform bindings live in `@cf`; unified outbound `fetch` / `fetch_request`, static assets, and TCP helpers live in `@bindings`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv` and `from_env`, and the [Magpie API Cookbook](/moonflare/cookbook/) for complete compile-checked examples.
+Platform bindings live in `@cf`; unified outbound `@http.fetch(&FetchInput, ...)` lives in `@http`; static assets, service bindings, and TCP helpers live in `@workers`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv` and `from_env`, and the [Magpie API Cookbook](/moonflare/cookbook/) for complete compile-checked examples.
 
 ## Queues
 
@@ -48,8 +48,8 @@ Consumers use the `queue` handler described in [Entrypoints & RPC](/moonflare/wo
 Serve a file from the configured assets binding (returns a unified `@http.Response`):
 
 ```moonbit
-pub async fn fetch_asset(env : @runtime.Env) -> @http.Response raise Error {
-  let res = @bindings.assets(env).fetch("https://assets.example/index.html")
+pub async fn fetch_asset(env : @workers.Env) -> @http.Response raise Error {
+  let res = @workers.assets(env).fetch("https://assets.example/index.html")
   if res.ok() {
     @http.Response::html_raw(res.read_text())
   } else {
@@ -58,11 +58,11 @@ pub async fn fetch_asset(env : @runtime.Env) -> @http.Response raise Error {
 }
 ```
 
-Or forward an incoming `@http.Request` directly with `@bindings.assets(env).fetch_request(req)`. Official docs: [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/).
+Or forward an incoming `@http.Request` directly with `@workers.assets(env).fetch(req)`. Official docs: [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/).
 
 ## Outbound fetch
 
-`@bindings.fetch` and `@bindings.fetch_request` both return the unified **`@http.Response`** type — no separate buffered vs. streaming response wrappers! Both accept `cf? : @cf.RequestInitCfProperties`, `timeout_ms? : Int`, and `redirect? : String` (`"follow"`, `"manual"`, `"error"`). `headers?` accepts any `&@http.ToHeaders` (`@http.Headers`, `Array[(String, String)]`, or `Map[String, String]`).
+`@http.fetch` accepts any **`&@http.FetchInput`** (`String`, `@http.Url`, or `@http.Request`) and returns the unified **`@http.Response`** type — no separate buffered vs. streaming response wrappers! It accepts optional `http_method? : String`, `headers? : &@http.ToHeaders`, `body? : Bytes`, `cf? : @cf.RequestInitCfProperties`, `timeout_ms? : Int`, and `redirect? : String` (`"follow"`, `"manual"`, `"error"`). When passing a `String` or `@http.Url`, omitting `http_method` defaults to `"GET"`; when passing an `@http.Request`, omitting `http_method`, `headers`, or `body` preserves the request's method, headers, and streaming body untouched, while supplying them overrides cleanly.
 
 ### Fetch typed JSON with Cloudflare cache properties
 
@@ -78,7 +78,7 @@ pub async fn fetch_preview(
   env : AppEnv,
   target_url : String,
 ) -> LinkPreview raise Error {
-  let resp = @bindings.fetch(
+  let resp = @http.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
     headers={
       "authorization": "Bearer " + env.api_key(),
@@ -102,11 +102,11 @@ pub async fn fetch_preview(
 
 ### Proxy a streaming response
 
-Because `@bindings.fetch` and `@bindings.fetch_request` already return `@http.Response` backed by a native V8 `Response`, you can return it directly or stream its `.body()` without buffering:
+Because `@http.fetch(req, ...)` forwards an `@http.Request` directly (preserving method, headers, and streaming body) and returns `@http.Response` backed by a native V8 `Response`, you can return it directly or stream its `.body()` without buffering:
 
 ```moonbit
 pub async fn proxy_feed(req : @http.Request) -> @http.Response raise Error {
-  let upstream = @bindings.fetch_request(
+  let upstream = @http.fetch(
     req,
     cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
     timeout_ms=10_000,
@@ -123,15 +123,15 @@ Consume response bodies asynchronously with `read_text()`, `read_bytes()`, `read
 
 ## TCP Sockets
 
-Use `fetch` for HTTP and `@bindings.connect_tcp` for raw TCP protocols (see [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)). Always close the socket on both success and error paths:
+Use `@http.fetch` for HTTP and `@workers.connect_tcp` for raw TCP protocols (see [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)). Always close the socket on both success and error paths:
 
 ```moonbit
 pub async fn read_first_chunk() -> String raise Error {
-  let socket = @bindings.connect_tcp("redis.example.com", 6379)
+  let socket = @workers.connect_tcp("redis.example.com", 6379)
   let result : Result[String, Error] = try {
-    socket.write(@runtime.encode_utf8("PING\r\n"))
+    socket.write(@workers.encode_utf8("PING\r\n"))
     match socket.read() {
-      Some(chunk) => Ok(@runtime.decode_utf8_lossy(chunk))
+      Some(chunk) => Ok(@workers.decode_utf8_lossy(chunk))
       None => Ok("")
     }
   } catch {
@@ -299,7 +299,7 @@ pub async fn sign_and_verify_hmac(
   let import_alg = @cf.json_to_js({ "name": "HMAC", "hash": "SHA-256" })
   let key = subtle.import_key(
     "raw",
-    @cf.js_from_bytes(@runtime.encode_utf8(secret)),
+    @cf.js_from_bytes(@workers.encode_utf8(secret)),
     import_alg,
     false,
     ["sign", "verify"],

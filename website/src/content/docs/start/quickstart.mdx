@@ -46,7 +46,7 @@ Add `src/moon.pkg`:
 ```moonbit
 import {
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare/cf",
 }
 ```
@@ -92,7 +92,7 @@ Create `src/worker.mbt`:
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
-  _ctx : @runtime.ExecutionContext,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/") => {

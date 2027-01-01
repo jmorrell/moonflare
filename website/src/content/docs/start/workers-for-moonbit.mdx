@@ -8,8 +8,8 @@ Cloudflare runs your code when an event arrives. For an HTTP request, it calls y
 ```moonbit
 pub fn fetch(
   _req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   @http.Response::text("Hello from MoonBit!")
 }
@@ -55,7 +55,7 @@ export default defineConfig({
 
 `bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. MoonFlare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
-- `env.api_key()` returns `String` (synchronous, raises `@cf.CfError` / `@runtime.CfError` if the secret is missing).
+- `env.api_key()` returns `String` (synchronous, raises `@cf.CfError` / `@workers.CfError` if the secret is missing).
 - `env.db()` returns `@cf.D1Database`.
 - `env.uploads()` returns `@cf.R2Bucket`.
 - `env.kv()` returns `@cf.KVNamespace`.
@@ -84,7 +84,7 @@ Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate th
 pub fn fetch(
   req : @http.Request,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
+  ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   let path = req.url.pathname
   ctx.wait_until(async fn() noraise {
@@ -92,7 +92,7 @@ pub fn fetch(
       "path:" + @cf.crypto().random_uuid(),
       path,
       options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600.0),
-    ) catch { _ => @runtime.log_warn("kv.write_failed") }
+    ) catch { _ => @workers.log_warn("kv.write_failed") }
   })
   @http.Response::text("ok")
 }
@@ -124,6 +124,6 @@ Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds
 
 ### `Date.now()` during CPU work
 
-For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@runtime.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
+For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@workers.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
 [Build and test your first Worker](/moonflare/start/quickstart/), or explore the [Magpie API Cookbook](/moonflare/cookbook/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).

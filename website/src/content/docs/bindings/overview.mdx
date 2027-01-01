@@ -27,10 +27,10 @@ Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
 | Queues producer | `@cf.Queue` | [Queues](/moonflare/bindings/platform-and-ai/#queues) | [Queues JS APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/) |
-| Service Bindings | `@bindings.service`, `ServiceFetcher` | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
-| Static Assets | `@bindings.assets` | [Static Assets](/moonflare/bindings/platform-and-ai/#static-assets) | [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) |
-| Outbound `fetch` | `@bindings.fetch`, `@bindings.fetch_request`, `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
-| TCP Sockets | `@bindings.connect_tcp`, `TcpSocket` | [TCP Sockets](/moonflare/bindings/platform-and-ai/#tcp-sockets) | [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) |
+| Service Bindings | `@workers.service`, `ServiceFetcher` | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
+| Static Assets | `@workers.assets` | [Static Assets](/moonflare/bindings/platform-and-ai/#static-assets) | [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) |
+| Outbound `fetch` | `@http.fetch` (`&@http.FetchInput`), `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
+| TCP Sockets | `@workers.connect_tcp`, `TcpSocket` | [TCP Sockets](/moonflare/bindings/platform-and-ai/#tcp-sockets) | [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) |
 | Workers AI | `@cf.Ai` (`run_json`, `run_as`, `run_bytes`) | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
 | Vectorize | `@cf.Vectorize` (`query_vector`, `upsert_vectors`, `insert_vectors`) | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
 | Cloudflare Images | `@cf.ImagesBinding`, `ImageTransformer` | [Cloudflare Images](/moonflare/bindings/platform-and-ai/#cloudflare-images) | [Images binding](https://developers.cloudflare.com/images/optimization/binding/) |
@@ -46,32 +46,32 @@ Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus 
 
 | API | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
-| Tracing | `@cf.tracing()`, `Tracing`, `Span` | [Tracing](/moonflare/bindings/observability/#tracing) | [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) |
-| Structured logging | `@runtime.log_info`, `log_warn`, `log_error` | [Structured Logging](/moonflare/bindings/observability/#structured-logging) | [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
-| Clocks & timers | `@runtime.now_ms`, `@runtime.sleep_ms` | [Clocks and Timers](/moonflare/bindings/observability/#clocks-and-timers) | [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/) |
+| Tracing | `@workers.tracing()` / `@cf.tracing()`, `Tracing`, `Span` | [Tracing](/moonflare/bindings/observability/#tracing) | [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) |
+| Structured logging | `@workers.log_info`, `log_warn`, `log_error` | [Structured Logging](/moonflare/bindings/observability/#structured-logging) | [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
+| Clocks & timers | `@workers.now_ms`, `@workers.sleep_ms` | [Clocks and Timers](/moonflare/bindings/observability/#clocks-and-timers) | [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/) |
 | Version Metadata | `@cf.WorkerVersionMetadata` | [Version Metadata](/moonflare/bindings/observability/#version-metadata) | [Version Metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/) |
 | OTLP Trace Ingestion | `@cf.OtlpIngester` | [OTLP & Logfwdr](/moonflare/bindings/observability/#otlp-and-logfwdr) | [Workers Observability](https://developers.cloudflare.com/workers/observability/) |
 
-### Entrypoints (`@bindings`)
+### Workers Runtime & Entrypoints (`@workers`)
 
-`jmorrell/moonflare/bindings` provides entrypoint registration and lifecycle hooks:
+`jmorrell/moonflare/workers` owns everything from `"cloudflare:workers"` plus runtime utilities (`Env`, `ExecutionContext`, `on_fetch`, `log_*`, `now_ms`, `sleep_ms`, `tracing`, `cache`, `wait_until`, `env`, `exports`, `StructuredValue`):
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
-| Durable Objects | `@bindings.DurableObject`, `DurableObjectContext`, `DurableObjectConfig` | [Durable Objects](/moonflare/workers/durable-objects/) | [Durable Objects](https://developers.cloudflare.com/durable-objects/) |
-| Workflows server | `@bindings.WorkflowEntrypoint`, `WorkflowStep`, `NonRetryableError` | [Workflows](/moonflare/workers/workflows/) | [Workflows](https://developers.cloudflare.com/workflows/) |
-| Workers RPC | `@bindings.WorkerEntrypoint`, `@cf.RpcStub`, `@cf.RpcTarget` | [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
-| Pipelines transforms | `@bindings.PipelineTransformationEntrypoint`, `PipelineBatchMetadata` | [Pipeline transformations](/moonflare/workers/entrypoints-and-rpc/#pipeline-transformations) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
-| Queue consumers | `@bindings.on_queue`, `MessageBatch` | [Queue handler](/moonflare/workers/entrypoints-and-rpc/#queue) | [Queues consumer API](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
-| Cron | `@bindings.on_scheduled`, `ScheduledEvent` | [Scheduled handler](/moonflare/workers/entrypoints-and-rpc/#scheduled) | [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) |
-| Tail | `@bindings.on_tail`, `TailEvent` (`TraceLog`, `TraceException`) | [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
-| Email | `@bindings.on_email`, `EmailMessage` | [Email handler](/moonflare/workers/entrypoints-and-rpc/#email) | [Email handler API](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
-| WebSockets | `@bindings.WebSocket`, `accept_websocket`, `StructuredValue` | [WebSocket hibernation](/moonflare/workers/durable-objects/#hibernatable-websockets) | [WebSockets](https://developers.cloudflare.com/workers/runtime-apis/websockets/) |
+| Durable Objects | `@workers.DurableObject`, `DurableObjectContext`, `DurableObjectConfig` | [Durable Objects](/moonflare/workers/durable-objects/) | [Durable Objects](https://developers.cloudflare.com/durable-objects/) |
+| Workflows server | `@workers.WorkflowEntrypoint`, `WorkflowStep`, `NonRetryableError` | [Workflows](/moonflare/workers/workflows/) | [Workflows](https://developers.cloudflare.com/workflows/) |
+| Workers RPC | `@workers.WorkerEntrypoint`, `@cf.RpcStub`, `@cf.RpcTarget` | [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
+| Pipelines transforms | `@workers.PipelineTransformationEntrypoint`, `PipelineBatchMetadata` | [Pipeline transformations](/moonflare/workers/entrypoints-and-rpc/#pipeline-transformations) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Queue consumers | `@workers.on_queue`, `MessageBatch` | [Queue handler](/moonflare/workers/entrypoints-and-rpc/#queue) | [Queues consumer API](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
+| Cron | `@workers.on_scheduled`, `ScheduledEvent` | [Scheduled handler](/moonflare/workers/entrypoints-and-rpc/#scheduled) | [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) |
+| Tail | `@workers.on_tail`, `TailEvent` (`TraceLog`, `TraceException`) | [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
+| Email | `@workers.on_email`, `EmailMessage` | [Email handler](/moonflare/workers/entrypoints-and-rpc/#email) | [Email handler API](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
+| WebSockets | `@http.WebSocket`, `@http.WebSocketPair`, `@workers.DurableObjectContext::accept_websocket`, `@workers.StructuredValue` | [WebSocket hibernation](/moonflare/workers/durable-objects/#hibernatable-websockets) | [WebSockets](https://developers.cloudflare.com/workers/runtime-apis/websockets/) |
 
 :::tip[Which type do I use?]
-- Use `@http.Request` and `@http.Response` for incoming Worker/DO requests and for outbound `@bindings.fetch` / `@bindings.fetch_request`.
+- Use `@http.Request`, `@http.Response`, `@http.WebSocket*`, and `@http.fetch(&@http.FetchInput, ...)` for incoming Worker/DO requests, WebSockets, and outbound HTTP.
 - Reach for raw `@cf` Web types (`@cf.Request`, `@cf.Response`, `@cf.Headers`, `@cf.fetch`) when working directly with the Cache API, `BrowserRun`, `Headers::for_each`, or JS interop.
-- All `@cf`, `@runtime`, `@http`, and `@bindings` operations raise the single unified `@cf.CfError` (also re-exported as `@runtime.CfError`), preserving Cloudflare/V8 JS error metadata (`name`, `stack`, `is_retryable`, `is_overloaded`, `cause`, and `raw`).
+- All `@cf`, `@http`, and `@workers` operations raise the single unified `@cf.CfError` (also re-exported as `@workers.CfError`), preserving Cloudflare/V8 JS error metadata (`name`, `stack`, `is_retryable`, `is_overloaded`, `cause`, and `raw`).
 :::
 
 ## Getting a binding handle
@@ -88,7 +88,7 @@ All 41 `cf/config` binding builders map to typed `AppEnv` accessors.
 
 ### Standalone libraries (`jmorrell/cf_sys`)
 
-Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (zero `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
+Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@workers.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (zero `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
 
 ```moonbit
 pub async fn[E : @cf_sys.EnvLike] read_session(
@@ -102,7 +102,7 @@ pub async fn[E : @cf_sys.EnvLike] read_session(
 
 ## Errors
 
-All `@cf`, `@runtime`, `@http`, and `@bindings` host operations raise the single unified **`@cf.CfError`** (identical to `@runtime.CfError` and `@cf_sys.CfError`). When caught from JavaScript/V8, `CfError` preserves rich error metadata:
+All `@cf`, `@http`, and `@workers` host operations raise the single unified **`@cf.CfError`** (identical to `@workers.CfError` and `@cf_sys.CfError`). When caught from JavaScript/V8, `CfError` preserves rich error metadata:
 
 | Accessor | Signature | Meaning |
 | :--- | :--- | :--- |
@@ -120,7 +120,7 @@ Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   let value = env.kv().get_text(key) catch {
     err => {
-      @runtime.log_error(
+      @workers.log_error(
         "kv.failed",
         data={
           "message": err.message(),

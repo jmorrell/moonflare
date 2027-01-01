@@ -26,7 +26,7 @@ On local `workerd`, MoonBit JS matches or beats TypeScript on plaintext (`2,572 
 
 MoonBit v1.0-rc2 compiles `async fn` with a native continuation-passing-style (CPS) transform (`%async.suspend` / `%async.run`).
 
-On `--target js`, `@cf` (`jmorrell/cf_sys`) and `@runtime` attach `Promise.prototype.then` directly to the MoonBit continuation with a rejection-scope guard. There is no polling loop, no linear-memory serializer, and no host op table — calling `env.kv().get_text(key)` or `@bindings.fetch(url)` suspends directly on V8's native `Promise`.
+On `--target js`, `@cf` (`jmorrell/cf_sys`), `@http`, and `@workers` attach `Promise.prototype.then` directly to the MoonBit continuation with a rejection-scope guard. There is no polling loop, no linear-memory serializer, and no host op table — calling `env.kv().get_text(key)` or `@http.fetch(url)` suspends directly on V8's native `Promise`.
 
 </details>
 
@@ -47,8 +47,8 @@ extern "js" fn js_run_kernel(input : Bytes) -> Bytes =
 
 pub async fn fetch(
   req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  _env : @workers.Env,
+  _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   let payload = req.bytes()
   let out = js_run_kernel(payload)
@@ -60,6 +60,6 @@ This keeps your HTTP routing, `SqlQuery <+`, `Html <+`, Durable Objects, and `@c
 
 ### 2. Dedicated compute Worker behind a Service Binding
 
-When a Wasm kernel has a large module footprint, separate release cadence, or distinct CPU limits (`worker.limits.cpuMs`), deploy it as its own Worker and call it from your main MoonFlare Worker over a zero-latency Cloudflare [Service Binding](/moonflare/workers/entrypoints-and-rpc/#service-bindings) (`@bindings.service(env, "KERNEL").fetch_request(...)` or RPC).
+When a Wasm kernel has a large module footprint, separate release cadence, or distinct CPU limits (`worker.limits.cpuMs`), deploy it as its own Worker and call it from your main MoonFlare Worker over a zero-latency Cloudflare [Service Binding](/moonflare/workers/entrypoints-and-rpc/#service-bindings) (`@workers.service(env, "KERNEL").fetch(req)` or RPC).
 
 Official Cloudflare references: [Workers WebAssembly](https://developers.cloudflare.com/workers/runtime-apis/webassembly/), [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/), and [Worker limits](https://developers.cloudflare.com/workers/platform/limits/).
