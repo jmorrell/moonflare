@@ -33,33 +33,99 @@ export function moonflare(options = {}) {
   const addServerTiming = Boolean(options.addServerTiming);
   const minify = options.minify !== false;
   const release = options.release !== false;
+  const sourcemap = options.sourcemap !== false;
   const lintMode = normalizeLintMode(options.lint);
 
   const entryIds = new Set();
   const ownedWatchFiles = new Set();
   const ownedPkgDirs = new Set();
+  const compiledArtifacts = new Set();
+  let isBuild = false;
+  let userBuildSourcemap = undefined;
+  let userEnvBuildSourcemaps = {};
 
   return {
     name: "moonflare",
     enforce: "pre",
 
     config(userConfig, { command }) {
+      isBuild = command === "build";
+      userBuildSourcemap = userConfig?.build?.sourcemap;
+      userEnvBuildSourcemaps = {};
+      if (
+        userConfig?.environments &&
+        typeof userConfig.environments === "object"
+      ) {
+        for (const [envName, envCfg] of Object.entries(
+          userConfig.environments,
+        )) {
+          if (envCfg?.build?.sourcemap !== undefined) {
+            userEnvBuildSourcemaps[envName] = envCfg.build.sourcemap;
+          }
+        }
+      }
+
       const result = {};
-      if (command === "build" && minify) {
-        result.environments = {
-          ssr: {
-            build: {
-              minify: true,
+      if (command === "build") {
+        const ssrBuild = {};
+        if (minify) ssrBuild.minify = true;
+        if (
+          sourcemap &&
+          userBuildSourcemap === undefined &&
+          userEnvBuildSourcemaps.ssr === undefined
+        ) {
+          ssrBuild.sourcemap = true;
+        }
+        if (Object.keys(ssrBuild).length > 0) {
+          result.environments = {
+            ssr: {
+              build: ssrBuild,
             },
-          },
-        };
+          };
+        }
       }
       return applyServerWatchConfig(result, userConfig);
+    },
+
+    configEnvironment(name, envConfig) {
+      if (!isBuild || !sourcemap) return undefined;
+      if (name !== "ssr" && envConfig?.build?.ssr !== true) return undefined;
+      if (
+        userBuildSourcemap !== undefined ||
+        userEnvBuildSourcemaps[name] !== undefined
+      ) {
+        return undefined;
+      }
+      return {
+        build: {
+          sourcemap: true,
+        },
+      };
     },
 
     async load(id) {
       const qIdx = id.indexOf("?");
       const cleanId = qIdx >= 0 ? id.slice(0, qIdx) : id;
+      const resolvedId = path.resolve(cleanId);
+      if (compiledArtifacts.has(resolvedId)) {
+        if (!sourcemap || !fs.existsSync(resolvedId)) return null;
+        const rawCode = fs.readFileSync(resolvedId, "utf8");
+        const mapMatch = rawCode.match(
+          /\r?\n\/\/[#@]\s*sourceMappingURL=([^\r\n]+)\s*$/,
+        );
+        if (!mapMatch) return null;
+        const mapRef = mapMatch[1].trim();
+        if (mapRef.startsWith("data:")) return null;
+        const mapPath = path.resolve(path.dirname(resolvedId), mapRef);
+        if (!fs.existsSync(mapPath)) return null;
+        try {
+          const map = JSON.parse(fs.readFileSync(mapPath, "utf8"));
+          const code = rawCode.slice(0, mapMatch.index);
+          return { code, map };
+        } catch {
+          return null;
+        }
+      }
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
 
       entryIds.add(cleanId);
@@ -105,7 +171,7 @@ export function moonflare(options = {}) {
           });
           discovery = gen.discovery;
         }
-        return compileMoonbitPackage({ pkgDir, release, discovery });
+        return compileMoonbitPackage({ pkgDir, release, sourcemap, discovery });
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
@@ -158,6 +224,7 @@ export function moonflare(options = {}) {
       });
 
       const artifactSrc = fs.readFileSync(result.artifact, "utf8");
+      compiledArtifacts.add(path.resolve(result.artifact));
       const usesCfWorkers = artifactSrc.includes("__mf_cf_workers");
       const usesCfEmail = artifactSrc.includes("__mf_cf_email");
       const usesRetryable = Array.from(doSpecs.values()).some(
@@ -250,7 +317,11 @@ export function moonflare(options = {}) {
           )}, __mf_getHandlers, { baseClass: __mf_PipelineTransformationEntrypoint });`,
         );
       }
-      return `${lines.join("\n")}\n`;
+      const code = `${lines.join("\n")}\n`;
+      if (this?.meta && (this.meta.rolldownVersion || this.meta.rollupVersion)) {
+        return { code, map: { mappings: "" } };
+      }
+      return code;
     },
 
     handleHotUpdate({ file, server }) {

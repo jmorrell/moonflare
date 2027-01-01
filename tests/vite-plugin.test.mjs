@@ -4,6 +4,7 @@ import { bindings } from "cf/config";
 import { build as esbuild } from "esbuild";
 import { validateCloudflareConfigExports } from "../vite-plugin/durable-objects.mjs";
 import { moonflare } from "../vite-plugin/index.mjs";
+import { compileMoonbitPackage } from "../vite-plugin/shared.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -107,12 +108,46 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
       expect(fs.existsSync(entryPath)).toBe(true);
 
       const jsBuf = fs.readFileSync(entryPath);
+      const jsText = jsBuf.toString("utf8");
       const jsGzipKb = zlib.gzipSync(jsBuf).byteLength / 1024;
       // Minified native JS worker (incl. @router.Router) should stay tiny (under 14 KB gzip).
       expect(jsGzipKb).toBeLessThan(14);
 
+      // Default release builds emit full chained .mbt -> .js -> bundled Worker sourcemaps.
+      expect(jsText).toMatch(/\/\/# sourceMappingURL=index\.js\.map\s*$/);
+      const mapPath = path.join(bundleDir, "index.js.map");
+      expect(fs.existsSync(mapPath)).toBe(true);
+      const sourceMap = JSON.parse(fs.readFileSync(mapPath, "utf8"));
+      expect(sourceMap.version).toBe(3);
+      expect(sourceMap.mappings.length).toBeGreaterThan(0);
+      const mbtSources = sourceMap.sources.filter((s) => s.endsWith(".mbt"));
+      expect(mbtSources.length).toBeGreaterThan(0);
+      const workerMapIndices = sourceMap.sources
+        .map((s, i) => [s, i])
+        .filter(([s]) => /(^|\/)src\/worker\.mbt$/.test(s));
+      expect(workerMapIndices.length).toBe(1);
+      const workerSourceContent = sourceMap.sourcesContent[workerMapIndices[0][1]];
+      expect(workerSourceContent).toContain("pub async fn fetch(");
+      expect(workerSourceContent).toContain("Hello from MoonFlare + cf + Vite!");
+      expect(workerSourceContent).not.toContain("import * as __mf_cf_workers");
+
+      const workerCfgPath = path.join(
+        outputRoot,
+        "workers",
+        "default",
+        "worker.config.json",
+      );
+      const workerCfg = JSON.parse(fs.readFileSync(workerCfgPath, "utf8"));
+      expect(workerCfg.manifest?.mainModule).toBe("index.js");
+      expect(["partial", "full"]).toContain(workerCfg.manifest?.type);
+      if (workerCfg.manifest?.type === "full") {
+        expect(workerCfg.manifest?.modules?.["index.js.map"]?.type).toBe(
+          "sourcemap",
+        );
+      }
+
       const manifestModules = {
-        "index.js": { type: "esm", contents: jsBuf.toString("utf8") },
+        "index.js": { type: "esm", contents: jsText },
       };
 
       const mf = new Miniflare({
@@ -1334,4 +1369,97 @@ describe("DurableObjectStorage & JSON/Structured bridge Miniflare 5 E2E (JS)", (
       },
       60_000,
     );
+});
+
+describe("moonflare sourcemap defaults and opt-out", () => {
+  it("enables build.sourcemap on Worker environments by default and respects opt-outs", () => {
+    const def = moonflare();
+    const defCfg = def.config({}, { command: "build" });
+    expect(defCfg.environments?.ssr?.build?.sourcemap).toBe(true);
+    expect(def.configEnvironment("ssr", { build: { ssr: true } })).toEqual({
+      build: { sourcemap: true },
+    });
+    expect(
+      def.configEnvironment("aux_worker", { build: { ssr: true } }),
+    ).toEqual({ build: { sourcemap: true } });
+    expect(
+      def.configEnvironment("client", { build: { ssr: false } }),
+    ).toBeUndefined();
+
+    // Plugin-level opt-out: `sourcemap: false`
+    const off = moonflare({ sourcemap: false });
+    const offCfg = off.config({}, { command: "build" });
+    expect(offCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
+    expect(
+      off.configEnvironment("ssr", { build: { ssr: true } }),
+    ).toBeUndefined();
+    expect(
+      off.configEnvironment("aux_worker", { build: { ssr: true } }),
+    ).toBeUndefined();
+
+    // User top-level `build.sourcemap: false`
+    const userTopOff = moonflare();
+    const userTopOffCfg = userTopOff.config(
+      { build: { sourcemap: false } },
+      { command: "build" },
+    );
+    expect(userTopOffCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
+    expect(
+      userTopOff.configEnvironment("ssr", { build: { ssr: true } }),
+    ).toBeUndefined();
+    expect(
+      userTopOff.configEnvironment("aux_worker", { build: { ssr: true } }),
+    ).toBeUndefined();
+
+    // User top-level `build.sourcemap: "hidden"`
+    const userHidden = moonflare();
+    const userHiddenCfg = userHidden.config(
+      { build: { sourcemap: "hidden" } },
+      { command: "build" },
+    );
+    expect(userHiddenCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
+    expect(
+      userHidden.configEnvironment("ssr", { build: { ssr: true } }),
+    ).toBeUndefined();
+
+    // User per-environment `environments.ssr.build.sourcemap: false`
+    const userEnvOff = moonflare();
+    const userEnvOffCfg = userEnvOff.config(
+      { environments: { ssr: { build: { sourcemap: false } } } },
+      { command: "build" },
+    );
+    expect(userEnvOffCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
+    expect(
+      userEnvOff.configEnvironment("ssr", { build: { ssr: true } }),
+    ).toBeUndefined();
+    expect(
+      userEnvOff.configEnvironment("aux_worker", { build: { ssr: true } }),
+    ).toEqual({ build: { sourcemap: true } });
+  });
+
+  it("passes --no-strip for release sourcemaps by default and omits it when sourcemap: false", () => {
+    const pkgDir = path.join(ROOT, "benchmarks", "moonbit-worker");
+
+    const withMap = compileMoonbitPackage({
+      pkgDir,
+      release: true,
+      sourcemap: true,
+    });
+    const withMapJs = fs.readFileSync(withMap.artifact, "utf8");
+    expect(withMapJs).toMatch(/\/\/# sourceMappingURL=moonbit-worker\.js\.map\s*$/);
+    const mapPath = path.join(path.dirname(withMap.artifact), "moonbit-worker.js.map");
+    expect(fs.existsSync(mapPath)).toBe(true);
+    const parsed = JSON.parse(fs.readFileSync(mapPath, "utf8"));
+    expect(parsed.version).toBe(3);
+    expect(parsed.mappings.length).toBeGreaterThan(0);
+    expect(parsed.sources.some((s) => s.endsWith("worker.mbt"))).toBe(true);
+
+    const noMap = compileMoonbitPackage({
+      pkgDir,
+      release: true,
+      sourcemap: false,
+    });
+    const noMapJs = fs.readFileSync(noMap.artifact, "utf8");
+    expect(noMapJs).not.toMatch(/\/\/# sourceMappingURL=/);
+  }, 60_000);
 });

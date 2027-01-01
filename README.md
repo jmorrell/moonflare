@@ -58,7 +58,7 @@ cf build    # native JS -> .cloudflare/output/v1/ (4.38 KiB gz minimal)
 cf deploy   # build & deploy directly to Cloudflare Workers
 ```
 
-See the [runnable examples](#examples), the compile-checked [Magpie Cookbook](examples/magpie-cookbook), and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for plugin options (including built-in static `lint` checks) and `AppEnv` codegen.
+See the [runnable examples](#examples), the compile-checked [Magpie Cookbook](examples/magpie-cookbook), and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for plugin options (default `.mbt` → `.js` → Worker `sourcemap: true`, built-in static `lint` checks) and `AppEnv` codegen. (`cf` uploads emitted source maps automatically; Wrangler users without `observability` should set `upload_source_maps: true`.)
 
 ### Agent Skill
 

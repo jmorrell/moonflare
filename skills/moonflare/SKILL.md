@@ -139,7 +139,9 @@ pub async fn fetch(
 - Avoid `.unwrap()` and `panic()` in handlers; they bypass MoonBit `catch` and `@router.on_error` into an unhandled `500`. Use `match`, `.unwrap_or(...)`, or `raise`.
 - `ctx.wait_until` closures must be `noraise`; catch errors inside them.
 
-## Build-Time Lints (`moonflare/vite`)
+## Build-Time Lints & Source Maps (`moonflare/vite`)
+
+`moonflare()` enables full `.mbt` → `.js` → bundled Worker source maps by default (`sourcemap: true`, passing `--no-strip` on release builds and chaining MoonBit's `.js.map` into the final Worker `.js.map`). Pass `sourcemap: false` or set `build.sourcemap: false` to opt out. `cf` uploads emitted source maps from the Build Output manifest automatically (`upload_source_maps: true` is a Wrangler-only field and is rejected by `cf/config`).
 
 `moonflare()` runs 5 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
 

@@ -1657,6 +1657,7 @@ function resolveWrapperImports(
  * @param {object} opts
  * @param {string} opts.pkgDir The worker/package directory (where `.mbt` + `moon.pkg` live).
  * @param {boolean} [opts.release] Pass `--release` to `moon build`.
+ * @param {boolean} [opts.sourcemap] Keep source maps when building in release mode (`--no-strip`).
  */
 const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
@@ -1889,6 +1890,7 @@ export function compileMoonbitPackage({
   pkgDir,
   target = "js",
   release,
+  sourcemap = true,
   discovery = undefined,
 }) {
   if (target !== "js") {
@@ -1957,6 +1959,7 @@ export function compileMoonbitPackage({
       const pkgArg = rel === "" ? "." : rel;
       const args = ["build"];
       if (release) args.push("--release");
+      if (release && sourcemap) args.push("--no-strip");
       args.push("--target", target, pkgArg);
 
       const res = spawnSync("moon", args, {

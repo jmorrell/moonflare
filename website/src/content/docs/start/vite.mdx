@@ -49,9 +49,12 @@ MoonFlare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config`
 | :--- | :--- | :--- |
 | `release` | `true` | Passes `--release` to `moon build --target js`. |
 | `minify` | `true` | Enables `environments.ssr.build.minify` during builds. |
+| `sourcemap` | `true` | Passes `--no-strip` on release builds, loads MoonBit's `.js.map` sidecar, and enables `build.sourcemap` on Worker build environments (respecting explicit user `build.sourcemap` settings) so full `.mbt` → `.js` → Worker source maps land in the bundle. |
 | `addServerTiming` | `false` | Adds a `Server-Timing: handler;dur=...` header to HTTP responses (skips `101` WebSocket upgrades so handshakes remain intact). |
 | `durableObjects` | `[]` | Optional explicit list of Durable Object class names to export in addition to auto-discovered structs. |
 | `lint` | `"default"` | Build-time static checks over non-test, non-generated Worker `.mbt` files: `"default"` (errors fail, warnings advise), `"warn"`, `"error"`, or `"off"`. |
+
+`cf` uploads every `sourcemap` module present in the Build Output manifest automatically (`cloudflare.config.ts` does not use a separate `upload_source_maps` key). If you deploy with Wrangler (`wrangler.jsonc` / `wrangler.toml`) instead of `cf`, set `"upload_source_maps": true` (or enable `observability`) so uploaded bundles include the generated `.js.map`.
 
 ## Build-time lint checks
 
