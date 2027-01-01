@@ -48,6 +48,12 @@
       "application/json": "Json"
     }
   },
+  "optionFieldTraits": {
+    "R2GetOptions.onlyIf": { "trait": "R2ConditionalInput", "method": "to_js_r2_conditional" },
+    "R2PutOptions.onlyIf": { "trait": "R2ConditionalInput", "method": "to_js_r2_conditional" },
+    "R2PutOptions.httpMetadata": { "trait": "R2HttpMetadataInput", "method": "to_js_r2_http_metadata" },
+    "R2MultipartOptions.httpMetadata": { "trait": "R2HttpMetadataInput", "method": "to_js_r2_http_metadata" }
+  },
   "singletons": [
     {"module":"cloudflare:workers","exportName":"tracing","moonbitName":"tracing","type":"Tracing","doc":"Built-in Cloudflare Workers Tracing API (`import { tracing } from \"cloudflare:workers\"`)."},
     {"module":"cloudflare:workers","exportName":"cache","moonbitName":"cache","type":"CacheContext","doc":"Built-in Cloudflare Workers cache API (`import { cache } from \"cloudflare:workers\"`)."}

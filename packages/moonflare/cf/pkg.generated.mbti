@@ -697,6 +697,10 @@ pub using @cf_sys {trait EmailMessageBody}
 
 pub using @cf_sys {trait EnvLike}
 
+pub using @cf_sys {trait R2ConditionalInput}
+
+pub using @cf_sys {trait R2HttpMetadataInput}
+
 pub using @cf_sys {trait SendEmailInput}
 
 pub using @cf_sys {trait SpanAttrValue}

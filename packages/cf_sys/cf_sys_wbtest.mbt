@@ -727,7 +727,7 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   assert_eq(r2.get_text("streamed.txt"), Some("stream-data"))
 
   let cond_fail_opts = R2GetOptions::new(
-    only_if=R2Conditional::new(etag_matches="wrong-etag").to_js_value(),
+    only_if=R2Conditional::new(etag_matches="wrong-etag"),
   )
   match r2.get_conditional("streamed.txt", cond_fail_opts) {
     R2GetResult::PreconditionFailed(meta) => {
@@ -740,7 +740,7 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   assert_true(r2.get_object("streamed.txt", options=cond_fail_opts) is None)
 
   let cond_ok_opts = R2GetOptions::new(
-    only_if=R2Conditional::new(etag_matches="e1").to_js_value(),
+    only_if=R2Conditional::new(etag_matches="e1"),
   )
   match r2.get_conditional("streamed.txt", cond_ok_opts) {
     R2GetResult::Found(obj) => assert_eq(obj.text(), "stream-data")
@@ -986,4 +986,171 @@ async test "CfError preserves JS error metadata across sync and async bindings" 
     }
     None => fail("expected async binding to raise CfError")
   }
+}
+
+///|
+extern "js" fn test_special_json_values() -> JsValue =
+  #| () => ({
+  #|   date: new Date("2025-01-02T03:04:05.678Z"),
+  #|   invalidDate: new Date(NaN),
+  #|   nan: NaN,
+  #|   posInf: Infinity,
+  #|   negInf: -Infinity,
+  #|   arr: [new Date(0), NaN, Infinity, -Infinity, undefined],
+  #|   omitUndef: undefined,
+  #|   ok: 42,
+  #| })
+
+///|
+extern "js" fn test_non_json_case(kind : String) -> JsValue =
+  #| (kind) => {
+  #|   switch (kind) {
+  #|     case "u8": return new Uint8Array([1, 2, 3]);
+  #|     case "ab": return new Uint8Array([4, 5]).buffer;
+  #|     case "i32": return new Int32Array([10, 20]);
+  #|     case "dv": return new DataView(new ArrayBuffer(4));
+  #|     case "map": return new Map([["a", 1]]);
+  #|     case "set": return new Set([1, 2]);
+  #|     case "bigint": return 9007199254740993n;
+  #|     case "nested_u8": return { ok: true, nested: [1, { bin: new Uint8Array([9]) }] };
+  #|     case "nested_bigint": return { items: [1, 2n] };
+  #|     case "nested_map": return { m: new Map() };
+  #|     case "nested_set": return { s: new Set() };
+  #|     case "circular": {
+  #|       const o = { a: 1 };
+  #|       o.self = o;
+  #|       return o;
+  #|     }
+  #|     default: return null;
+  #|   }
+  #| }
+
+///|
+test "json_to_js_value, js_to_json_lossy, and js_to_json_checked roundtrip and strict checks" {
+  let orig : Json = { "s": "hello", "n": 42, "b": true, "a": [1, null] }
+  assert_eq(js_to_json_lossy(json_to_js_value(orig)), orig)
+
+  let raw = test_special_json_values()
+  let expected : Json = {
+    "date": "2025-01-02T03:04:05.678Z",
+    "invalidDate": null,
+    "nan": null,
+    "posInf": null,
+    "negInf": null,
+    "arr": ["1970-01-01T00:00:00.000Z", null, null, null, null],
+    "ok": 42,
+  }
+  assert_eq(js_to_json_lossy(raw), expected)
+  assert_eq(js_to_json_checked(raw), expected)
+
+  let cases : Array[(String, String)] = [
+    ("u8", "get_bytes"),
+    ("ab", "get_bytes"),
+    ("i32", "get_bytes"),
+    ("dv", "get_bytes"),
+    ("map", "get_structured"),
+    ("set", "get_structured"),
+    ("bigint", "get_structured"),
+    ("nested_u8", "get_bytes"),
+    ("nested_bigint", "exec_raw"),
+    ("nested_map", "get_structured"),
+    ("nested_set", "get_structured"),
+    ("circular", "circular"),
+  ]
+  for pair in cases {
+    let (kind, expected_hint) = pair
+    let err_msg : Ref[String?] = { val: None }
+    let _ = Some(js_to_json_checked(test_non_json_case(kind))) catch {
+      err => {
+        err_msg.val = Some(err.message())
+        None
+      }
+    }
+    match err_msg.val {
+      Some(msg) => assert_true(msg.contains(expected_hint))
+      None => fail("expected CfError for non-JSON kind: \{kind}")
+    }
+  }
+}
+
+///|
+extern "js" fn test_multi_chunk_stream() -> ReadableStream =
+  #| () => new ReadableStream({
+  #|   start(c) {
+  #|     c.enqueue(new Uint8Array([104, 101, 108]));
+  #|     c.enqueue(new Uint8Array([108, 111]));
+  #|     c.close();
+  #|   },
+  #| })
+
+///|
+async test "ReadableStream read_all and ReadableStreamDefaultReader read_bytes" {
+  let s1 = ReadableStream::from_bytes(b"hello-world")
+  assert_eq(s1.read_all(), b"hello-world")
+
+  let s2 = test_multi_chunk_stream()
+  assert_eq(s2.read_all(), b"hello")
+
+  let s3 = test_multi_chunk_stream()
+  let reader = s3.default_reader()
+  assert_eq(reader.read_bytes(), Some(b"hel"))
+  assert_eq(reader.read_bytes(), Some(b"lo"))
+  assert_eq(reader.read_bytes(), None)
+  reader.release_lock()
+
+  let empty = ReadableStream::from_bytes(b"")
+  assert_eq(empty.read_all(), b"")
+}
+
+///|
+test "R2PutOptions, R2GetOptions, and R2MultipartOptions accept typed structs, Headers, and JsValue without .to_js_value()" {
+  let put_typed = R2PutOptions::new(
+    http_metadata=R2HTTPMetadata::new(
+      content_type="text/html; charset=utf-8",
+      cache_control="public, max-age=60",
+    ),
+    only_if=R2Conditional::new(etag_matches="\"v1\""),
+  ).to_js_value()
+  let meta_js = js_object_get(put_typed, "httpMetadata")
+  assert_eq(
+    js_as_string(js_object_get(meta_js, "contentType")),
+    "text/html; charset=utf-8",
+  )
+  assert_eq(
+    js_as_string(js_object_get(meta_js, "cacheControl")),
+    "public, max-age=60",
+  )
+  let cond_js = js_object_get(put_typed, "onlyIf")
+  assert_eq(js_as_string(js_object_get(cond_js, "etagMatches")), "\"v1\"")
+
+  let hdrs = Headers::new(
+    init=headers_init_to_js([("content-type", "image/webp")]),
+  )
+  let put_hdrs = R2PutOptions::new(http_metadata=hdrs, only_if=hdrs).to_js_value()
+  assert_eq(
+    Headers::from_js_value(js_object_get(put_hdrs, "httpMetadata")).get(
+      "content-type",
+    ),
+    Some("image/webp"),
+  )
+
+  let get_typed = R2GetOptions::new(
+    only_if=R2Conditional::new(etag_does_not_match="\"old\""),
+  ).to_js_value()
+  assert_eq(
+    js_as_string(
+      js_object_get(js_object_get(get_typed, "onlyIf"), "etagDoesNotMatch"),
+    ),
+    "\"old\"",
+  )
+
+  let mp_typed = R2MultipartOptions::new(
+    http_metadata=R2HTTPMetadata::new(content_type="application/octet-stream"),
+  ).to_js_value()
+  assert_eq(
+    js_as_string(
+      js_object_get(js_object_get(mp_typed, "httpMetadata"), "contentType"),
+    ),
+    "application/octet-stream",
+  )
 }

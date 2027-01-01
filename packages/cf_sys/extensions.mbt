@@ -861,6 +861,44 @@ pub async fn AnalyticsSQLBinding::query_sql(
 }
 
 ///|
+/// Drain the entire `ReadableStream` into a single `Bytes` buffer using V8's
+/// native `new Response(stream).arrayBuffer()`.
+pub async fn ReadableStream::read_all(
+  self : ReadableStream,
+) -> Bytes raise CfError {
+  let resp = Response::new(body=self.as_js_value())
+  resp.array_buffer()
+}
+
+///|
+/// Acquire a typed `ReadableStreamDefaultReader` (`stream.getReader()`) for
+/// chunk-by-chunk reading. Call `release_lock()` when finished reading early.
+pub fn ReadableStream::default_reader(
+  self : ReadableStream,
+) -> ReadableStreamDefaultReader raise CfError {
+  ReadableStreamDefaultReader::from_js_value(self.get_reader())
+}
+
+///|
+/// Read the next chunk from this reader as `Bytes`, returning `None` on EOF
+/// (`{ done: true }`).
+pub async fn ReadableStreamDefaultReader::read_bytes(
+  self : ReadableStreamDefaultReader,
+) -> Bytes? raise CfError {
+  let res = self.read()
+  if js_as_bool(js_object_get(res, "done")) {
+    None
+  } else {
+    let value = js_object_get(res, "value")
+    if js_is_nullish(value) {
+      Some(b"")
+    } else {
+      Some(js_as_bytes(value))
+    }
+  }
+}
+
+///|
 /// Run an AWS SDK v3 signed request through `AwsCredentialBinding::handle` and unwrap the `response` object.
 pub async fn AwsCredentialBinding::handle_response(
   self : AwsCredentialBinding,

@@ -15,6 +15,7 @@ import type {
   Ir,
   IrType,
   Manifest,
+  OptionFieldTraitSpec,
   OptionStructIr,
   ParamIr,
 } from "./types.ts";
@@ -60,6 +61,7 @@ interface ExtractContext {
   enumMap: Map<string, EnumIr>;
   enumNames: Record<string, string>;
   enumVariants: Record<string, Record<string, string>>;
+  optionFieldTraits: Record<string, OptionFieldTraitSpec>;
 }
 
 // ---------------------------------------------------------------------------
@@ -784,7 +786,14 @@ function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContex
     seen.add(jsName);
     let type = normalizeStructFieldType(resolveTypeNode(member.type, name, ctx, jsName), true);
     if (member.questionToken) type = asOption(type);
-    fields.push({ jsName, mbtName: safeMbtIdent(jsName), required: type.kind !== "option", type });
+    const inputTrait = ctx.optionFieldTraits[`${name}.${jsName}`];
+    fields.push({
+      jsName,
+      mbtName: safeMbtIdent(jsName),
+      required: type.kind !== "option",
+      type,
+      ...(inputTrait ? { inputTrait } : {}),
+    });
   }
   return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
 }
@@ -980,6 +989,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     enumMap: new Map(),
     enumNames: manifest.enumNames || {},
     enumVariants: manifest.enumVariants || {},
+    optionFieldTraits: manifest.optionFieldTraits || {},
   };
 
   const dataStructs = (manifest.dataStructs || []).map((n) => extractDataStruct(n, manifest.sourceDts, ctx));

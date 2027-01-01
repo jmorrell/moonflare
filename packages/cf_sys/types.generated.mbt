@@ -6927,12 +6927,12 @@ pub(all) struct R2GetOptions {
 
 ///|
 pub fn R2GetOptions::new(
-  only_if? : JsValue,
+  only_if? : &R2ConditionalInput,
   range? : JsValue,
   ssec_key? : JsValue,
 ) -> R2GetOptions {
   {
-    only_if,
+    only_if: match only_if { Some(__v) => Some(__v.to_js_r2_conditional()); None => None },
     range,
     ssec_key,
   }
@@ -6967,13 +6967,13 @@ pub(all) struct R2MultipartOptions {
 
 ///|
 pub fn R2MultipartOptions::new(
-  http_metadata? : JsValue,
+  http_metadata? : &R2HttpMetadataInput,
   custom_metadata? : Map[String, String],
   storage_class? : String,
   ssec_key? : JsValue,
 ) -> R2MultipartOptions {
   {
-    http_metadata,
+    http_metadata: match http_metadata { Some(__v) => Some(__v.to_js_r2_http_metadata()); None => None },
     custom_metadata,
     storage_class,
     ssec_key,
@@ -7132,8 +7132,8 @@ pub(all) struct R2PutOptions {
 
 ///|
 pub fn R2PutOptions::new(
-  only_if? : JsValue,
-  http_metadata? : JsValue,
+  only_if? : &R2ConditionalInput,
+  http_metadata? : &R2HttpMetadataInput,
   custom_metadata? : Map[String, String],
   md5? : JsValue,
   sha1? : JsValue,
@@ -7144,8 +7144,8 @@ pub fn R2PutOptions::new(
   ssec_key? : JsValue,
 ) -> R2PutOptions {
   {
-    only_if,
-    http_metadata,
+    only_if: match only_if { Some(__v) => Some(__v.to_js_r2_conditional()); None => None },
+    http_metadata: match http_metadata { Some(__v) => Some(__v.to_js_r2_http_metadata()); None => None },
     custom_metadata,
     md5,
     sha1,

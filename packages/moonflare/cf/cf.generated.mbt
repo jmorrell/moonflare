@@ -304,6 +304,8 @@ pub using @cf_sys {
   trait CryptoAlgorithm,
   trait EmailMessageBody,
   trait SendEmailInput,
+  trait R2HttpMetadataInput,
+  trait R2ConditionalInput,
   trait ToSqlValue,
   await_promise,
   cache,

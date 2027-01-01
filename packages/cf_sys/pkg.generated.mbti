@@ -1456,6 +1456,8 @@ pub fn Headers::get_set_cookie(Self) -> Array[String] raise CfError
 pub fn Headers::has(Self, String) -> Bool raise CfError
 pub fn Headers::new(init? : JsValue) -> Self raise CfError
 pub fn Headers::set(Self, String, String) -> Unit raise CfError
+pub impl R2ConditionalInput for Headers
+pub impl R2HttpMetadataInput for Headers
 
 #external
 pub type HostedImagesBinding
@@ -1714,10 +1716,14 @@ pub fn JsDate::to_iso_string(Self) -> String
 
 #external
 pub type JsPromise
+pub fn JsPromise::as_js_value(Self) -> JsValue
+pub fn JsPromise::from_js_value(JsValue) -> Self
 
 #external
 pub type JsValue
 pub impl EnvLike for JsValue
+pub impl R2ConditionalInput for JsValue
+pub impl R2HttpMetadataInput for JsValue
 
 pub(all) struct K2ProduceResult {
   success : Bool
@@ -2006,13 +2012,14 @@ pub(all) struct R2Conditional {
 }
 pub fn R2Conditional::new(etag_matches? : String, etag_does_not_match? : String, uploaded_before? : JsDate, uploaded_after? : JsDate, seconds_granularity? : Bool) -> Self
 pub fn R2Conditional::to_js_value(Self) -> JsValue
+pub impl R2ConditionalInput for R2Conditional
 
 pub(all) struct R2GetOptions {
   only_if : JsValue?
   range : JsValue?
   ssec_key : JsValue?
 }
-pub fn R2GetOptions::new(only_if? : JsValue, range? : JsValue, ssec_key? : JsValue) -> Self
+pub fn R2GetOptions::new(only_if? : &R2ConditionalInput, range? : JsValue, ssec_key? : JsValue) -> Self
 pub fn R2GetOptions::to_js_value(Self) -> JsValue
 
 pub(all) enum R2GetResult {
@@ -2031,6 +2038,7 @@ pub(all) struct R2HTTPMetadata {
 }
 pub fn R2HTTPMetadata::new(content_type? : String, content_language? : String, content_disposition? : String, content_encoding? : String, cache_control? : String, cache_expiry? : JsDate) -> Self
 pub fn R2HTTPMetadata::to_js_value(Self) -> JsValue
+pub impl R2HttpMetadataInput for R2HTTPMetadata
 
 pub(all) struct R2ListOptions {
   limit : Double?
@@ -2049,7 +2057,7 @@ pub(all) struct R2MultipartOptions {
   storage_class : String?
   ssec_key : JsValue?
 }
-pub fn R2MultipartOptions::new(http_metadata? : JsValue, custom_metadata? : Map[String, String], storage_class? : String, ssec_key? : JsValue) -> Self
+pub fn R2MultipartOptions::new(http_metadata? : &R2HttpMetadataInput, custom_metadata? : Map[String, String], storage_class? : String, ssec_key? : JsValue) -> Self
 pub fn R2MultipartOptions::to_js_value(Self) -> JsValue
 
 #external
@@ -2125,7 +2133,7 @@ pub(all) struct R2PutOptions {
   storage_class : String?
   ssec_key : JsValue?
 }
-pub fn R2PutOptions::new(only_if? : JsValue, http_metadata? : JsValue, custom_metadata? : Map[String, String], md5? : JsValue, sha1? : JsValue, sha256? : JsValue, sha384? : JsValue, sha512? : JsValue, storage_class? : String, ssec_key? : JsValue) -> Self
+pub fn R2PutOptions::new(only_if? : &R2ConditionalInput, http_metadata? : &R2HttpMetadataInput, custom_metadata? : Map[String, String], md5? : JsValue, sha1? : JsValue, sha256? : JsValue, sha384? : JsValue, sha512? : JsValue, storage_class? : String, ssec_key? : JsValue) -> Self
 pub fn R2PutOptions::to_js_value(Self) -> JsValue
 
 pub(all) struct R2UploadedPart {
@@ -2159,6 +2167,7 @@ pub fn RateLimitOutcome::from_js_value(JsValue) -> Self raise CfError
 pub type ReadableStream
 pub fn ReadableStream::as_js_value(Self) -> JsValue
 pub async fn ReadableStream::cancel(Self, reason? : JsValue) -> Unit raise CfError
+pub fn ReadableStream::default_reader(Self) -> ReadableStreamDefaultReader raise CfError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_js_value(JsValue) -> Self
 pub fn ReadableStream::get_reader(Self, options? : JsValue) -> JsValue raise CfError
@@ -2166,6 +2175,7 @@ pub fn ReadableStream::locked(Self) -> Bool raise CfError
 pub fn ReadableStream::new(underlying_source? : JsValue, strategy? : JsValue) -> Self raise CfError
 pub fn ReadableStream::pipe_through(Self, JsValue, options? : JsValue) -> Self raise CfError
 pub async fn ReadableStream::pipe_to(Self, WritableStream, options? : JsValue) -> Unit raise CfError
+pub async fn ReadableStream::read_all(Self) -> Bytes raise CfError
 pub fn ReadableStream::tee(Self) -> JsValue raise CfError
 pub impl EmailMessageBody for ReadableStream
 
@@ -2177,6 +2187,7 @@ pub async fn ReadableStreamDefaultReader::closed(Self) -> Unit raise CfError
 pub fn ReadableStreamDefaultReader::from_js_value(JsValue) -> Self
 pub fn ReadableStreamDefaultReader::new(ReadableStream) -> Self raise CfError
 pub async fn ReadableStreamDefaultReader::read(Self) -> JsValue raise CfError
+pub async fn ReadableStreamDefaultReader::read_bytes(Self) -> Bytes? raise CfError
 pub fn ReadableStreamDefaultReader::release_lock(Self) -> Unit raise CfError
 
 pub(all) struct RealtimeKitAddParticipantOptions {
@@ -3084,6 +3095,14 @@ pub impl EmailMessageBody for Bytes
 
 pub(open) trait EnvLike {
   fn get_binding_js(Self, String) -> JsValue raise CfError
+}
+
+pub(open) trait R2ConditionalInput {
+  fn to_js_r2_conditional(Self) -> JsValue
+}
+
+pub(open) trait R2HttpMetadataInput {
+  fn to_js_r2_http_metadata(Self) -> JsValue
 }
 
 pub(open) trait SendEmailInput {

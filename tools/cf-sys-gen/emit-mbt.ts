@@ -286,11 +286,26 @@ export function emitSharedTypes(ir: Ir): string {
     } else {
       out.push(`pub fn ${st.name}::new(`);
       for (const f of st.fields) {
-        out.push(f.required ? `  ${f.mbtName}~ : ${mbtType(f.type)},` : `  ${f.mbtName}? : ${mbtType(f.type.kind === "option" ? f.type.inner : f.type)},`);
+        if (f.inputTrait) {
+          out.push(f.required ? `  ${f.mbtName}~ : &${f.inputTrait.trait},` : `  ${f.mbtName}? : &${f.inputTrait.trait},`);
+        } else {
+          out.push(f.required ? `  ${f.mbtName}~ : ${mbtType(f.type)},` : `  ${f.mbtName}? : ${mbtType(f.type.kind === "option" ? f.type.inner : f.type)},`);
+        }
       }
       out.push(`) -> ${st.name} {`);
     }
-    out.push("  {", ...st.fields.map((f) => `    ${f.mbtName},`), "  }", "}", "");
+    out.push(
+      "  {",
+      ...st.fields.map((f) => {
+        if (!f.inputTrait) return `    ${f.mbtName},`;
+        return f.required
+          ? `    ${f.mbtName}: ${f.mbtName}.${f.inputTrait.method}(),`
+          : `    ${f.mbtName}: match ${f.mbtName} { Some(__v) => Some(__v.${f.inputTrait.method}()); None => None },`;
+      }),
+      "  }",
+      "}",
+      "",
+    );
     out.push("///|", `pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue${raising.has(st.name) ? " raise CfError" : ""} {`, "  let obj = js_object_new()");
     for (const f of st.fields) {
       out.push(
@@ -431,7 +446,7 @@ export function emitJsBindings(ir: Ir): string {
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
   const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
-  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "ToSqlValue"];
+  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
     "env", "exports", "wait_until", "wait_until_promise", "with_env", "with_env_async", "with_exports", "with_exports_async",

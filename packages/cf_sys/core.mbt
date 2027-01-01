@@ -983,6 +983,16 @@ extern "js" fn js_error_message(e : JsValue) -> String =
 extern "js" fn js_promise_as_value(p : JsPromise) -> JsValue = #| (p) => p
 
 ///|
+pub fn JsPromise::from_js_value(v : JsValue) -> JsPromise {
+  js_cast_promise(v)
+}
+
+///|
+pub fn JsPromise::as_js_value(self : JsPromise) -> JsValue {
+  js_promise_as_value(self)
+}
+
+///|
 /// Attach `.then` handlers to any JS Promise / thenable while preserving the
 /// enclosing `run_with_reject_scope` so raw JS throws inside continuations
 /// reject the outer Promise cleanly instead of hanging.
@@ -1749,6 +1759,52 @@ pub impl SendEmailInput for EmailMessage with to_js_email_input(self) {
 ///|
 pub impl SendEmailInput for Json with to_js_email_input(self) {
   json_to_js(self)
+}
+
+///|
+/// Conversion trait for `http_metadata` accepted by `R2PutOptions::new` and
+/// `R2MultipartOptions::new` (`R2HTTPMetadata`, `Headers`, or raw `JsValue`).
+pub(open) trait R2HttpMetadataInput {
+  fn to_js_r2_http_metadata(Self) -> JsValue
+}
+
+///|
+pub impl R2HttpMetadataInput for R2HTTPMetadata with to_js_r2_http_metadata(
+  self,
+) {
+  self.to_js_value()
+}
+
+///|
+pub impl R2HttpMetadataInput for Headers with to_js_r2_http_metadata(self) {
+  self.as_js_value()
+}
+
+///|
+pub impl R2HttpMetadataInput for JsValue with to_js_r2_http_metadata(self) {
+  self
+}
+
+///|
+/// Conversion trait for `only_if` accepted by `R2GetOptions::new` and
+/// `R2PutOptions::new` (`R2Conditional`, `Headers`, or raw `JsValue`).
+pub(open) trait R2ConditionalInput {
+  fn to_js_r2_conditional(Self) -> JsValue
+}
+
+///|
+pub impl R2ConditionalInput for R2Conditional with to_js_r2_conditional(self) {
+  self.to_js_value()
+}
+
+///|
+pub impl R2ConditionalInput for Headers with to_js_r2_conditional(self) {
+  self.as_js_value()
+}
+
+///|
+pub impl R2ConditionalInput for JsValue with to_js_r2_conditional(self) {
+  self
 }
 
 ///|

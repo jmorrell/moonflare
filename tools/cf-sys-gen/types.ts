@@ -47,6 +47,11 @@ export interface EnvBindingIr {
   doc: string;
 }
 
+export interface OptionFieldTraitSpec {
+  trait: string;
+  method: string;
+}
+
 /** Shape of `tools/cf-sys-gen/manifest.json`. */
 export interface Manifest {
   $comment?: string;
@@ -54,6 +59,7 @@ export interface Manifest {
   extraSourceDts?: ExtraSourceDtsSpec[];
   enumNames?: Record<string, string>;
   enumVariants?: Record<string, Record<string, string>>;
+  optionFieldTraits?: Record<string, OptionFieldTraitSpec>;
   singletons?: SingletonIr[];
   globalSingletons?: GlobalSingletonSpec[];
   globalFunctions?: GlobalFunctionSpec[];
@@ -110,7 +116,7 @@ export interface DataStructIr {
 export interface OptionStructIr {
   name: string;
   doc: string;
-  fields: Array<{ jsName: string; mbtName: string; required: boolean; type: IrType }>;
+  fields: Array<{ jsName: string; mbtName: string; required: boolean; type: IrType; inputTrait?: OptionFieldTraitSpec }>;
 }
 
 export interface GetterIr {
