@@ -121,6 +121,19 @@ html[data-has-hero] body {
   text-decoration: underline;
 }
 
+/* Prevent inline code tokens from breaking mid-word in narrow table columns */
+.sl-markdown-content table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sl-markdown-content table td:first-child code,
+.sl-markdown-content table td:nth-child(2) code {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
 /* Benchmark tables & bar charts (bounded cleanly within Starlight prose column) */
 .mf-bench-table-wrap {
   overflow-x: auto;
