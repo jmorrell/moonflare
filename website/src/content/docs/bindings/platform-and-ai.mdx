@@ -3,7 +3,7 @@ title: Platform & AI
 description: Queues, Static Assets, unified outbound fetch with RequestInitCfProperties, TCP sockets, Workers AI, Vectorize, Images, Browser Run, Send Email, Rate Limiting, Analytics Engine, Web Crypto, and cf@1.2 platform bindings.
 ---
 
-Platform bindings live in `@cf`; unified outbound `@http.fetch(&FetchInput, ...)` lives in `@http`; static assets, service bindings, and TCP helpers live in `@workers`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv` and `from_env`, and the [Magpie API Cookbook](/moonflare/cookbook/) for complete compile-checked examples.
+Platform bindings live in `@cf`; unified outbound `@http.fetch(&FetchInput, ...)` lives in `@http`; static assets, service bindings, and TCP helpers live in `@workers`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv` and `from_env`, and the [Cookbook](/moonflare/cookbook/) for complete compile-checked examples.
 
 ## Queues
 
@@ -79,7 +79,7 @@ pub async fn fetch_preview(
   target_url : String,
 ) -> LinkPreview raise Error {
   let resp = @http.fetch(
-    "https://preview.magpie.internal/v1/extract?url=" + target_url,
+    "https://preview.example.com/v1/extract?url=" + target_url,
     headers={
       "authorization": "Bearer " + env.api_key(),
       "accept": "application/json",
@@ -115,7 +115,7 @@ pub async fn proxy_feed(req : @http.Request) -> @http.Response raise Error {
     upstream.cancel()
     return @http.Response::error("upstream unavailable", status=502)
   }
-  upstream.with_header("x-proxied-by", "magpie")
+  upstream.with_header("x-proxied-by", "edge-worker")
 }
 ```
 
@@ -330,14 +330,14 @@ See the [Browser Run binding reference](https://developers.cloudflare.com/browse
 
 ## Send Email
 
-Configure `MAILER: bindings.sendEmail()`, build an `@cf.EmailMessage` from `"cloudflare:email"` (`EmailMessage::new(from, to, body)` accepting `String` or `Bytes`), and pass it to `SendEmail::send_email` (which also accepts raw `Json`):
+Configure `MAILER: bindings.sendEmail()`, build an `@cf.EmailMessage` from `"cloudflare:email"` (`EmailMessage::new(from, to, body)` accepting `String`, `Bytes`, or `ReadableStream`), and pass it to `SendEmail::send_email` (which also accepts raw `Json`):
 
 ```moonbit
 pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
   let msg = @cf.EmailMessage::new(
-    "noreply@magpie.app",
+    "noreply@example.com",
     to,
-    "From: noreply@magpie.app\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from Magpie!",
+    "From: noreply@example.com\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from MoonFlare!",
   )
   let res = env.mailer().send_email(msg)
   res.message_id
@@ -360,7 +360,7 @@ pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
 | RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | `create_meeting`, `add_participant`, `id`, `title`, `status` | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
 | Containers | `@cf.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port`, `inspect` | [Containers](https://developers.cloudflare.com/containers/) |
 | Dispatch Namespaces | `@cf.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Worker Loader | `@cf.WorkerLoader` | `load(JsValue)`, `get(name?, callback)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Worker Loader | `@cf.WorkerLoader` | `load(JsValue)`, `get(String?, callback)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
 | OIDC Tokens | `@cf.OidcTokenBinding` | `async get_token() -> String` | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 | Federated Credentials | `@cf.AwsCredentialBinding`, `FederatedCredentialBinding` | `fetch`, `handle` / `handle_response` (AWS) | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 | mTLS & Workers VPC | `@cf.Fetcher` | `fetch`, `fetch_url` (`mtlsCertificate`, `vpcService`, `vpcNetwork`) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/), [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) |

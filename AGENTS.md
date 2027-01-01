@@ -101,7 +101,7 @@ moonflare/                        # moon.work workspace root
 │   ├── mbti.mjs                  # Source/.mbti discovery for handlers and entrypoint classes
 │   └── shared.mjs                # moon build invocation, watch tracking, identifier validation
 ├── tools/cf-sys-gen/             # Zero-config .d.ts -> MoonBit generator
-├── examples/                     # Runnable examples + compile-checked `magpie-cookbook/`
+├── examples/                     # Runnable examples + compile-checked `cookbook/`
 ├── benchmarks/                   # Benchmark workloads, snapshots, and runner
 ├── tests/                        # Vitest suites (plugin, codegen, workerd E2E, Astro docs verification)
 └── website/                      # Astro Starlight docs site (website/src/content/docs/)

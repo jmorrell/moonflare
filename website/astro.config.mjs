@@ -52,12 +52,7 @@ export default defineConfig({
             { label: "Why JS Only", slug: "start/why-js-only" },
           ],
         },
-        {
-          label: "Cookbook",
-          items: [
-            { label: "Magpie API Cookbook", slug: "cookbook" },
-          ],
-        },
+        { label: "Cookbook", slug: "cookbook" },
         {
           label: "Writing Workers",
           items: [

@@ -126,4 +126,4 @@ Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds
 
 For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@workers.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
-[Build and test your first Worker](/moonflare/start/quickstart/), or explore the [Magpie API Cookbook](/moonflare/cookbook/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).
+[Build and test your first Worker](/moonflare/start/quickstart/), or explore the [Cookbook](/moonflare/cookbook/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).

@@ -40,9 +40,9 @@ Configure a [Queue consumer](https://developers.cloudflare.com/queues/configurat
 
 ```moonbit
 #derive(ToJson, FromJson)
-pub(all) struct ReindexJob {
+pub(all) struct IndexJob {
   user_id : String
-  article_id : String
+  bookmark_id : String
 }
 
 pub async fn queue(
@@ -52,12 +52,12 @@ pub async fn queue(
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
-    let job : ReindexJob? = Some(msg.body_as()) catch { _ => None }
+    let job : IndexJob? = Some(msg.body_as()) catch { _ => None }
     match job {
       None => batch.ack(msg.id) // Malformed JSON: retrying will not fix it.
       Some(job) =>
         try {
-          let _ = AppExports::from(ctx).user_archive().get_by_name(job.user_id).get_article(job.article_id)
+          let _ = AppExports::from(ctx).user_vault().get_by_name(job.user_id).get_bookmark(job.bookmark_id)
         } catch {
           _ => {
             all_ok = false
@@ -171,30 +171,30 @@ pub(open) trait WorkerEntrypoint {
 `moonflare()` discovers every `pub struct` implementing `@workers.WorkerEntrypoint` (including structs re-exported from a subpackage with `pub using @sub { type MyService }`) and exports it as a Cloudflare [`WorkerEntrypoint`](https://developers.cloudflare.com/workers/runtime-apis/rpc/). Public instance methods become typed [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) methods. An optional `fetch(self, req : @http.Request) -> @http.Response` method exposes an HTTP handler as well.
 
 ```moonbit
-// Modeled on Magpie's ResizeImage + CachedSession entrypoints
+// WorkerEntrypoint that resizes an R2 image stream using props from ctx.props()
 #derive(ToJson, FromJson)
-pub(all) struct ResizeImageProps {
+pub(all) struct ImageResizerProps {
   path : String
   width : Int
 }
 
-pub struct ResizeImage {
+pub struct ImageResizer {
   ctx : @workers.ExecutionContext
   env : @workers.Env
 }
 
-pub impl @workers.WorkerEntrypoint for ResizeImage with init(ctx, env) {
+pub impl @workers.WorkerEntrypoint for ImageResizer with init(ctx, env) {
   { ctx, env }
 }
 
-pub async fn ResizeImage::fetch(
-  self : ResizeImage,
+pub async fn ImageResizer::fetch(
+  self : ImageResizer,
   _req : @http.Request,
 ) -> @http.Response raise Error {
-  let props : ResizeImageProps = @json.from_json(self.ctx.props()) catch {
+  let props : ImageResizerProps = @json.from_json(self.ctx.props()) catch {
     _ => return @http.Response::error("invalid resize props", status=400)
   }
-  let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
+  let bucket = @cf.R2Bucket::from_env(self.env, "STORAGE")
   match bucket.get_object(props.path) {
     None => @http.Response::not_found()
     Some(obj) => {
@@ -206,7 +206,7 @@ pub async fn ResizeImage::fetch(
       @http.Response::stream(
         out.image(),
         content_type=out.content_type(),
-        headers=[("cache-control", "public, max-age=86400")],
+        headers={ "cache-control": "public, max-age=86400" },
       )
     }
   }
@@ -268,7 +268,7 @@ See Cloudflare's [Service Bindings over RPC](https://developers.cloudflare.com/w
 
 ### Loopback `ctx.exports` & `ctx.props()`
 
-Cloudflare's [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) invokes your Worker's own declared exports without duplicating them as `env` self-bindings. Declare exports once and use generated `AppExports::from(ctx)` (or `@workers.ServiceFetcher::from_exports(ctx, "ResizeImage", props?=...)`):
+Cloudflare's [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) invokes your Worker's own declared exports without duplicating them as `env` self-bindings. Declare exports once and use generated `AppExports::from(ctx)` (or `@workers.ServiceFetcher::from_exports(ctx, "ImageResizer", props?=...)`):
 
 ```moonbit
 pub async fn fetch(
@@ -278,8 +278,8 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   let app_exports = AppExports::from(ctx)
   let props : Json = { "path": "users/u1/hero.png", "width": 800 }
-  let resizer = app_exports.resize_image(props=props)
-  resizer.fetch("https://image.internal/")
+  let resizer = app_exports.image_resizer(props=props)
+  resizer.fetch("https://images.example.com/")
 }
 ```
 

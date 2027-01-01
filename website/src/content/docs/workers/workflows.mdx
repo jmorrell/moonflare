@@ -19,19 +19,19 @@ pub(open) trait WorkflowEntrypoint {
 
 `moonflare()` (`moonflare/vite`) discovers every `pub struct` implementing `@workers.WorkflowEntrypoint` and exports it as a Cloudflare `WorkflowEntrypoint` subclass.
 
-Below is an excerpt from Magpie's `EnrichArticleWorkflow` ([full source in the Cookbook](/moonflare/cookbook/#durable-workflow-enricharticleworkflow--tracing)):
+Below is an excerpt from the Cookbook's `EnrichBookmarkWorkflow` ([full source in the Cookbook](/moonflare/cookbook/#durable-workflow-workflowstep--nonretryableerror)):
 
 ```moonbit
 #derive(ToJson, FromJson, Eq)
-pub(all) struct EnrichArticleParams {
+pub(all) struct EnrichBookmarkParams {
   user_id : String
-  article_id : String
+  bookmark_id : String
   url : String
   require_review : Bool
 }
 
 #derive(ToJson, FromJson, Eq)
-pub(all) struct ExtractedArticleStep {
+pub(all) struct ExtractedPageStep {
   title : String
   excerpt : String
   r2_key : String
@@ -43,23 +43,23 @@ pub(all) struct ReviewApproval {
   approved_by : String
 }
 
-pub struct EnrichArticleWorkflow {
+pub struct EnrichBookmarkWorkflow {
   ctx : @workers.ExecutionContext
   env : @workers.Env
 }
 
-pub impl @workers.WorkflowEntrypoint for EnrichArticleWorkflow with init(ctx, env) {
+pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow with init(ctx, env) {
   { ctx, env }
 }
 
-pub async fn EnrichArticleWorkflow::run(
-  self : EnrichArticleWorkflow,
+pub async fn EnrichBookmarkWorkflow::run(
+  self : EnrichBookmarkWorkflow,
   event : @workers.WorkflowEvent,
   step : @workers.WorkflowStep,
 ) -> Json raise Error {
-  let params : EnrichArticleParams = event.payload_as()
+  let params : EnrichBookmarkParams = event.payload_as()
 
-  let extracted : ExtractedArticleStep = step.do_step_as(
+  let extracted : ExtractedPageStep = step.do_step_as(
     "fetch-and-archive",
     config=@workers.WorkflowStepConfig::new(
       retries_limit=3,
@@ -76,17 +76,22 @@ pub async fn EnrichArticleWorkflow::run(
         fail("Transient origin HTTP \{resp.status}")
       }
       let html = resp.read_text()
-      let r2_key = "users/\{params.user_id}/articles/\{params.article_id}/original.html"
-      let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
+      let r2_key = "users/\{params.user_id}/bookmarks/\{params.bookmark_id}/original.html"
+      let bucket = @cf.R2Bucket::from_env(self.env, "STORAGE")
       let _ = bucket.put_text(r2_key, html)
-      { title: "Captured: " + params.url, excerpt: html[:160].to_owned(), r2_key, attempt: step_ctx.attempt }
+      let excerpt = if html.length() > 160 {
+        html[:160].to_owned()
+      } else {
+        html
+      }
+      { title: "Captured: " + params.url, excerpt, r2_key, attempt: step_ctx.attempt }
     },
   )
 
   step.sleep("index-cooldown", "2 seconds")
 
   let reviewed_by : String? = if params.require_review {
-    let approval_ev = step.wait_for_event("await-review", "article-approved", timeout="24 hours")
+    let approval_ev = step.wait_for_event("await-review", "bookmark-approved", timeout="24 hours")
     let approval : ReviewApproval = approval_ev.payload_as()
     Some(approval.approved_by)
   } else {
@@ -94,12 +99,9 @@ pub async fn EnrichArticleWorkflow::run(
   }
 
   {
-    "article_id": params.article_id,
+    "bookmark_id": params.bookmark_id,
     "r2_key": extracted.r2_key,
-    "reviewed_by": match reviewed_by {
-      Some(name) => Json::string(name)
-      None => Json::null()
-    },
+    "reviewed_by": reviewed_by.map(Json::string).unwrap_or(Json::null()),
   }
 }
 ```
@@ -135,18 +137,18 @@ import { bindings, defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
-    name: "magpie-worker",
+    name: "my-worker",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
     env: {
       ENRICH_WORKFLOW: bindings.workflow({
-        name: "enrich-article-workflow",
-        worker: "magpie-worker",
-        exportName: "EnrichArticleWorkflow",
+        name: "enrich-bookmark-workflow",
+        worker: "my-worker",
+        exportName: "EnrichBookmarkWorkflow",
       }),
     },
     exports: {
-      EnrichArticleWorkflow: exports.workflow({ name: "enrich-article-workflow" }),
+      EnrichBookmarkWorkflow: exports.workflow({ name: "enrich-bookmark-workflow" }),
     },
   },
 });
@@ -178,7 +180,7 @@ pub async fn fetch(
   let workflow = env.enrich_workflow()
   match (req.http_method, req.url.pathname) {
     (Post, "/enrich") => {
-      let input : EnrichArticleParams = req.json_as() catch {
+      let input : EnrichBookmarkParams = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
       let instance = workflow.create_value(input, id?=req.query("id"))
@@ -192,7 +194,7 @@ pub async fn fetch(
       let approval : ReviewApproval = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
-      workflow.get(id).send_event_value(type_="article-approved", approval)
+      workflow.get(id).send_event_value(type_="bookmark-approved", approval)
       @http.Response::json({ "ok": true, "id": id })
     }
     (Get, "/enrich/status") => {

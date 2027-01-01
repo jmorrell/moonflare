@@ -1,5 +1,5 @@
 ///|
-/// Public catalog article stored in Cloudflare D1 (e.g. shared reading lists
+/// Public catalog bookmark stored in Cloudflare D1 (e.g. shared reading lists
 /// and public snapshot links). Large 64-bit snowflake IDs (> 2^53 - 1) are
 /// stored as `TEXT` because Cloudflare's JS SQLite bridge enforces IEEE-754
 /// safe integer range (`±9007199254740991`) on `SqlValue::Int`.
@@ -10,18 +10,18 @@ pub(all) struct PublicCatalogRow {
   title : String
   site_name : String
   source_url : String
-  byline : String?
+  author : String?
   excerpt : String
   word_count : Int32
 }
 
 ///|
-/// Readable document snapshot persisted to R2 as JSON.
+/// Document snapshot persisted to R2 as JSON.
 #derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct ReadableSnapshot {
-  article_id : String
+pub(all) struct PageSnapshot {
+  bookmark_id : String
   title : String
-  byline : String?
+  author : String?
   sanitized_html : String
   word_count : Int32
 }
@@ -35,16 +35,16 @@ pub(all) struct SessionMeta {
 }
 
 ///|
-/// Look up a publicly shared Magpie article from D1 using `SqlQuery <+` and
-/// `db.first_as()` (decoding SQL `NULL` into `byline : String?` automatically).
-pub async fn find_public_article(
+/// Look up a publicly shared bookmark from D1 using `SqlQuery <+` and
+/// `db.first_as()` (decoding SQL `NULL` into `author : String?` automatically).
+pub async fn find_public_bookmark(
   db : @cf.D1Database,
   slug : String,
-) -> ReaderArticle? raise Error {
+) -> BookmarkView? raise Error {
   let q = @cf.SqlQuery::new()
   q <+
-    $|SELECT slug, snowflake_id, title, site_name, source_url, byline, excerpt, word_count
-    $|FROM public_articles
+    $|SELECT slug, snowflake_id, title, site_name, source_url, author, excerpt, word_count
+    $|FROM public_bookmarks
     $|WHERE slug = \{slug} AND published = \{true}
   let row : PublicCatalogRow? = db.first_as(q)
   match row {
@@ -54,12 +54,12 @@ pub async fn find_public_article(
         title: r.title,
         site_name: r.site_name,
         source_url: r.source_url,
-        byline: r.byline,
+        author: r.author,
         excerpt: r.excerpt,
         word_count: r.word_count,
         starred: false,
         tags: [],
-        highlights: [],
+        notes: [],
         sanitized_body_html: "<p>Loaded from R2 snapshot</p>",
       })
     None => None
@@ -67,18 +67,18 @@ pub async fn find_public_article(
 }
 
 ///|
-/// Query D1 with `SqlQuery::write_in`, `q <+`, `db.query_as`,
+/// Query D1 with `SqlQuery::write_in`, dynamic `<+` filters, `db.query_as`,
 /// `db.run_query`, `stmt.bind_params`, and `db.batch`.
 pub async fn catalog_d1_operations(
   db : @cf.D1Database,
   slugs : Array[String],
   min_words : Int32?,
 ) -> Array[PublicCatalogRow] raise Error {
-  // 1. Dynamic query with write_in + optional filter appended with `<+`
+  // 1. Dynamic query with write_in (safe on empty arrays) + optional `<+` filter
   let q = @cf.SqlQuery::new()
   q <+
-    $|SELECT slug, snowflake_id, title, site_name, source_url, byline, excerpt, word_count
-    $|FROM public_articles
+    $|SELECT slug, snowflake_id, title, site_name, source_url, author, excerpt, word_count
+    $|FROM public_bookmarks
     $|WHERE slug IN (\{q => q.write_in(slugs)})
   if min_words is Some(min_w) {
     q <+ " AND word_count >= \{min_w}"
@@ -86,7 +86,7 @@ pub async fn catalog_d1_operations(
   q <+ " ORDER BY word_count DESC"
   let rows : Array[PublicCatalogRow] = db.query_as(q)
 
-  // 2. Single mutation with run_query (large IDs bound as TEXT)
+  // 2. Single mutation with run_query (large > 2^53 IDs bound as TEXT)
   let log_q = @cf.SqlQuery::new()
   log_q <+
     $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
@@ -96,7 +96,7 @@ pub async fn catalog_d1_operations(
   // 3. Batching prepared statements including heterogeneous `bind_params`
   let update_stmt = db
     .prepare(
-      "UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?",
+      "UPDATE public_bookmarks SET last_viewed_at = ?, featured = ? WHERE slug = ?",
     )
     .bind_params([@workers.now_ms(), true, slugs.get(0)])
   let insert_q = @cf.SqlQuery::new()
@@ -110,14 +110,14 @@ pub async fn catalog_d1_operations(
 ///|
 /// Stream a request upload directly into R2 (`put_stream`) without buffering
 /// in Worker memory, and store a typed JSON snapshot with `put_value`.
-pub async fn archive_article_assets_to_r2(
+pub async fn archive_bookmark_assets_to_r2(
   bucket : @cf.R2Bucket,
   user_id : String,
-  article_id : String,
+  bookmark_id : String,
   raw_html_stream : @http.ReadableStream,
-  snapshot : ReadableSnapshot,
+  snapshot : PageSnapshot,
 ) -> (String?, String?) raise Error {
-  let raw_key = "users/\{user_id}/articles/\{article_id}/original.html"
+  let raw_key = "users/\{user_id}/bookmarks/\{bookmark_id}/original.html"
   let raw_obj = bucket.put_stream(
     raw_key,
     raw_html_stream,
@@ -126,11 +126,11 @@ pub async fn archive_article_assets_to_r2(
         content_type="text/html; charset=utf-8",
         cache_control="private, max-age=86400",
       ),
-      custom_metadata={ "article_id": article_id },
+      custom_metadata={ "bookmark_id": bookmark_id },
     ),
   )
 
-  let snap_key = "users/\{user_id}/articles/\{article_id}/readable.json"
+  let snap_key = "users/\{user_id}/bookmarks/\{bookmark_id}/snapshot.json"
   let snap_obj = bucket.put_value(
     snap_key,
     snapshot,
@@ -147,8 +147,8 @@ pub async fn archive_article_assets_to_r2(
 }
 
 ///|
-/// Serve an archived image or snapshot from R2 with conditional `If-None-Match`
-/// ETag handling (`R2Bucket::get_conditional` -> `R2GetResult`) so unchanged
+/// Serve an archived asset from R2 with conditional `If-None-Match` ETag
+/// handling (`R2Bucket::get_conditional` -> `R2GetResult`) so unchanged
 /// assets return HTTP `304 Not Modified` without transferring the body.
 pub async fn serve_r2_asset_conditional(
   req : @http.Request,
@@ -192,14 +192,14 @@ pub async fn serve_r2_asset_conditional(
 }
 
 ///|
-/// Load a typed snapshot JSON from R2, list a user's article prefix with
-/// cursor pagination, and batch-delete orphaned keys.
+/// Load a typed snapshot JSON from R2, list a user's prefix with cursor
+/// pagination, and batch-delete orphaned temporary keys.
 pub async fn read_and_prune_r2_prefix(
   bucket : @cf.R2Bucket,
   prefix : String,
   snapshot_key : String,
-) -> (ReadableSnapshot?, Int32) raise Error {
-  let snapshot : ReadableSnapshot? = bucket.get_as(snapshot_key)
+) -> (PageSnapshot?, Int32) raise Error {
+  let snapshot : PageSnapshot? = bucket.get_as(snapshot_key)
   let stale_keys : Array[String] = []
   let mut cursor : String? = None
   while true {
@@ -247,10 +247,12 @@ pub async fn kv_session_roundtrip(
 }
 
 ///|
-/// Edge-cache a rendered public article response using `@cf.caches()` and
-/// invalidate tag-scoped entries via `@cf.cache().purge(...)`.
+/// Edge-cache a rendered HTML response using `@cf.caches()` and write to the
+/// cache in the background via `ctx.wait_until(async fn() noraise { ... })`
+/// so the response returns to the client immediately.
 pub async fn serve_cached_public_page(
   url : String,
+  ctx : @workers.ExecutionContext,
   render : async () -> @http.Html,
 ) -> @http.Response raise Error {
   let cache = @cf.caches().default_()
@@ -258,17 +260,26 @@ pub async fn serve_cached_public_page(
     Some(hit) => @http.Response::from_cf(hit).with_header("x-cache", "HIT")
     None => {
       let doc = render()
-      let resp = doc.to_response(headers={
+      let resp = @http.Response::html(doc, headers={
         "cache-control": "public, max-age=300",
       })
-      cache.put_url(url, resp.to_cf())
+      let cf_resp = resp.to_cf()
+      ctx.wait_until(async fn() noraise {
+        cache.put_url(url, cf_resp) catch {
+          err =>
+            @workers.log_warn(
+              "cache.put_failed",
+              data={ "url": url, "error": err.message() },
+            )
+        }
+      })
       resp.with_header("x-cache", "MISS")
     }
   }
 }
 
 ///|
-/// Purge tag-based edge cache entries (matching Magpie's `CachedSession`).
+/// Purge tag-based edge cache entries via `@cf.cache().purge(...)`.
 pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
   let res = @cf.cache().purge(
     @cf.CachePurgeOptions::new(tags=["session:" + session_id]),

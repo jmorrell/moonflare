@@ -145,7 +145,7 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   ```moonbit
   let put = @cf.KVNamespacePutOptions::new(
     expiration_ttl=3600.0,
-    metadata={ "source": "magpie" },
+    metadata={ "source": "web" },
   )
   let r2_opts = @cf.R2PutOptions::new(
     http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
@@ -160,4 +160,4 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 - **Native JS callbacks:** closures pass directly to V8 APIs such as `headers.for_each(fn(val, name, _parent) { ... })` and `@cf.tracing().start_active_span_async("op", async fn(span) { ... })`.
 - **`JsValue` helpers:** convert between MoonBit and JS values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, `headers_init_to_js`, `js_null` / `js_undefined` / `js_is_nullish`.
 
-See real-world usage across every binding in the [Magpie API Cookbook](/moonflare/cookbook/), or browse full generated signatures in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+See real-world usage across every binding in the [Cookbook](/moonflare/cookbook/), or browse full generated signatures in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).

@@ -1,0 +1,331 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare_examples/cookbook"
+
+import {
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/workers",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn archive_bookmark_assets_to_r2(@cf_sys.R2Bucket, String, String, @cf_sys.ReadableStream, PageSnapshot) -> (String?, String?)
+
+pub let auth_user_key : @http.TypedKey[SessionUser]
+
+pub fn build_app_router() -> @router.Router[AppEnv]
+
+pub fn build_bookmark_search_query(status? : String, query_text? : String, starred_only? : Bool, limit? : Int32) -> @cf_sys.SqlQuery
+
+pub async fn call_external_ts_do(@workers.Env, String, Bytes) -> (@cf_sys.StructuredValue, @cf_sys.JsValue) raise @cf_sys.CfError
+
+pub async fn catalog_d1_operations(@cf_sys.D1Database, Array[String], Int32?) -> Array[PublicCatalogRow]
+
+pub async fn[T : @json.FromJson] decode_json_input(@http.Request) -> Result[T, @http.Response]
+
+pub async fn enqueue_index_jobs(AppEnv, Array[IndexJob]) -> Unit
+
+pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
+
+pub async fn fetch_bookmark_with_retry(@workers.ExecutionContext, String, String) -> @cf_sys.StructuredValue raise @cf_sys.CfError
+
+pub async fn fetch_link_preview(String, AppEnv) -> LinkPreview
+
+pub async fn find_public_bookmark(@cf_sys.D1Database, String) -> BookmarkView?
+
+pub async fn forward_user_sync_socket(@http.Request, @workers.ExecutionContext, String) -> @http.Response
+
+pub async fn generate_cover_image(AppEnv, String) -> Bytes
+
+pub async fn handle_import_upload(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
+
+pub async fn handle_inbound_email(@workers.EmailMessage, AppEnv, @workers.ExecutionContext) -> Unit
+
+pub async fn handle_index_batch(@workers.MessageBatch, AppEnv, @workers.ExecutionContext) -> Unit
+
+pub async fn handle_quick_save(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
+
+pub fn handle_tail_events(Array[@workers.TailEvent], @workers.Env, @workers.ExecutionContext) -> Unit
+
+pub fn inspect_hyperdrive_target(AppEnv) -> (String, Int32, String) raise @cf_sys.CfError
+
+pub fn inspect_raw_cf_headers(@cf_sys.Headers, @cf_sys.QueueContentType) -> (Array[String], String) raise @cf_sys.CfError
+
+pub async fn invalidate_session_cache(String) -> Unit
+
+pub async fn kv_session_roundtrip(@cf_sys.KVNamespace, String, SessionUser, SessionMeta) -> (SessionUser?, SessionMeta?)
+
+pub async fn load_bookmark_traced(String, String, AppEnv) -> @http.Response
+
+pub async fn proxy_with_edge_metadata(@http.Request) -> @http.Response
+
+pub async fn read_and_prune_r2_prefix(@cf_sys.R2Bucket, String, String) -> (PageSnapshot?, Int32)
+
+pub fn register_inbound_email_handler() -> Unit
+
+pub fn register_manual_session_rpc() -> Unit
+
+pub fn render_bookmark_page(BookmarkView) -> @http.Response
+
+pub fn render_note_card(BookmarkNote) -> @http.Html
+
+pub fn render_static_maintenance_page() -> @http.Response
+
+pub async fn require_auth(@http.Request, AppEnv, @workers.ExecutionContext, async (@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response) -> @http.Response
+
+pub async fn semantic_search_bookmarks(AppEnv, String, String) -> Array[@cf_sys.VectorizeMatch]
+
+pub async fn send_weekly_digest_rate_limited(AppEnv, String, String, Int32) -> String?
+
+pub async fn serve_cached_public_page(String, @workers.ExecutionContext, async () -> @http.Html) -> @http.Response
+
+pub async fn serve_r2_asset_conditional(@http.Request, @cf_sys.R2Bucket, String) -> @http.Response
+
+pub async fn start_and_check_enrichment(AppEnv, EnrichBookmarkParams) -> (String, String)
+
+pub async fn tracked_upstream_fetch(String) -> @http.Response
+
+// Errors
+
+// Types and methods
+type AppEnv
+pub fn AppEnv::ai(Self) -> @cf_sys.Ai raise @cf_sys.CfError
+pub fn AppEnv::db(Self) -> @cf_sys.D1Database raise @cf_sys.CfError
+pub fn AppEnv::digest_limiter(Self) -> @cf_sys.RateLimit raise @cf_sys.CfError
+pub fn AppEnv::enrich_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
+pub fn AppEnv::env(Self) -> @workers.Env
+pub fn AppEnv::environment(Self) -> String raise @cf_sys.CfError
+pub fn AppEnv::from(@workers.Env) -> Self
+pub fn AppEnv::hyperdrive(Self) -> @cf_sys.Hyperdrive raise @cf_sys.CfError
+pub fn AppEnv::image_resizer(Self) -> ImageResizerClient
+pub fn AppEnv::images(Self) -> @cf_sys.ImagesBinding raise @cf_sys.CfError
+pub fn AppEnv::index_queue(Self) -> @cf_sys.Queue raise @cf_sys.CfError
+pub fn AppEnv::mailer(Self) -> @cf_sys.SendEmail raise @cf_sys.CfError
+pub fn AppEnv::preview_api_key(Self) -> String raise @cf_sys.CfError
+pub fn AppEnv::session_cache(Self) -> SessionCacheClient
+pub fn AppEnv::sessions(Self) -> @cf_sys.KVNamespace raise @cf_sys.CfError
+pub fn AppEnv::storage(Self) -> @cf_sys.R2Bucket raise @cf_sys.CfError
+pub fn AppEnv::vectors(Self) -> @cf_sys.Vectorize raise @cf_sys.CfError
+
+type AppExports
+pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::image_resizer(Self, props? : @json.Json) -> ImageResizerClient
+pub fn AppExports::session_cache(Self, props? : @json.Json) -> SessionCacheClient
+pub fn AppExports::user_vault(Self) -> UserVaultNamespace
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BookmarkNote {
+  id : String
+  quote : String
+  comment : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BookmarkView {
+  slug : String
+  title : String
+  site_name : String
+  source_url : String
+  author : String?
+  excerpt : String
+  word_count : Int32
+  starred : Bool
+  tags : Array[String]
+  notes : Array[BookmarkNote]
+  sanitized_body_html : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CreateBookmarkInput {
+  url : HttpUrl
+  title : NonEmptyTitle
+  excerpt : String?
+  starred : Bool
+  tags : Array[String]
+  notify_email : EmailAddress?
+}
+
+#derive(Eq, @debug.Debug)
+pub struct EmailAddress(String)
+pub fn EmailAddress::as_str(Self) -> String
+pub impl @json.FromJson for EmailAddress
+pub impl @json.ToJson for EmailAddress
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EmbeddingResponse {
+  data : Array[Array[Double]]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EnrichBookmarkParams {
+  user_id : String
+  bookmark_id : String
+  url : String
+  require_review : Bool
+}
+
+pub struct EnrichBookmarkWorkflow {
+  ctx : @workers.ExecutionContext
+  env : AppEnv
+}
+pub async fn EnrichBookmarkWorkflow::run(Self, @workers.WorkflowEvent, @workers.WorkflowStep) -> @json.Json
+pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ExtractedPageStep {
+  title : String
+  excerpt : String
+  r2_key : String
+  attempt : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct HttpUrl(String)
+pub fn HttpUrl::as_str(Self) -> String
+pub impl @json.FromJson for HttpUrl
+pub impl @json.ToJson for HttpUrl
+
+pub struct ImageResizer {
+  ctx : @workers.ExecutionContext
+  env : AppEnv
+}
+pub async fn ImageResizer::fetch(Self, @http.Request) -> @http.Response
+pub impl @workers.WorkerEntrypoint for ImageResizer
+
+type ImageResizerClient
+pub async fn ImageResizerClient::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImageResizerProps {
+  path : String
+  width : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct IndexJob {
+  user_id : String
+  bookmark_id : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LinkPreview {
+  title : String
+  site_name : String
+  excerpt : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct NonEmptyTitle(String)
+pub fn NonEmptyTitle::as_str(Self) -> String
+pub impl @json.FromJson for NonEmptyTitle
+pub impl @json.ToJson for NonEmptyTitle
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PageSnapshot {
+  bookmark_id : String
+  title : String
+  author : String?
+  sanitized_html : String
+  word_count : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PublicCatalogRow {
+  slug : String
+  snowflake_id : String
+  title : String
+  site_name : String
+  source_url : String
+  author : String?
+  excerpt : String
+  word_count : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReviewApproval {
+  approved_by : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SaveBookmarkRequest {
+  url : String
+  title : String
+  excerpt : String?
+  starred : Bool
+  tags : Array[String]
+}
+
+pub struct SessionCache {
+  ctx : @workers.ExecutionContext
+  env : AppEnv
+}
+pub async fn SessionCache::invalidate(Self, String) -> Unit
+pub impl @workers.WorkerEntrypoint for SessionCache
+
+type SessionCacheClient
+pub async fn SessionCacheClient::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn SessionCacheClient::invalidate(Self, String) -> Unit
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionMeta {
+  created_at_ms : Int64
+  ip_country : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionUser {
+  id : String
+  username : String
+  plan : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StoredBookmark {
+  id : String
+  url : String
+  title : String
+  status : String
+  excerpt : String?
+  starred : Int32
+  updated_at : Int64
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StoredNote {
+  id : String
+  bookmark_id : String
+  quote : String
+  comment : String?
+  created_at : Int64
+}
+
+pub struct UserVault {
+  ctx : @workers.DurableObjectContext
+  env : AppEnv
+  mut cached_total : Int32
+}
+pub fn UserVault::find_bookmarks_by_ids(Self, Array[String]) -> Array[StoredBookmark] raise
+pub fn UserVault::get_bookmark(Self, String) -> StoredBookmark? raise
+pub async fn UserVault::save_bookmark(Self, String, String, String, String?, Bool) -> StoredBookmark
+pub fn UserVault::search_bookmarks(Self, status? : String, query_text? : String, starred_only? : Bool, limit? : Int32) -> Array[StoredBookmark] raise
+pub fn UserVault::storage_summary(Self, String) -> @json.Json raise
+pub impl @workers.DurableObject for UserVault
+
+type UserVaultNamespace
+pub fn UserVaultNamespace::get_by_id(Self, String, location_hint? : String) -> UserVaultStub
+pub fn UserVaultNamespace::get_by_name(Self, String, location_hint? : String) -> UserVaultStub
+pub fn UserVaultNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
+
+type UserVaultStub
+pub async fn UserVaultStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn UserVaultStub::find_bookmarks_by_ids(Self, Array[String]) -> Array[StoredBookmark]
+pub async fn UserVaultStub::get_bookmark(Self, String) -> StoredBookmark?
+pub async fn UserVaultStub::save_bookmark(Self, String, String, String, String?, Bool) -> StoredBookmark
+pub async fn UserVaultStub::search_bookmarks(Self, status? : String, query_text? : String, starred_only? : Bool, limit? : Int32) -> Array[StoredBookmark]
+pub async fn UserVaultStub::storage_summary(Self, String) -> @json.Json
+
+// Type aliases
+
+// Traits

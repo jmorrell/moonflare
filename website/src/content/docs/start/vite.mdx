@@ -75,7 +75,7 @@ Suppress intentional edge cases (such as dynamic or test-injected bindings) with
 let stub = @workers.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(id)
 ```
 
-Use bare `// moonflare-lint-ignore` to suppress all rules on that line (or the next line for a standalone comment). Every diagnostic includes a concrete `Fix:` hint and points to `node_modules/moonflare/skills/moonflare/SKILL.md`.
+Use `// moonflare-lint-ignore <rule-id>[, <rule-id>...] -- reason` to suppress specific rules or bare `// moonflare-lint-ignore` to suppress all rules on that line (or the next line for a standalone comment). Every diagnostic includes a concrete `Fix:` hint and points to `node_modules/moonflare/skills/moonflare/SKILL.md`.
 
 :::tip[Agent Skill]
 Install the skill globally or per-repo with `npx skills add jmorrell/moonflare`. It is also bundled inside the npm package (`moonflare/skill` → `node_modules/moonflare/skills/moonflare/SKILL.md`) and referenced from `src/moonflare.generated.mbt`.

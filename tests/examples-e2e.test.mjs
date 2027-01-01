@@ -210,6 +210,20 @@ describe("generated moonflare.generated.mbt drift check", () => {
       expect(res.changed).toBe(false);
     });
   }
+
+  it("examples/cookbook/moonflare.generated.mbt matches generateMoonflareTypes output", async () => {
+    const pkgDir = path.join(ROOT, "examples", "cookbook");
+    const generatedPath = path.join(pkgDir, "moonflare.generated.mbt");
+    const committed = fs.readFileSync(generatedPath, "utf8");
+    const res = await generateMoonflareTypes({
+      pkgDir,
+      moduleRoot: path.join(ROOT, "examples"),
+      moduleName: "jmorrell/moonflare_examples",
+      write: false,
+    });
+    expect(res.content).toBe(committed);
+    expect(res.changed).toBe(false);
+  });
 });
 
 describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {

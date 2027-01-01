@@ -58,7 +58,7 @@ cf build    # native JS -> .cloudflare/output/v1/ (4.38 KiB gz minimal)
 cf deploy   # build & deploy directly to Cloudflare Workers
 ```
 
-See the [runnable examples](#examples), the compile-checked [Magpie Cookbook](examples/magpie-cookbook), and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for plugin options (default `.mbt` → `.js` → Worker `sourcemap: true`, built-in static `lint` checks) and `AppEnv` codegen. (`cf` uploads emitted source maps automatically; Wrangler users without `observability` should set `upload_source_maps: true`.)
+See the [runnable examples](#examples), the compile-checked [Cookbook](examples/cookbook), and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for plugin options (default `.mbt` → `.js` → Worker `sourcemap: true`, built-in static `lint` checks) and `AppEnv` codegen. (`cf` uploads emitted source maps automatically; Wrangler users without `observability` should set `upload_source_maps: true`.)
 
 ### Agent Skill
 
@@ -165,7 +165,7 @@ See the [Benchmarks page](https://jmorrell.github.io/moonflare/benchmarks/) for 
 
 | Example | Shows |
 | --- | --- |
-| [examples/magpie-cookbook](examples/magpie-cookbook) | Compile-checked real-world cookbook modeled on Magpie (Router + `TypedKey` + `FormData`, `Html <+` reader view, `UserArchive` SQLite + WebSocket Hibernation DO, D1/R2/KV/Cache/Hyperdrive, Workflows + Queues + AI + Vectorize + `ResizeImage`/`CachedSession` + Tracing/Tail) |
+| [examples/cookbook](examples/cookbook) | Compile-checked real-world cookbook (Router + `TypedKey` + `FormData`, zero-dep `FromJson` validation, `Html <+`, `SqlQuery <+`, `UserVault` SQLite + WebSocket Hibernation DO, D1/R2/KV/Cache/Hyperdrive, Queues, OTel `..` cascades, Workflows + AI + Vectorize + `ImageResizer`/`SessionCache` + Email/Tail) |
 | [examples/cf-vite-starter](examples/cf-vite-starter) | Minimal `moonflare()` + `cf` starter |
 | [examples/cf-do-rpc](examples/cf-do-rpc) | Multi-package struct-based Durable Objects with Workers RPC and `DurableObject::configure` (`cfg.retryable`) |
 | [examples/cf-do-sqlite](examples/cf-do-sqlite) | Embedded SQLite Durable Object with `SqlQuery <+`, `transaction_sync`, and `SyncKvStorage` |
@@ -181,7 +181,7 @@ See the [Benchmarks page](https://jmorrell.github.io/moonflare/benchmarks/) for 
 Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.github.io/moonflare/)** (source in [website/src/content/docs/](website/src/content/docs/)):
 
 - [Quickstart](https://jmorrell.github.io/moonflare/start/quickstart/) — project setup, `cf dev`, KV bindings, Vitest, and `cf deploy`.
-- [API Cookbook (Magpie)](https://jmorrell.github.io/moonflare/cookbook/) — compile-checked, real-world recipes for every MoonFlare API.
+- [Cookbook](https://jmorrell.github.io/moonflare/cookbook/) — compile-checked, real-world recipes for every MoonFlare API.
 - [From TypeScript to MoonBit](https://jmorrell.github.io/moonflare/start/from-typescript/) — side-by-side translation table for Workers developers.
 - [Workers for MoonBit Developers](https://jmorrell.github.io/moonflare/start/workers-for-moonbit/) — isolates, bindings, storage choices, and `workerd` mental model.
 - [Vite & Configuration](https://jmorrell.github.io/moonflare/start/vite/) — `moonflare()` plugin options and `AppEnv` / `AppExports` codegen.
@@ -209,7 +209,7 @@ moonflare/                          # moon.work workspace root
 ├── tools/cf-sys-gen/               # Zero-config .d.ts -> IR -> MoonBit generator (extract.ts, emit-mbt.ts, generate.ts, manifest.json)
 ├── runtime-js/                     # Single 341-line native JS adapter (native-js-worker.mjs)
 ├── vite-plugin/                    # Single `moonflare()` plugin (moonflare/vite) + .mbti discovery + typed AppEnv/AppExports/RPC codegen
-├── examples/                       # Runnable examples + compile-checked Magpie cookbook
+├── examples/                       # Runnable examples + compile-checked cookbook
 ├── benchmarks/                     # Benchmark workloads, results, and runner
 └── website/                        # Astro Starlight documentation site (website/src/content/docs/)
 ```

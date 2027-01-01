@@ -1,9 +1,9 @@
 ///|
-/// Row stored inside a user's SQLite-backed `UserArchive` Durable Object.
+/// Row stored inside a user's SQLite-backed `UserVault` Durable Object.
 /// SQLite `NULL` columns decode cleanly into `Option[T]` via `decode_sql_row`
 /// (shared by `one_as` and `rows_as`).
 #derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct ArchivedArticle {
+pub(all) struct StoredBookmark {
   id : String
   url : String
   title : String
@@ -14,52 +14,53 @@ pub(all) struct ArchivedArticle {
 }
 
 ///|
-/// Highlight row stored inside the user's `UserArchive` SQLite database.
+/// Note row stored inside the user's `UserVault` SQLite database.
 #derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct StoredHighlight {
+pub(all) struct StoredNote {
   id : String
-  article_id : String
+  bookmark_id : String
   quote : String
-  note : String?
+  comment : String?
   created_at : Int64
 }
 
 ///|
-/// Per-user Durable Object modeled on Magpie's `TenantLibrary`:
-/// - Runs atomic SQLite + synchronous KV migrations in `init`
-/// - Uses `SqlQuery <+` (`write_in`, `append`, `Option[T]`) for safe queries
+/// Per-user SQLite Durable Object:
+/// - Runs atomic SQLite + synchronous KV (`ctx.storage.kv`) migrations in `init`
+/// - Uses `SqlQuery <+` (`write_in`, dynamic `<+` filters, `Option[T]`) for safe SQL
+/// - Declares retry-safe RPC methods via `configure(cfg)`
 /// - Accepts hibernatable WebSockets with lossless `StructuredValue` attachments
-/// - Runs deferred search-index reconciliation in `alarm()`
-pub struct UserArchive {
+/// - Drains pending search-index work in `alarm()`
+pub struct UserVault {
   ctx : @workers.DurableObjectContext
   env : AppEnv
   mut cached_total : Int32
 }
 
 ///|
-pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
+pub impl @workers.DurableObject for UserVault with fn init(ctx, env) {
   let total = ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
       let schema =
-        #| CREATE TABLE IF NOT EXISTS articles (
+        #| CREATE TABLE IF NOT EXISTS bookmarks (
         #|   id TEXT PRIMARY KEY NOT NULL,
         #|   url TEXT UNIQUE NOT NULL,
         #|   title TEXT NOT NULL,
-        #|   status TEXT NOT NULL DEFAULT 'library',
+        #|   status TEXT NOT NULL DEFAULT 'inbox',
         #|   excerpt TEXT,
         #|   starred INTEGER NOT NULL DEFAULT 0,
         #|   updated_at INTEGER NOT NULL
         #| );
-        #| CREATE TABLE IF NOT EXISTS highlights (
+        #| CREATE TABLE IF NOT EXISTS notes (
         #|   id TEXT PRIMARY KEY NOT NULL,
-        #|   article_id TEXT NOT NULL,
+        #|   bookmark_id TEXT NOT NULL,
         #|   quote TEXT NOT NULL,
-        #|   note TEXT,
+        #|   comment TEXT,
         #|   created_at INTEGER NOT NULL
         #| );
-        #| CREATE TABLE IF NOT EXISTS pending_search_sync (
-        #|   article_id TEXT PRIMARY KEY NOT NULL,
+        #| CREATE TABLE IF NOT EXISTS pending_index_sync (
+        #|   bookmark_id TEXT PRIMARY KEY NOT NULL,
         #|   queued_at INTEGER NOT NULL
         #| );
       let _ = ctx.storage.sql.exec(schema)
@@ -69,7 +70,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
       Some(n) => n
       None => {
         let count = match
-          ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
+          ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM bookmarks").one() {
           Some([Int(n)]) => n.to_int()
           _ => 0
         }
@@ -83,54 +84,55 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
 
 ///|
 /// Declare idempotent read RPC methods safe for Cloudflare `retryable()`.
-/// Methods with optional labelled arguments use a typed arrow wrapper since
-/// MoonBit requires direct application for labelled parameters.
-pub impl @workers.DurableObject for UserArchive with fn configure(cfg) {
-  cfg.retryable(UserArchive::get_article)
+/// Methods with optional labelled arguments use a typed arrow wrapper
+/// (eta-expansion) because MoonBit requires direct application for labelled
+/// parameters.
+pub impl @workers.DurableObject for UserVault with fn configure(cfg) {
+  cfg.retryable(UserVault::get_bookmark)
   cfg.retryable(
     (
-      UserArchive::find_articles_by_ids,
-      (s : UserArchive) => s.search_articles(),
+      UserVault::find_bookmarks_by_ids,
+      (s : UserVault) => s.search_bookmarks(),
     ),
   )
 }
 
 ///|
-/// Insert or update an article using `SqlQuery <+`, track a pending search
-/// re-index inside `transaction_sync`, and schedule the DO alarm.
-pub async fn UserArchive::save_article(
-  self : UserArchive,
+/// Insert or update a bookmark using `SqlQuery <+`, enqueue a pending index
+/// row inside `transaction_sync`, and schedule the DO alarm.
+pub async fn UserVault::save_bookmark(
+  self : UserVault,
   id : String,
   url : String,
   title : String,
   excerpt : String?,
   starred : Bool,
-) -> ArchivedArticle raise Error {
+) -> StoredBookmark raise Error {
   let now = @workers.now_ms()
-  let (article, total) = self.ctx.storage.transaction_sync(() => {
-    let q = @workers.SqlQuery::new()
+  let (bookmark, total) = self.ctx.storage.transaction_sync(() => {
+    let q = @cf.SqlQuery::new()
     q <+
-      $|INSERT INTO articles (id, url, title, status, excerpt, starred, updated_at)
-      $|VALUES (\{id}, \{url}, \{title}, \{"library"}, \{excerpt}, \{starred}, \{now})
+      $|INSERT INTO bookmarks (id, url, title, status, excerpt, starred, updated_at)
+      $|VALUES (\{id}, \{url}, \{title}, \{"inbox"}, \{excerpt}, \{starred}, \{now})
       $|ON CONFLICT(url) DO UPDATE SET
       $|  title = excluded.title,
       $|  excerpt = excluded.excerpt,
-      $|  status = 'library',
+      $|  status = 'inbox',
       $|  updated_at = excluded.updated_at
       $|RETURNING id, url, title, status, excerpt, starred, updated_at
     let res = self.ctx.storage.sql.exec_query(q)
-    let row : ArchivedArticle = match res.one_as() {
-      Some(a) => a
-      None => fail("article upsert returned no row")
+    let row : StoredBookmark = match res.one_as() {
+      Some(b) => b
+      None => fail("bookmark upsert returned no row")
     }
-    let sync_q = @workers.SqlQuery::new()
+    let sync_q = @cf.SqlQuery::new()
     sync_q <+
-      $|INSERT OR REPLACE INTO pending_search_sync (article_id, queued_at)
+      $|INSERT OR REPLACE INTO pending_index_sync (bookmark_id, queued_at)
       $|VALUES (\{row.id}, \{now})
     let _ = self.ctx.storage.sql.exec_query(sync_q)
     self.ctx.storage.kv.put_value("last_saved_id", row.id)
     let count = match
-      self.ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
+      self.ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM bookmarks").one() {
       Some([Int(n)]) => n.to_int()
       _ => 0
     }
@@ -141,55 +143,55 @@ pub async fn UserArchive::save_article(
   if self.ctx.storage.get_alarm() is None {
     self.ctx.storage.set_alarm(now + 2_000L)
   }
-  self.broadcast_sync_event("article.saved", article.id)
-  article
+  self.broadcast_sync_event("bookmark.saved", bookmark.id)
+  bookmark
 }
 
 ///|
-/// Fetch a single article by ID (`NULL` excerpt decodes cleanly to `None`).
-pub fn UserArchive::get_article(
-  self : UserArchive,
+/// Fetch a single bookmark by ID (`NULL` excerpt decodes cleanly to `None`).
+pub fn UserVault::get_bookmark(
+  self : UserVault,
   id : String,
-) -> ArchivedArticle? raise Error {
-  let q = @workers.SqlQuery::new()
+) -> StoredBookmark? raise Error {
+  let q = @cf.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
-    $|FROM articles
+    $|FROM bookmarks
     $|WHERE id = \{id}
   self.ctx.storage.sql.exec_query(q).one_as()
 }
 
 ///|
-/// Batch-fetch articles by ID list using `SqlQuery::write_in`.
+/// Batch-fetch bookmarks by ID list using `SqlQuery::write_in`.
 /// Even when `ids` is empty `[]`, `write_in` emits `SELECT NULL WHERE 0` so
 /// SQLite never sees an invalid `IN ()` syntax error.
-pub fn UserArchive::find_articles_by_ids(
-  self : UserArchive,
+pub fn UserVault::find_bookmarks_by_ids(
+  self : UserVault,
   ids : Array[String],
-) -> Array[ArchivedArticle] raise Error {
-  let q = @workers.SqlQuery::new()
+) -> Array[StoredBookmark] raise Error {
+  let q = @cf.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
-    $|FROM articles
+    $|FROM bookmarks
     $|WHERE id IN (\{q => q.write_in(ids)})
     $|ORDER BY updated_at DESC
   self.ctx.storage.sql.exec_query(q).rows_as()
 }
 
 ///|
-/// Append dynamic optional filters directly onto `q` with `<+` — zero
-/// string concatenation of user input and safe `LIKE` parameter binding.
-pub fn UserArchive::search_articles(
-  self : UserArchive,
+/// Build a dynamic parameterized `SqlQuery <+` directly with `if ... { q <+ ... }`.
+/// Notice the `LIKE` pattern is assembled outside SQL quotes (`let pattern = "%\{term}%"`)
+/// so the value binds as `?` (enforced by both the build-time lint and `SqlQuery::validate`).
+pub fn build_bookmark_search_query(
   status? : String,
   query_text? : String,
   starred_only? : Bool,
   limit? : Int32,
-) -> Array[ArchivedArticle] raise Error {
-  let q = @workers.SqlQuery::new()
+) -> @cf.SqlQuery {
+  let q = @cf.SqlQuery::new()
   q <+
     $|SELECT id, url, title, status, excerpt, starred, updated_at
-    $|FROM articles
+    $|FROM bookmarks
     $|WHERE 1 = 1
 
   if status is Some(st) {
@@ -207,18 +209,31 @@ pub fn UserArchive::search_articles(
     _ => 25
   }
   q <+ " ORDER BY updated_at DESC LIMIT \{capped}"
+  q
+}
+
+///|
+/// Execute the dynamic parameterized search query against DO SQLite.
+pub fn UserVault::search_bookmarks(
+  self : UserVault,
+  status? : String,
+  query_text? : String,
+  starred_only? : Bool,
+  limit? : Int32,
+) -> Array[StoredBookmark] raise Error {
+  let q = build_bookmark_search_query(status?, query_text?, starred_only?, limit?)
   self.ctx.storage.sql.exec_query(q).rows_as()
 }
 
 ///|
-/// Inspect raw SQLite storage classes (`SqlValue`) via `exec_query_raw` and
-/// `exec_params`, plus report database byte size.
-pub fn UserArchive::storage_summary(
-  self : UserArchive,
+/// Inspect raw SQLite storage classes (`SqlValue`) via `exec_params`, plus
+/// report database byte size.
+pub fn UserVault::storage_summary(
+  self : UserVault,
   status : String,
 ) -> Json raise Error {
   let raw = self.ctx.storage.sql.exec_params(
-    "SELECT COUNT(*), COALESCE(MAX(updated_at), 0) FROM articles WHERE status = ?",
+    "SELECT COUNT(*), COALESCE(MAX(updated_at), 0) FROM bookmarks WHERE status = ?",
     [status],
   )
   let (count, latest_ts) = match raw.one() {
@@ -237,7 +252,7 @@ pub fn UserArchive::storage_summary(
 ///|
 /// Unified `@http.Request -> @http.Response` handler directly on the Durable
 /// Object, supporting both WebSocket Hibernation upgrades and REST calls.
-pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
+pub impl @workers.DurableObject for UserVault with fn fetch(self, req) {
   match (req.http_method, req.url.pathname) {
     (Get, "/ws") => {
       let is_upgrade = match req.header("upgrade") {
@@ -264,24 +279,24 @@ pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
       server.serialize_attachment_structured(attachment)
       @http.websocket_upgrade_response(client)
     }
-    (Get, "/articles") => {
-      let articles = self.search_articles(
+    (Get, "/bookmarks") => {
+      let bookmarks = self.search_bookmarks(
         status?=req.query("status"),
         query_text?=req.query("q"),
       )
-      @http.Response::json_value(articles)
+      @http.Response::json_value(bookmarks)
     }
     _ => @http.Response::not_found()
   }
 }
 
 ///|
-fn UserArchive::broadcast_sync_event(
-  self : UserArchive,
+fn UserVault::broadcast_sync_event(
+  self : UserVault,
   event : String,
-  article_id : String,
+  bookmark_id : String,
 ) -> Unit {
-  let payload : Json = { "event": event, "article_id": article_id }
+  let payload : Json = { "event": event, "bookmark_id": bookmark_id }
   let text = payload.stringify()
   let sockets = self.ctx.get_websockets(tag="sync") catch { _ => return }
   for ws in sockets {
@@ -294,7 +309,7 @@ fn UserArchive::broadcast_sync_event(
 ///|
 /// Handle incoming frames on hibernated sync sockets, restoring lossless
 /// `StructuredValue` device metadata across evictions.
-pub impl @workers.DurableObject for UserArchive with fn web_socket_message(
+pub impl @workers.DurableObject for UserVault with fn web_socket_message(
   self,
   ws,
   message,
@@ -317,15 +332,12 @@ pub impl @workers.DurableObject for UserArchive with fn web_socket_message(
         }
       }
     }
-    Binary(bytes) =>
-      ws.send_bytes(bytes) catch {
-        _ => ()
-      }
+    Binary(bytes) => ws.send_bytes(bytes) catch { _ => () }
   }
 }
 
 ///|
-pub impl @workers.DurableObject for UserArchive with fn web_socket_close(
+pub impl @workers.DurableObject for UserVault with fn web_socket_close(
   _self,
   ws,
   code,
@@ -339,11 +351,11 @@ pub impl @workers.DurableObject for UserArchive with fn web_socket_close(
 
 ///|
 /// Background alarm: drain pending search re-indexing work and push a batch to
-/// the `ENRICH_QUEUE` binding so heavy embedding work runs outside the DO.
-pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
-  let pending_q = @workers.SqlQuery::new()
+/// the `INDEX_QUEUE` binding so heavy embedding work runs outside the DO.
+pub impl @workers.DurableObject for UserVault with fn alarm(self) {
+  let pending_q = @cf.SqlQuery::new()
   pending_q <+
-    "SELECT article_id FROM pending_search_sync ORDER BY queued_at ASC LIMIT \{20}"
+    "SELECT bookmark_id FROM pending_index_sync ORDER BY queued_at ASC LIMIT \{20}"
   let raw = self.ctx.storage.sql.exec_query_raw(pending_q)
   let ids : Array[String] = []
   for row in raw.rows {
@@ -356,25 +368,25 @@ pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
     self.ctx.storage.delete_alarm()
     return
   }
-  let queue = self.env.enrich_queue()
-  let jobs : Array[ReindexJob] = ids.map(fn(id) {
-    { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), article_id: id, }
+  let queue = self.env.index_queue()
+  let jobs : Array[IndexJob] = ids.map(fn(id) {
+    { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), bookmark_id: id, }
   })
   let _ = queue.send_batch_values(jobs)
-  let clear_q = @workers.SqlQuery::new()
+  let clear_q = @cf.SqlQuery::new()
   clear_q <+
-    "DELETE FROM pending_search_sync WHERE article_id IN (\{q => q.write_in(ids)})"
+    "DELETE FROM pending_index_sync WHERE bookmark_id IN (\{q => q.write_in(ids)})"
   let _ = self.ctx.storage.sql.exec_query(clear_q)
 }
 
 ///|
-/// Outer-Worker helper showing typed `UserArchiveStub::fetch` via `ctx.exports`
+/// Outer-Worker helper showing typed `UserVaultStub::fetch` via `ctx.exports`
 /// (e.g. WebSocket upgrades or REST passthrough).
 pub async fn forward_user_sync_socket(
   req : @http.Request,
   ctx : @workers.ExecutionContext,
   user_id : String,
 ) -> @http.Response raise Error {
-  let archive = AppExports::from(ctx).user_archive().get_by_name(user_id)
-  archive.fetch(req.with_pathname("/ws"))
+  let vault = AppExports::from(ctx).user_vault().get_by_name(user_id)
+  vault.fetch(req.with_pathname("/ws"))
 }

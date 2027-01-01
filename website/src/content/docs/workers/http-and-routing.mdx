@@ -24,7 +24,7 @@ pub async fn fetch(
       let body : SaveBookmarkRequest = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
-      @http.Response::json_value(body, status=201, headers=[("x-source", "magpie")])
+      @http.Response::json_value(body, status=201, headers={ "x-source": "bookmarks-api" })
     }
     _ => @http.Response::not_found()
   }
@@ -49,7 +49,7 @@ pub async fn fetch(
 | `text` | `async (Self) -> String raise @cf.CfError` | UTF-8 decoded body |
 | `bytes` | `async (Self) -> Bytes raise @cf.CfError` | Raw body bytes |
 | `json` | `async (Self) -> @json.Json raise @cf.CfError` | Parses the body as JSON |
-| `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` struct |
+| `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` or custom validated `FromJson` type (see [Cookbook](/moonflare/cookbook/#2-type-checked-json-inputs-look-ma-no-zod)) |
 | `form_data` | `async (Self) -> FormData raise @cf.CfError` | Native V8 `FormData` parser (`multipart/form-data` or `application/x-www-form-urlencoded`, 16 MiB + 1,000-part caps) |
 | `body_stream` | `(Self) -> ReadableStream? raise @cf.CfError` | Streaming request body, if present |
 | `cf` | `(Self) -> @cf.IncomingRequestCfProperties` | Typed Cloudflare request metadata directly (`colo`, `country`, `city`, `region`, `continent`, `asn`, `http_protocol`, `tls_version`, `bot_management`, etc.) |
@@ -108,7 +108,7 @@ Read and write cookies using `Request::cookie` / `cookies` and the `SetCookie` b
 
 ```moonbit
 let cookie = @http.SetCookie::new(
-  "magpie_session",
+  "app_session",
   token,
   path="/",
   http_only=true,
@@ -202,7 +202,7 @@ pub fn render_article_card(
 - Pass `doc : @http.Html` directly to `@http.Response::html(doc, ...)` (or call `doc.to_response(...)`) — `Response::html` is safe by default. Use `@http.Response::html_raw(str, ...)` only for pre-rendered, trusted HTML strings.
 - Always wrap untrusted link or image URLs with `@http.Html::safe_url(url)` inside quoted attributes (`href="\{safe_href}"`). It allows `http:`, `https:`, `mailto:`, `/path`, `#fragment`, `?query`, and relative paths, while rewriting `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation (such as `"java\tscript:"`) to `"#"`.
 - Use `@http.Html::raw(markup)` only for pre-sanitized or trusted static HTML.
-- See the full Magpie reader example in the [Cookbook](/moonflare/cookbook/#2-server-rendered-reader-html-httphtml).
+- See the full bookmark page example in the [Cookbook](/moonflare/cookbook/#3-auto-escaping-html-rendering).
 
 ## Streaming & Server-Sent Events
 
@@ -336,8 +336,8 @@ pub(all) struct SessionUser {
 }
 
 let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
-  "magpie_user",
+  "session_user",
 )
 ```
 
-Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware remain visible inside mounted sub-routers and after `next(...)` returns. See the full Magpie auth middleware in the [Cookbook](/moonflare/cookbook/#typed-auth-middleware-typedkey).
+Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware remain visible inside mounted sub-routers and after `next(...)` returns. See the full auth middleware in the [Cookbook](/moonflare/cookbook/#typed-auth-middleware-typedkey).

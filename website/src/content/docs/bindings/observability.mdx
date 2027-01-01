@@ -25,25 +25,26 @@ Scoped span helpers accept native MoonBit callbacks directly (sync and async) an
 - `start_active_span` / `start_active_span_async` (and aliases `enter_span` / `enter_span_async`) create, activate, and end a span around a callback.
 - `with_active_span` / `with_active_span_async` activate an existing manual span; the caller remains responsible for calling `span.end()`.
 - `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`), while `Span::set_attribute(key, js_val)` and `Span::set_attributes(js_obj)` take raw `@cf.JsValue`.
+- **Idiomatic `..` cascades:** all mutating `Span` methods (`set_attr`, `set_attribute`, `set_attributes`, `update_name`, `set_status`, `add_link`, `add_links`, `record_exception`) return `Unit`. Chain them with MoonBit's `..` cascade operator — `..` on intermediate calls and `.` on the final call — with zero `let _ =` boilerplate.
 
-Trace a Magpie article save with typed attributes:
+Trace a bookmark lookup with typed attributes using `..` cascades:
 
 ```moonbit
-pub async fn load_article_traced(
+pub async fn load_bookmark_traced(
   id : String,
   env : AppEnv,
 ) -> @http.Response raise Error {
   let kv = env.kv()
-  let article = @cf.tracing().start_active_span_async(
-    "kv.article_lookup",
+  let bookmark = @cf.tracing().start_active_span_async(
+    "kv.bookmark_lookup",
     async fn(span) {
       span
-      ..set_attr("magpie.article_id", id)
-      .set_attr("cache.key", "article:" + id)
-      kv.get_text("article:" + id)
+      ..set_attr("app.bookmark_id", id)
+      .set_attr("cache.key", "bookmark:" + id)
+      kv.get_text("bookmark:" + id)
     },
   )
-  match article {
+  match bookmark {
     Some(value) => @http.Response::json_str(value)
     None => @http.Response::not_found()
   }
@@ -98,7 +99,7 @@ On failure, call `span.set_status({ code: Error, message: Some(...) })` and `spa
 
 ### Typed Tail Workers (`TailEvent`)
 
-Export a `tail` handler to process producer logs and exceptions with typed `@cf.TraceLog` and `@cf.TraceException` structs (`event.logs`, `event.exceptions`, plus `event.as_trace_item()`). See [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) and the [Cookbook](/moonflare/cookbook/#typed-tail-events-rate-limiting-email--raw-cf-callbacks).
+Export a `tail` handler to process producer logs and exceptions with typed `@cf.TraceLog` and `@cf.TraceException` structs (`event.logs`, `event.exceptions`, plus `event.as_trace_item()`). See [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) and the [Cookbook](/moonflare/cookbook/#typed-tail-worker-events).
 
 ## Structured Logging
 

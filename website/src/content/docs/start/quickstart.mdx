@@ -116,8 +116,10 @@ The Vite plugin reads `cloudflare.config.ts` and writes `src/moonflare.generated
 Commit `src/moonflare.generated.mbt` so `moon check --target js` and `moon test --target js` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
 :::tip[Using a coding agent?]
-Install the MoonFlare Agent Skill with `npx skills add jmorrell/moonflare`. The generated `src/moonflare.generated.mbt` header and build-time lint messages also point agents directly to `node_modules/moonflare/skills/moonflare/SKILL.md`.
+Install the MoonFlare Agent Skill (`skills/moonflare/SKILL.md`) with `npx skills add jmorrell/moonflare`. The generated `src/moonflare.generated.mbt` header and build-time lint messages also point agents directly to `node_modules/moonflare/skills/moonflare/SKILL.md`.
 :::
+
+`moonflare()` enables full `.mbt` → `.js` → Worker source maps and five build-time static lint checks (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) by default; see [Vite & Configuration](/moonflare/start/vite/#build-time-lint-checks) for `lint` modes and `// moonflare-lint-ignore`.
 
 ## 3. Run locally on `workerd`
 
@@ -264,7 +266,7 @@ my-moonbit-worker/
 
 ## Next steps
 
-- [Magpie API Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every MoonFlare API
+- [Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every MoonFlare API
 - [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
 - [Vite & Configuration](/moonflare/start/vite/): `moonflare()` options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
 - [HTTP & Routing](/moonflare/workers/http-and-routing/): unified `@http.Request`/`@http.Response`, `&ToHeaders`, `Html <+`, streaming/SSE, CORS, and `@router.Router`

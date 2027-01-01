@@ -30,8 +30,8 @@ pub fn AppEnv::sessions(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError {
 }
 
 ///|
-pub fn AppEnv::r2_bucket(self : AppEnv) -> @cf.R2Bucket raise @cf.CfError {
-  @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
+pub fn AppEnv::storage(self : AppEnv) -> @cf.R2Bucket raise @cf.CfError {
+  @cf.R2Bucket::from_env(self.env, "STORAGE")
 }
 
 ///|
@@ -40,8 +40,8 @@ pub fn AppEnv::db(self : AppEnv) -> @cf.D1Database raise @cf.CfError {
 }
 
 ///|
-pub fn AppEnv::enrich_queue(self : AppEnv) -> @cf.Queue raise @cf.CfError {
-  @cf.Queue::from_env(self.env, "ENRICH_QUEUE")
+pub fn AppEnv::index_queue(self : AppEnv) -> @cf.Queue raise @cf.CfError {
+  @cf.Queue::from_env(self.env, "INDEX_QUEUE")
 }
 
 ///|
@@ -80,54 +80,54 @@ pub fn AppEnv::mailer(self : AppEnv) -> @cf.SendEmail raise @cf.CfError {
 }
 
 ///|
-pub fn AppEnv::resize_image(self : AppEnv) -> ResizeImageClient {
-  { svc: @workers.service(self.env, "RESIZE_IMAGE"), }
+pub fn AppEnv::image_resizer(self : AppEnv) -> ImageResizerClient {
+  { svc: @workers.service(self.env, "IMAGE_RESIZER"), }
 }
 
 ///|
-pub fn AppEnv::cached_session(self : AppEnv) -> CachedSessionClient {
-  { svc: @workers.service(self.env, "CACHED_SESSION"), }
+pub fn AppEnv::session_cache(self : AppEnv) -> SessionCacheClient {
+  { svc: @workers.service(self.env, "SESSION_CACHE"), }
 }
 
 ///|
-struct UserArchiveNamespace {
+struct UserVaultNamespace {
   ns : @workers.DurableObjectNamespace
 }
 
 ///|
-pub fn UserArchiveNamespace::get_by_name(
-  self : UserArchiveNamespace,
+pub fn UserVaultNamespace::get_by_name(
+  self : UserVaultNamespace,
   name : String,
   location_hint? : String,
-) -> UserArchiveStub {
+) -> UserVaultStub {
   { stub: self.ns.get_by_name(name, location_hint?), }
 }
 
 ///|
-pub fn UserArchiveNamespace::get_by_id(
-  self : UserArchiveNamespace,
+pub fn UserVaultNamespace::get_by_id(
+  self : UserVaultNamespace,
   id : String,
   location_hint? : String,
-) -> UserArchiveStub {
+) -> UserVaultStub {
   { stub: self.ns.get_by_id(id, location_hint?), }
 }
 
 ///|
-pub fn UserArchiveNamespace::new_unique_id(
-  self : UserArchiveNamespace,
+pub fn UserVaultNamespace::new_unique_id(
+  self : UserVaultNamespace,
   jurisdiction? : String,
 ) -> String raise @workers.CfError {
   self.ns.new_unique_id(jurisdiction?)
 }
 
 ///|
-struct UserArchiveStub {
+struct UserVaultStub {
   stub : @workers.DurableObjectStub
 }
 
 ///|
-pub async fn UserArchiveStub::fetch(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::fetch(
+  self : UserVaultStub,
   input : &@http.FetchInput,
   http_method? : String,
   headers? : &@http.ToHeaders,
@@ -137,51 +137,51 @@ pub async fn UserArchiveStub::fetch(
 }
 
 ///|
-pub async fn UserArchiveStub::save_article(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::save_bookmark(
+  self : UserVaultStub,
   id : String,
   url : String,
   title : String,
   excerpt : String?,
   starred : Bool,
-) -> ArchivedArticle raise Error {
-  let raw = self.stub.rpc("save_article", args=[ToJson::to_json(id), ToJson::to_json(url), ToJson::to_json(title), (match excerpt { Some(v) => ToJson::to_json(v); None => Json::null() }), ToJson::to_json(starred)])
-  (@json.from_json(raw) : ArchivedArticle)
+) -> StoredBookmark raise Error {
+  let raw = self.stub.rpc("save_bookmark", args=[ToJson::to_json(id), ToJson::to_json(url), ToJson::to_json(title), (match excerpt { Some(v) => ToJson::to_json(v); None => Json::null() }), ToJson::to_json(starred)])
+  (@json.from_json(raw) : StoredBookmark)
 }
 
 ///|
-pub async fn UserArchiveStub::get_article(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::get_bookmark(
+  self : UserVaultStub,
   id : String,
-) -> ArchivedArticle? raise Error {
-  let raw = self.stub.rpc("get_article", args=[ToJson::to_json(id)])
-  (match raw { Null => None; _ => Some((@json.from_json(raw) : ArchivedArticle)) })
+) -> StoredBookmark? raise Error {
+  let raw = self.stub.rpc("get_bookmark", args=[ToJson::to_json(id)])
+  (match raw { Null => None; _ => Some((@json.from_json(raw) : StoredBookmark)) })
 }
 
 ///|
-pub async fn UserArchiveStub::find_articles_by_ids(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::find_bookmarks_by_ids(
+  self : UserVaultStub,
   ids : Array[String],
-) -> Array[ArchivedArticle] raise Error {
-  let raw = self.stub.rpc("find_articles_by_ids", args=[ToJson::to_json(ids)])
-  (@json.from_json(raw) : Array[ArchivedArticle])
+) -> Array[StoredBookmark] raise Error {
+  let raw = self.stub.rpc("find_bookmarks_by_ids", args=[ToJson::to_json(ids)])
+  (@json.from_json(raw) : Array[StoredBookmark])
 }
 
 ///|
-pub async fn UserArchiveStub::search_articles(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::search_bookmarks(
+  self : UserVaultStub,
   status? : String,
   query_text? : String,
   starred_only? : Bool,
   limit? : Int32,
-) -> Array[ArchivedArticle] raise Error {
-  let raw = self.stub.rpc("search_articles", args=[(match status { Some(v) => ToJson::to_json(v); None => Json::null() }), (match query_text { Some(v) => ToJson::to_json(v); None => Json::null() }), (match starred_only { Some(v) => ToJson::to_json(v); None => Json::null() }), (match limit { Some(v) => ToJson::to_json(v); None => Json::null() })])
-  (@json.from_json(raw) : Array[ArchivedArticle])
+) -> Array[StoredBookmark] raise Error {
+  let raw = self.stub.rpc("search_bookmarks", args=[(match status { Some(v) => ToJson::to_json(v); None => Json::null() }), (match query_text { Some(v) => ToJson::to_json(v); None => Json::null() }), (match starred_only { Some(v) => ToJson::to_json(v); None => Json::null() }), (match limit { Some(v) => ToJson::to_json(v); None => Json::null() })])
+  (@json.from_json(raw) : Array[StoredBookmark])
 }
 
 ///|
-pub async fn UserArchiveStub::storage_summary(
-  self : UserArchiveStub,
+pub async fn UserVaultStub::storage_summary(
+  self : UserVaultStub,
   status : String,
 ) -> Json raise Error {
   let raw = self.stub.rpc("storage_summary", args=[ToJson::to_json(status)])
@@ -189,13 +189,13 @@ pub async fn UserArchiveStub::storage_summary(
 }
 
 ///|
-struct ResizeImageClient {
+struct ImageResizerClient {
   svc : @workers.ServiceFetcher
 }
 
 ///|
-pub async fn ResizeImageClient::fetch(
-  self : ResizeImageClient,
+pub async fn ImageResizerClient::fetch(
+  self : ImageResizerClient,
   input : &@http.FetchInput,
   http_method? : String,
   headers? : &@http.ToHeaders,
@@ -205,13 +205,13 @@ pub async fn ResizeImageClient::fetch(
 }
 
 ///|
-struct CachedSessionClient {
+struct SessionCacheClient {
   svc : @workers.ServiceFetcher
 }
 
 ///|
-pub async fn CachedSessionClient::fetch(
-  self : CachedSessionClient,
+pub async fn SessionCacheClient::fetch(
+  self : SessionCacheClient,
   input : &@http.FetchInput,
   http_method? : String,
   headers? : &@http.ToHeaders,
@@ -221,8 +221,8 @@ pub async fn CachedSessionClient::fetch(
 }
 
 ///|
-pub async fn CachedSessionClient::invalidate(
-  self : CachedSessionClient,
+pub async fn SessionCacheClient::invalidate(
+  self : SessionCacheClient,
   session_id : String,
 ) -> Unit raise Error {
   let _ = self.svc.rpc("invalidate", args=[ToJson::to_json(session_id)])
@@ -240,16 +240,16 @@ pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
 }
 
 ///|
-pub fn AppExports::user_archive(self : AppExports) -> UserArchiveNamespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "UserArchive"), }
+pub fn AppExports::user_vault(self : AppExports) -> UserVaultNamespace {
+  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "UserVault"), }
 }
 
 ///|
-pub fn AppExports::resize_image(self : AppExports, props? : Json) -> ResizeImageClient {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "ResizeImage", props?), }
+pub fn AppExports::image_resizer(self : AppExports, props? : Json) -> ImageResizerClient {
+  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "ImageResizer", props?), }
 }
 
 ///|
-pub fn AppExports::cached_session(self : AppExports, props? : Json) -> CachedSessionClient {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "CachedSession", props?), }
+pub fn AppExports::session_cache(self : AppExports, props? : Json) -> SessionCacheClient {
+  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "SessionCache", props?), }
 }

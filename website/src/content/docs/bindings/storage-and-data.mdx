@@ -104,7 +104,7 @@ MoonFlare shares `@cf.SqlQuery` (`SqlQuery <+`) across both D1 and Durable Objec
 
 - Every `\{expr}` emits `?` and binds `expr.to_sql_value()` (`String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, `Option[T]`).
 - `write_in(values)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, preventing empty `IN ()` SQL errors.
-- `SqlQuery::append(other)` safely composes optional dynamic `WHERE` clauses.
+- Append optional dynamic `WHERE` clauses directly onto `q` with `if min_words is Some(w) { q <+ " AND word_count >= \{w}" }` (or combine separately-built fragments with `SqlQuery::append(other)`). Never place `\{expr}` inside SQL single quotes; both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` guard against it.
 - `db.query_as(q)` and `db.first_as(q)` decode SQL `NULL` columns cleanly into `Option[T]` struct fields via `@cf.decode_sql_row`.
 - `SqlValue::Int(Int64)` enforces the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), because Cloudflare's JS SQLite bridge rejects JS `BigInt` and would silently round larger numbers. Store 64-bit snowflakes or IDs exceeding `2^53 - 1` as `TEXT`.
 
@@ -256,7 +256,7 @@ pub async fn save_snapshot(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="application/json; charset=utf-8",
       ),
-      custom_metadata={ "source": "magpie" },
+      custom_metadata={ "source": "web" },
     ),
   )
   match stored {
