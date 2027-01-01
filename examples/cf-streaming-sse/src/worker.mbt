@@ -199,9 +199,30 @@ pub async fn fetch(
         )
     }
     (@http.Method::Get, "/cf") => {
-      // Cloudflare request metadata (colo, country, tlsVersion, ...).
+      // Cloudflare request metadata (colo, country, city, tlsVersion, ...).
       let cf = req.cf()
-      @http.Response::json(@runtime.js_val_to_json(cf.raw))
+      @http.Response::json({
+        "colo": match cf.colo {
+          Some(s) => Json::string(s)
+          None => Json::null()
+        },
+        "country": match cf.country {
+          Some(s) => Json::string(s)
+          None => Json::null()
+        },
+        "city": match cf.city {
+          Some(s) => Json::string(s)
+          None => Json::null()
+        },
+        "httpProtocol": match cf.http_protocol {
+          Some(s) => Json::string(s)
+          None => Json::null()
+        },
+        "tlsVersion": match cf.tls_version {
+          Some(s) => Json::string(s)
+          None => Json::null()
+        },
+      })
     }
     _ => @http.Response::not_found()
   }

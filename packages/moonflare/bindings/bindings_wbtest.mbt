@@ -353,12 +353,14 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
     batch.retry_all()
   })
   let holder = js_make_queue_parity_batch()
-  let _ = @runtime.await_js(
-    js_invoke_registered_queue(
-      sink_state,
-      @cf_sys.js_object_get(holder, "batch"),
-      js_make_mock_env(),
-      @cf_sys.js_object_new(),
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_invoke_registered_queue(
+        sink_state,
+        @cf_sys.js_object_get(holder, "batch"),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+      ),
     ),
   )
   js_restore_queue_sink(sink_state)
@@ -382,12 +384,14 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
   let holder2 = js_make_queue_parity_batch()
   let failed : Ref[Bool] = { val: false }
   let _ = try {
-    let _ = @runtime.await_js(
-      js_invoke_registered_queue(
-        sink_state2,
-        @cf_sys.js_object_get(holder2, "batch"),
-        js_make_mock_env(),
-        @cf_sys.js_object_new(),
+    let _ = @cf_sys.await_promise(
+      @cf_sys.JsPromise::from_js_value(
+        js_invoke_registered_queue(
+          sink_state2,
+          @cf_sys.js_object_get(holder2, "batch"),
+          js_make_mock_env(),
+          @cf_sys.js_object_new(),
+        ),
       ),
     )
     ()
@@ -433,12 +437,14 @@ async test "on_tail delivers typed TraceLog, TraceException, and raw JsValue" {
   let sink_state = js_install_queue_sink()
   let captured : Ref[Array[TailEvent]] = { val: [], }
   on_tail((events, _env, _ctx) => captured.val = events)
-  let _ = @runtime.await_js(
-    js_invoke_registered_tail(
-      sink_state,
-      js_make_tail_events(),
-      js_make_mock_env(),
-      @cf_sys.js_object_new(),
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_invoke_registered_tail(
+        sink_state,
+        js_make_tail_events(),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+      ),
     ),
   )
   js_restore_queue_sink(sink_state)
@@ -781,7 +787,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
   })
   let wf_err : Ref[String?] = { val: None }
   let _ = try {
-    let _ = @runtime.await_js(wf_p)
+    let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(wf_p))
     ()
   } catch {
     err => wf_err.val = Some(err.message())

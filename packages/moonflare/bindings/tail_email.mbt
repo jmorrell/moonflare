@@ -160,7 +160,7 @@ extern "js" fn js_email_forward(
   msg : @cf_sys.JsValue,
   rcpt_to : String,
   header_pairs : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (m, rcptTo, headerPairs) => {
   #|   try {
   #|     if (!m || typeof m.forward !== "function") {
@@ -183,7 +183,7 @@ extern "js" fn js_email_forward(
 extern "js" fn js_email_reply(
   msg : @cf_sys.JsValue,
   reply_msg : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (m, replyMsg) => {
   #|   try {
   #|     if (!m || typeof m.reply !== "function") {
@@ -231,7 +231,7 @@ pub fn EmailMessage::raw_stream(self : EmailMessage) -> @http.ReadableStream {
             }
             match direct {
               Some(b) => @http.ReadableStream::from_bytes(b)
-              None => @http.ReadableStream::from_js(raw_val)
+              None => @http.ReadableStream::from_js_value(raw_val)
             }
           }
         }
@@ -289,7 +289,7 @@ pub async fn EmailMessage::forward(
         Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
         None => @cf_sys.js_undefined()
       }
-      let _ = @runtime.await_js(
+      let _ = @cf_sys.await_promise(
         js_email_forward(fm.as_js_value(), rcpt_to, pairs_js),
       )
       ()
@@ -309,7 +309,7 @@ pub async fn EmailMessage::reply(
 ) -> Unit raise @cf_sys.CfError {
   match self.raw_message {
     Some(fm) => {
-      let _ = @runtime.await_js(
+      let _ = @cf_sys.await_promise(
         js_email_reply(fm.as_js_value(), reply_message.as_js_value()),
       )
       ()

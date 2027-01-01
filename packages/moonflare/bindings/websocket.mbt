@@ -132,7 +132,7 @@ pub fn WebSocket::serialize_attachment(
   self : WebSocket,
   value : Json,
 ) -> Unit raise @cf_sys.CfError {
-  self.serialize_attachment_js(@runtime.json_to_js_val(value))
+  self.serialize_attachment_js(@cf_sys.json_to_js_value(value))
 }
 
 ///|
@@ -140,7 +140,7 @@ pub fn WebSocket::deserialize_attachment(
   self : WebSocket,
 ) -> Json? raise @cf_sys.CfError {
   match self.deserialize_attachment_js() {
-    Some(value) => Some(@runtime.js_val_to_json_checked(value))
+    Some(value) => Some(@cf_sys.js_to_json_checked(value))
     None => None
   }
 }

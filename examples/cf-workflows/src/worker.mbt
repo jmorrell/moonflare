@@ -202,12 +202,11 @@ pub async fn fetch(
         Json::string(@cf.js_as_string(status.status.to_js_value())),
       )
       match status.error {
-        Some(err_js) => status_obj.set("error", @runtime.js_val_to_json(err_js))
+        Some(err_js) => status_obj.set("error", @cf.js_to_json(err_js))
         None => ()
       }
       match status.output {
-        Some(out_js) =>
-          status_obj.set("output", @runtime.js_val_to_json(out_js))
+        Some(out_js) => status_obj.set("output", @cf.js_to_json(out_js))
         None => ()
       }
       @http.Response::json(Json::object(status_obj))

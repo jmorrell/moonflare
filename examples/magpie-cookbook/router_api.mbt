@@ -116,10 +116,10 @@ pub async fn fetch_link_preview(
 pub async fn proxy_with_edge_metadata(
   req : @http.Request,
 ) -> @http.Response raise Error {
-  let incoming = req.cf().as_incoming()
-  let colo = incoming.colo.unwrap_or("unknown")
-  let country = incoming.country.unwrap_or("XX")
-  let proto = incoming.http_protocol.unwrap_or("HTTP/1.1")
+  let cf = req.cf()
+  let colo = cf.colo.unwrap_or("unknown")
+  let country = cf.country.unwrap_or("XX")
+  let proto = cf.http_protocol.unwrap_or("HTTP/1.1")
 
   let upstream = @bindings.fetch_request(
     req,
@@ -130,16 +130,10 @@ pub async fn proxy_with_edge_metadata(
     upstream.cancel()
     return @http.Response::error("upstream unavailable", status=502)
   }
-  let raw_bytes = upstream.read_bytes()
-  let resp_headers = @http.Headers::new()
-  resp_headers.set(
-    "content-type",
-    upstream.header("content-type").unwrap_or("application/octet-stream"),
-  )
-  resp_headers.set("x-magpie-colo", colo)
-  resp_headers.set("x-magpie-country", country)
-  resp_headers.set("x-magpie-proto", proto)
-  @http.Response::bytes(raw_bytes, status=upstream.status, headers=resp_headers)
+  upstream
+  .with_header("x-magpie-colo", colo)
+  .with_header("x-magpie-country", country)
+  .with_header("x-magpie-proto", proto)
 }
 
 ///|
@@ -186,7 +180,7 @@ pub async fn handle_import_upload(
       r2_key,
       archive_bytes,
       options=@cf.R2PutOptions::new(
-        http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
+        http_metadata=@cf.R2HTTPMetadata::new(content_type~),
         custom_metadata={ "user_id": user.id, "format": source_format },
       ),
     )
@@ -288,7 +282,8 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
     })
     .post("/imports/upload", handle_import_upload)
 
-  (@router.Router::new() : @router.Router[AppEnv])
+  let app : @router.Router[AppEnv] = @router.Router::new()
+  app
   .use_cors(cors)
   .get("/health", fn(req, _env, _ctx) {
     let colo = req.cf().colo.unwrap_or("local")
@@ -312,6 +307,9 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
 }
 
 ///|
+let magpie_app : @router.Router[AppEnv] = build_magpie_router()
+
+///|
 /// Top-level Worker `fetch` delegating directly to the Magpie router.
 /// `env` is the generated typed `AppEnv`; `moonflare/vite` wraps it with
 /// `AppEnv::from(raw_env)` automatically.
@@ -321,5 +319,5 @@ pub async fn fetch(
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  build_magpie_router().handle(req, env, ctx)
+  magpie_app.handle(req, env, ctx)
 }

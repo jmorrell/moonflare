@@ -10,7 +10,7 @@ extern "js" fn js_tcp_connect(
   port : Int32,
   secure_transport : String,
   allow_half_open : Bool,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (hostname, port, secureTransport, allowHalfOpen) => (async () => {
   #|   const modName = "cloudflare:sockets";
   #|   const mod = await import(/* @vite-ignore */ modName);
@@ -29,7 +29,7 @@ extern "js" fn js_tcp_connect(
 extern "js" fn js_tcp_write(
   state : @cf_sys.JsValue,
   data : Bytes,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (state, data) => (async () => {
   #|   if (!state || state.closed) throw new Error("TCP socket is not open");
   #|   if (!state.writer) state.writer = state.socket.writable.getWriter();
@@ -37,7 +37,7 @@ extern "js" fn js_tcp_write(
   #| })();
 
 ///|
-extern "js" fn js_tcp_read(state : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_tcp_read(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| (state) => (async () => {
   #|   if (!state || state.closed) throw new Error("TCP socket is not open");
   #|   if (!state.reader) state.reader = state.socket.readable.getReader();
@@ -47,7 +47,7 @@ extern "js" fn js_tcp_read(state : @cf_sys.JsValue) -> @cf_sys.JsValue =
   #| })();
 
 ///|
-extern "js" fn js_tcp_close(state : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_tcp_close(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| (state) => (async () => {
   #|   if (!state || state.closed) return;
   #|   state.closed = true;
@@ -64,7 +64,7 @@ pub async fn connect_tcp(
   secure_transport~ : String = "off",
   allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @cf_sys.CfError {
-  let raw = @runtime.await_js(
+  let raw = @cf_sys.await_promise(
     js_tcp_connect(hostname, port, secure_transport, allow_half_open),
   )
   { state: raw, }
@@ -75,7 +75,7 @@ pub async fn TcpSocket::write(
   self : TcpSocket,
   data : Bytes,
 ) -> Unit raise @cf_sys.CfError {
-  let _ = @runtime.await_js(js_tcp_write(self.state, data))
+  let _ = @cf_sys.await_promise(js_tcp_write(self.state, data))
   ()
 }
 
@@ -83,7 +83,7 @@ pub async fn TcpSocket::write(
 pub async fn TcpSocket::read(
   self : TcpSocket,
 ) -> Bytes? raise @cf_sys.CfError {
-  let raw = @runtime.await_js(js_tcp_read(self.state))
+  let raw = @cf_sys.await_promise(js_tcp_read(self.state))
   if @cf_sys.js_is_nullish(raw) {
     None
   } else {
@@ -95,6 +95,6 @@ pub async fn TcpSocket::read(
 pub async fn TcpSocket::close(
   self : TcpSocket,
 ) -> Unit raise @cf_sys.CfError {
-  let _ = @runtime.await_js(js_tcp_close(self.state))
+  let _ = @cf_sys.await_promise(js_tcp_close(self.state))
   ()
 }

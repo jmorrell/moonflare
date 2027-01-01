@@ -412,7 +412,7 @@ pub async fn fetch(
         None => ""
       }
       let fail_opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_matches="wrong-etag-value").to_js_value(),
+        only_if=@cf.R2Conditional::new(etag_matches="wrong-etag-value"),
       )
       let cond_fail_info : Json = match r2.get_conditional("cond.txt", fail_opts) {
         @cf.R2GetResult::PreconditionFailed(meta) =>
@@ -423,7 +423,7 @@ pub async fn fetch(
       let get_obj_on_fail_is_none = r2.get_object("cond.txt", options=fail_opts) is None
 
       let ok_opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_matches=actual_etag).to_js_value(),
+        only_if=@cf.R2Conditional::new(etag_matches=actual_etag),
       )
       let cond_ok_text = match r2.get_conditional("cond.txt", ok_opts) {
         @cf.R2GetResult::Found(body) => body.text()
@@ -553,18 +553,18 @@ pub async fn fetch(
       let p = js_reject_cf_meta_error()
       let caught : Ref[@cf.CfError?] = { val: None }
       let _ = try {
-        let _ = @runtime.await_js(p)
+        let _ = @cf.await_promise(p)
         ()
       } catch {
         err => caught.val = Some(err)
       }
       let roundtrip_p = @runtime.run_js_promise(async fn() {
-        let _ = @runtime.await_js(js_reject_cf_meta_error())
+        let _ = @cf.await_promise(js_reject_cf_meta_error())
         @cf.js_undefined()
       })
       let rt_caught : Ref[@cf.CfError?] = { val: None }
       let _ = try {
-        let _ = @runtime.await_js(roundtrip_p)
+        let _ = @cf.await_promise(@cf.JsPromise::from_js_value(roundtrip_p))
         ()
       } catch {
         err => rt_caught.val = Some(err)
@@ -592,7 +592,7 @@ pub async fn fetch(
 }
 
 ///|
-extern "js" fn js_reject_cf_meta_error() -> @cf.JsValue =
+extern "js" fn js_reject_cf_meta_error() -> @cf.JsPromise =
   #| () => {
   #|   const err = new Error("shard overloaded", { cause: new Error("hot partition") });
   #|   err.name = "DurableObjectError";

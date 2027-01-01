@@ -143,7 +143,7 @@ pub fn EmailMessage::as_cf(Self) -> @cf_sys.ForwardableEmailMessage?
 pub async fn EmailMessage::forward(Self, String, headers? : &@http.ToHeaders) -> Unit raise @cf_sys.CfError
 pub fn EmailMessage::header(Self, String) -> String?
 pub async fn EmailMessage::raw_bytes(Self) -> Bytes raise @cf_sys.CfError
-pub fn EmailMessage::raw_stream(Self) -> @http.ReadableStream
+pub fn EmailMessage::raw_stream(Self) -> @cf_sys.ReadableStream
 pub async fn EmailMessage::reply(Self, @cf_sys.EmailMessage) -> Unit raise @cf_sys.CfError
 pub fn EmailMessage::set_reject(Self, String) -> Unit
 

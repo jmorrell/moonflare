@@ -134,6 +134,12 @@ extern "js" fn wb_js_raw_throw(msg : String) -> Unit =
   #| (msg) => { throw new Error(msg); }
 
 ///|
+///|
+async fn wb_await(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise @cf_sys.CfError {
+  @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(p))
+}
+
+///|
 extern "js" fn wb_js_delay_ms(ms : Int32) -> @cf_sys.JsValue =
   #| (ms) => new Promise((r) => setTimeout(() => r(undefined), ms))
 
@@ -286,7 +292,7 @@ test "TestEnv sync run gates abandoned continuations and rejects nested run_asyn
   let leaked_after_abort : Ref[Bool] = { val: false, }
   let unresolved_err : Ref[Bool] = { val: false, }
   let _ = env.run(async fn(e, _ctx) {
-    let _ = @runtime.await_js(wb_js_delay_ms(1)) catch {
+    let _ = wb_await(wb_js_delay_ms(1)) catch {
       _ => @cf_sys.js_undefined()
     }
     leaked_after_abort.val = true
@@ -371,7 +377,7 @@ async test "TestEnv do_context leaves globals clean and drains delayed DO wait_u
   test_env.run_async(fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "do-bg")
     do_ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
+      let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
       do_ctx.storage.put("delayed", Json::string("from-do-wait-until")) catch {
@@ -399,7 +405,7 @@ async test "TestEnv early wait_until rejection in run_async is caught cleanly (j
       env.raw_js(),
       wb_js_rejected_promise("early-async-bg-boom"),
     )
-    let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
+    let _ = wb_await(wb_js_delay_ms(10)) catch {
       _ => @cf_sys.js_undefined()
     }
     let ns = test_kv(env2, env, "KV")
@@ -432,7 +438,7 @@ async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" 
   let clean2 : Ref[Bool] = { val: false, }
   let p1 = @runtime.run_js_promise(async fn() {
     env1.run_async(async fn(_e, _c) {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
+      let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
       let resp = @bindings.fetch("https://example.com/1") catch {
@@ -445,7 +451,7 @@ async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" 
   })
   let p2 = @runtime.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _c) {
-      let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
+      let _ = wb_await(wb_js_delay_ms(5)) catch {
         _ => @cf_sys.js_undefined()
       }
       let resp = @bindings.fetch("https://example.com/2") catch {
@@ -456,7 +462,7 @@ async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" 
     clean2.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch {
+  let _ = wb_await(wb_js_promise_all_two(p1, p2)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_eq(got1.val, "one")
@@ -679,12 +685,12 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
         _ => ()
       }
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
+        let _ = wb_await(wb_js_delay_ms(5)) catch {
           _ => @cf_sys.js_undefined()
         }
         wb_js_raw_throw("ctx-bg-post-await-boom")
       })
-      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch {
+      let _ = wb_await(wb_js_delay_ms(40)) catch {
         _ => @cf_sys.js_undefined()
       }
     }) catch {
@@ -708,7 +714,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
     sib1_clean.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p_sib1)) catch {
+  let _ = wb_await(wb_js_promise_all_two(p1, p_sib1)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_true(err1.val.contains("ctx-bg-post-await-boom"))
@@ -734,12 +740,12 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
         _ => ()
       }
       do_ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
+        let _ = wb_await(wb_js_delay_ms(5)) catch {
           _ => @cf_sys.js_undefined()
         }
         wb_js_raw_throw("do-bg-post-await-boom")
       })
-      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch {
+      let _ = wb_await(wb_js_delay_ms(40)) catch {
         _ => @cf_sys.js_undefined()
       }
     }) catch {
@@ -763,7 +769,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
     sib2_clean.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p2, p_sib2)) catch {
+  let _ = wb_await(wb_js_promise_all_two(p2, p_sib2)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_true(err2.val.contains("do-bg-post-await-boom"))
@@ -774,7 +780,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
   assert_eq(env2.do_storage_get("do-panic", "k"), Some(Json::string("saved2")))
   assert_eq(test_kv_get(env_sib2, "sib"), Some("ok2"))
   // Let abandoned 40ms foreground timers settle cleanly before test finishes.
-  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch {
+  let _ = wb_await(wb_js_delay_ms(50)) catch {
     _ => @cf_sys.js_undefined()
   }
 }
@@ -807,14 +813,14 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
       scope1_kv.val = Some(test_kv(env1, e, "KV"))
       // Task 1 panics during draining at 5ms
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
+        let _ = wb_await(wb_js_delay_ms(5)) catch {
           _ => @cf_sys.js_undefined()
         }
         wb_js_raw_throw("task1-drain-boom")
       })
       // Task 2 sleeps 25ms then attempts to call global fetch (now Scope 2's mock!)
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(25)) catch {
+        let _ = wb_await(wb_js_delay_ms(25)) catch {
           _ => @cf_sys.js_undefined()
         }
         task2_resumed.val = true
@@ -831,7 +837,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
   })
   let p2 = @runtime.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _ctx) {
-      let _ = @runtime.await_js(wb_js_delay_ms(50)) catch {
+      let _ = wb_await(wb_js_delay_ms(50)) catch {
         _ => @cf_sys.js_undefined()
       }
       match scope1_kv.val {
@@ -855,7 +861,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
     scope2_clean.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch {
+  let _ = wb_await(wb_js_promise_all_two(p1, p2)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_true(scope1_err.val.contains("task1-drain-boom"))
@@ -875,7 +881,7 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
   let clean2 : Ref[Bool] = { val: false, }
   let p1 = @runtime.run_js_promise(async fn() {
     shared.run_async(async fn(e, _ctx) {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
+      let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
       let ns = test_kv(shared, e, "KV")
@@ -897,7 +903,7 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
     clean2.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch {
+  let _ = wb_await(wb_js_promise_all_two(p1, p2)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_eq(call2_saw_a.val, Some("first"))
@@ -915,7 +921,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
   let nested_err : Ref[String] = { val: "", }
   let depth_after : Ref[Int32] = { val: -1, }
   let clean_after : Ref[Bool] = { val: false, }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
       @runtime.run_js_promise(async fn() {
         let h2 = js_create_test_helpers()
@@ -933,13 +939,13 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
           js_env_attach_ctx(js_env, ctx_js)
           js_make_scope_pair(js_env, ctx_js)
         }
-        let _ = @runtime.await_js(
+        let _ = wb_await(
           js_run_async_scope(
             h2,
             fn(st, at) { build_scope(env1, st, at) },
             fn(_js_env, _ctx_js, on_done) {
               @runtime.run_async(async fn() noraise {
-                let _ = @runtime.await_js(
+                let _ = wb_await(
                   js_run_async_scope(
                     h2,
                     fn(st, at) { build_scope(env2, st, at) },
@@ -1005,12 +1011,12 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
   let after_async : Ref[String] = { val: "", }
   let clean_after : Ref[Bool] = { val: false, }
   let env = TestEnv::new().with_do_storage("do-inc-async")
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
       @runtime.run_js_promise(async fn() {
         let probe = wb_js_install_do_incarnation_probe()
         let h2 = js_create_test_helpers()
-        let _ = @runtime.await_js(
+        let _ = wb_await(
           js_run_async_scope(
             h2,
             fn(st, at) {
@@ -1120,7 +1126,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
   let follow_up_ok : Ref[Bool] = { val: false, }
   let clean_after : Ref[Bool] = { val: false, }
   let env = TestEnv::new().with_do_storage("KV")
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
       @runtime.run_js_promise(async fn() {
         let h2 = js_create_test_helpers()
@@ -1131,7 +1137,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
           js_env_attach_ctx(js_env, ctx_js)
           js_make_scope_pair(js_env, ctx_js)
         }
-        let _ = @runtime.await_js(
+        let _ = wb_await(
           js_run_async_scope(
             h2,
             build_scope,
@@ -1148,7 +1154,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
         depth_after.val = wb_js_async_depth(h2)
         wb_js_probe_restore(probe)
         // Follow-up run on the same helper proves lock was cleanly released.
-        let _ = @runtime.await_js(
+        let _ = wb_await(
           js_run_async_scope(
             h2,
             build_scope,
@@ -1194,7 +1200,7 @@ async test "TestEnv nested run_async inside delayed wait_until (during drain) re
   let nested_err : Ref[String] = { val: "", }
   env1.run_async(fn(_e, ctx) {
     ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
+      let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
       env2.run_async(fn(_e2, _c2) { () }) catch {
@@ -1342,7 +1348,7 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
   let after_unhandled : Ref[Int32] = { val: -1, }
   let clean : Ref[Bool] = { val: false, }
   let depth : Ref[Int32] = { val: -1, }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() -> @cf_sys.JsValue {
       base_uncaught.val = wb_js_process_listener_count("uncaughtException")
       base_unhandled.val = wb_js_process_listener_count("unhandledRejection")
@@ -1367,18 +1373,18 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
           }
           let shared = wb_js_delay_ms(5)
           ctx.wait_until(async fn() noraise {
-            let _ = @runtime.await_js(shared) catch {
+            let _ = wb_await(shared) catch {
               _ => @cf_sys.js_undefined()
             }
             wb_js_raw_throw("multi-panic-one")
           })
           ctx.wait_until(async fn() noraise {
-            let _ = @runtime.await_js(shared) catch {
+            let _ = wb_await(shared) catch {
               _ => @cf_sys.js_undefined()
             }
             wb_js_raw_throw("multi-panic-two")
           })
-          let _ = @runtime.await_js(wb_js_delay_ms(40)) catch {
+          let _ = wb_await(wb_js_delay_ms(40)) catch {
             _ => @cf_sys.js_undefined()
           }
           on_done(false)
@@ -1396,7 +1402,7 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
     }),
   )
   // Wait past the abandoned 40ms foreground timer to ensure clean silence.
-  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch {
+  let _ = wb_await(wb_js_delay_ms(50)) catch {
     _ => @cf_sys.js_undefined()
   }
   assert_true(err_msg.val.contains("multi-panic-"))
@@ -1415,7 +1421,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
   let scope_err : Ref[String] = { val: "", }
   let stale_do_err : Ref[String] = { val: "", }
   let clean_after : Ref[Bool] = { val: false, }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
       @runtime.run_js_promise(async fn() {
         let probe = wb_js_install_counting_fetch_sentinel()
@@ -1424,7 +1430,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
           .with_do_storage("do-esc")
           .with_fetch_mock(fn(_u, _m, _h, _b) { (200, [], b"mock") })
         let stale_env_ref : Ref[@runtime.Env?] = { val: None, }
-        let _ = @runtime.await_js(
+        let _ = wb_await(
           js_run_async_scope(
             h2,
             fn(st, at) {
@@ -1438,13 +1444,13 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
               let ctx = @runtime.ExecutionContext::from_js(ctx_js)
               stale_env_ref.val = Some(e)
               ctx.wait_until(async fn() noraise {
-                let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
+                let _ = wb_await(wb_js_delay_ms(5)) catch {
                   _ => @cf_sys.js_undefined()
                 }
                 wb_js_raw_throw("escape-panic-1")
               })
               ctx.wait_until(async fn() noraise {
-                let _ = @runtime.await_js(wb_js_delay_ms(20)) catch {
+                let _ = wb_await(wb_js_delay_ms(20)) catch {
                   _ => @cf_sys.js_undefined()
                 }
                 task2_ran.val = true
@@ -1475,7 +1481,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
           None => ()
         }
         // Wait past Task 2's 20ms timer to prove ScopedPromise dropped it.
-        let _ = @runtime.await_js(wb_js_delay_ms(40)) catch {
+        let _ = wb_await(wb_js_delay_ms(40)) catch {
           _ => @cf_sys.js_undefined()
         }
         sentinel_calls.val = wb_js_sentinel_calls(probe)
@@ -1556,7 +1562,7 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
   let after_uncaught : Ref[Int32] = { val: -1, }
   let after_unhandled : Ref[Int32] = { val: -1, }
   let clean3 : Ref[Bool] = { val: false, }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() -> @cf_sys.JsValue {
       base_uncaught.val = wb_js_process_listener_count("uncaughtException")
       base_unhandled.val = wb_js_process_listener_count("unhandledRejection")
@@ -1921,7 +1927,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
   let iso_guard_installed : Ref[Bool] = { val: true, }
   let iso_clean_after : Ref[Bool] = { val: false, }
   let iso_unscoped_qm_json : Ref[String] = { val: "", }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() -> @cf_sys.JsValue {
       // Stub `setImmediate` BEFORE creating `h_iso` to verify eager module-load
       // timer capture prevents pre-init stubs from poisoning or deadlocking
@@ -1960,7 +1966,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
       })
     }),
   )
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() -> @cf_sys.JsValue {
       let h_iso2 = js_create_test_helpers()
       let p2 = wb_js_probe_unscoped_qm_and_rethrow(h_iso2)
@@ -1973,7 +1979,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
   let partial_qm_tokens : Ref[Int32] = { val: -1, }
   let partial_clean : Ref[Bool] = { val: false, }
   let partial_depth : Ref[Int32] = { val: -1, }
-  let _ = @runtime.await_js(
+  let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() -> @cf_sys.JsValue {
       let h_iso3 = js_create_test_helpers()
       let restore_def = wb_js_install_fail_on_next_inc(h_iso3)

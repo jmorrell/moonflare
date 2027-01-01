@@ -12,7 +12,7 @@ import {
 }
 
 // Values
-pub async fn archive_article_assets_to_r2(@cf_sys.R2Bucket, String, String, @http.ReadableStream, ReadableSnapshot) -> (String?, String?)
+pub async fn archive_article_assets_to_r2(@cf_sys.R2Bucket, String, String, @cf_sys.ReadableStream, ReadableSnapshot) -> (String?, String?)
 
 pub let auth_user_key : @http.TypedKey[SessionUser]
 

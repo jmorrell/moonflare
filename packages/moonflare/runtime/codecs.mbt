@@ -31,28 +31,6 @@ extern "js" fn js_json_parse_try(raw : String) -> @cf_sys.JsValue =
   #| }
 
 ///|
-/// Convert a MoonBit `Json` value directly into a native JS value.
-pub fn json_to_js_val(value : Json) -> @cf_sys.JsValue {
-  @cf_sys.json_to_js_value(value)
-}
-
-///|
-/// Convert any native JS value directly into a MoonBit `Json` value.
-pub fn js_val_to_json(value : @cf_sys.JsValue) -> Json {
-  @cf_sys.js_to_json_lossy(value)
-}
-
-///|
-/// Strictly convert a native JS value into a MoonBit `Json` value, raising
-/// `CfError` on non-JSON structured-clone values (`ArrayBuffer`,
-/// `ArrayBuffer.isView` / `TypedArray` / `Uint8Array`, `Map`, `Set`, `BigInt`)
-/// or circular references. `Date` converts to an ISO-8601 string (or `null`
-/// for invalid dates) and `NaN` / `Infinity` / `-Infinity` convert to `null`.
-pub fn js_val_to_json_checked(value : @cf_sys.JsValue) -> Json raise CfError {
-  @cf_sys.js_to_json_checked(value)
-}
-
-///|
 /// Decode UTF-8 bytes into a String using V8's native `TextDecoder` on JS.
 pub fn decode_utf8_lossy(bytes : Bytes) -> String {
   if bytes.length() == 0 {
@@ -88,11 +66,11 @@ pub fn parse_json(raw : String) -> Json raise CfError {
       raw?=parsed_err.raw(),
     )
   }
-  js_val_to_json(@cf_sys.js_object_get(env, "value"))
+  @cf_sys.js_to_json_lossy(@cf_sys.js_object_get(env, "value"))
 }
 
 ///|
 /// Serialize JSON using V8's native `JSON.stringify` on JS.
 pub fn stringify_json(value : Json) -> String {
-  js_stringify(json_to_js_val(value))
+  js_stringify(@cf_sys.json_to_js_value(value))
 }

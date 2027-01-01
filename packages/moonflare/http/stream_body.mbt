@@ -1,14 +1,7 @@
 ///|
-extern "js" fn js_stream_from_bytes(data : Bytes) -> @cf_sys.JsValue =
-  #| (data) => {
-  #|   const bytes = data instanceof Uint8Array ? data.slice() : new Uint8Array(data);
-  #|   return new ReadableStream({
-  #|     start(controller) {
-  #|       if (bytes.length > 0) controller.enqueue(bytes);
-  #|       controller.close();
-  #|     },
-  #|   });
-  #| }
+/// Re-export `@cf_sys.ReadableStream` directly so `@http.ReadableStream` and
+/// `@cf.ReadableStream` are the exact same native V8 `ReadableStream` type.
+pub using @cf_sys {type ReadableStream}
 
 ///|
 extern "js" fn js_stream_pair_create() -> @cf_sys.JsValue =
@@ -22,52 +15,10 @@ extern "js" fn js_stream_pair_create() -> @cf_sys.JsValue =
   #| }
 
 ///|
-extern "js" fn js_stream_get_reader(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (raw) => {
-  #|   try {
-  #|     const reader = raw.getReader();
-  #|     let map = globalThis.__mf_js_stream_readers;
-  #|     if (!map) {
-  #|       map = new WeakMap();
-  #|       Object.defineProperty(globalThis, "__mf_js_stream_readers", {
-  #|         value: map,
-  #|         enumerable: false,
-  #|         configurable: true,
-  #|       });
-  #|     }
-  #|     if (raw && typeof raw === "object") map.set(raw, reader);
-  #|     return { ok: true, value: reader };
-  #|   } catch (err) {
-  #|     return { ok: false, error: err };
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_stream_read(reader : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (reader) => {
-  #|   try { return reader.read(); }
-  #|   catch (err) { return Promise.reject(err); }
-  #| }
-
-///|
-extern "js" fn js_reader_release_lock(reader : @cf_sys.JsValue) -> Unit =
-  #| (reader) => {
-  #|   if (reader && typeof reader.releaseLock === "function") {
-  #|     try { reader.releaseLock(); } catch (_) {}
-  #|   }
-  #| }
-
-///|
 extern "js" fn cancel_js_stream(stream : @cf_sys.JsValue) -> Unit =
   #| (stream) => {
   #|   try {
-  #|     const map = globalThis.__mf_js_stream_readers;
-  #|     const reader = map && stream && typeof stream === "object" ? map.get(stream) : undefined;
-  #|     if (reader) {
-  #|       map.delete(stream);
-  #|       try { reader.cancel().catch(() => {}); } catch (_) {}
-  #|       try { reader.releaseLock(); } catch (_) {}
-  #|     } else if (stream && typeof stream.cancel === "function") {
+  #|     if (stream && typeof stream.cancel === "function") {
   #|       stream.cancel().catch(() => {});
   #|     }
   #|   } catch (_) {}
@@ -77,7 +28,7 @@ extern "js" fn cancel_js_stream(stream : @cf_sys.JsValue) -> Unit =
 extern "js" fn js_writer_write(
   writer : @cf_sys.JsValue,
   chunk : Bytes,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (writer, chunk) => {
   #|   try {
   #|     const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
@@ -88,7 +39,7 @@ extern "js" fn js_writer_write(
   #| }
 
 ///|
-extern "js" fn js_writer_close(writer : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_writer_close(writer : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| (writer) => {
   #|   try { return writer.close(); }
   #|   catch (err) { return Promise.reject(err); }
@@ -98,153 +49,11 @@ extern "js" fn js_writer_close(writer : @cf_sys.JsValue) -> @cf_sys.JsValue =
 extern "js" fn js_writer_abort(
   writer : @cf_sys.JsValue,
   reason : String,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (writer, reason) => {
   #|   try { return writer.abort(new Error(reason)); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
-
-///|
-/// Streaming readable body wrapping a native V8 `ReadableStream`.
-struct ReadableStream {
-  raw : @cf_sys.JsValue
-  mut reader : @cf_sys.JsValue?
-}
-
-///|
-/// Wrap a native JS `ReadableStream`.
-pub fn ReadableStream::from_js(raw : @cf_sys.JsValue) -> ReadableStream {
-  { raw, reader: None, }
-}
-
-///|
-/// Return the underlying native JS `ReadableStream`.
-fn ReadableStream::raw_js(self : ReadableStream) -> @cf_sys.JsValue {
-  self.raw
-}
-
-///|
-/// Wrap a `@cf_sys.ReadableStream` (e.g. from `R2ObjectBody::body()` or
-/// `@cf_sys.Response::body()`) for zero-copy streaming into `@http.Response::stream`.
-#warnings("-24")
-pub fn ReadableStream::from_cf_sys(
-  stream : @cf_sys.ReadableStream,
-) -> ReadableStream raise @cf_sys.CfError {
-  { raw: stream.as_js_value(), reader: None, }
-}
-
-///|
-/// Unwrap this stream as a `@cf_sys.ReadableStream` (e.g. to pass directly to
-/// `R2Bucket::put` or `@cf_sys.Response::new`).
-#warnings("-24")
-pub fn ReadableStream::to_cf_sys(
-  self : ReadableStream,
-) -> @cf_sys.ReadableStream raise @cf_sys.CfError {
-  @cf_sys.ReadableStream::from_js_value(self.raw)
-}
-
-///|
-/// Create a single-chunk readable stream from bytes.
-pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
-  { raw: js_stream_from_bytes(data), reader: None, }
-}
-
-///|
-/// Read the next chunk from the stream, returning `None` on EOF. The reader
-/// lock is released on EOF, error, and cancellation so the underlying stream
-/// is never left locked.
-pub async fn ReadableStream::read(
-  self : ReadableStream,
-) -> Bytes? raise @cf_sys.CfError {
-  let reader = match self.reader {
-    Some(r) => r
-    None => {
-      let r = unwrap_http_envelope(js_stream_get_reader(self.raw))
-      self.reader = Some(r)
-      r
-    }
-  }
-  errdefer {
-    js_reader_release_lock(reader)
-    self.reader = None
-  }
-  let res = @runtime.await_js(js_stream_read(reader))
-  if @cf_sys.js_as_bool(@cf_sys.js_object_get(res, "done")) {
-    js_reader_release_lock(reader)
-    self.reader = None
-    None
-  } else {
-    let bytes = @cf_sys.js_as_bytes(@cf_sys.js_object_get(res, "value"))
-    Some(bytes)
-  }
-}
-
-///|
-fn concat_bytes_chunks(chunks : Array[Bytes]) -> Bytes {
-  let mut total = 0
-  for chunk in chunks {
-    total = total + chunk.length()
-  }
-  if total == 0 {
-    return b""
-  }
-  let out = FixedArray::make(total, b'\x00')
-  let mut offset = 0
-  for chunk in chunks {
-    let len = chunk.length()
-    let mut i = 0
-    while i < len {
-      out[offset + i] = chunk[i]
-      i = i + 1
-    }
-    offset = offset + len
-  }
-  Bytes::from_array(out[:])
-}
-
-///|
-/// Drain the entire stream into a single `Bytes` buffer.
-pub async fn ReadableStream::read_all(
-  self : ReadableStream,
-) -> Bytes raise @cf_sys.CfError {
-  let chunks : Array[Bytes] = []
-  while true {
-    match self.read() {
-      Some(chunk) => chunks.push(chunk)
-      None => break
-    }
-  }
-  concat_bytes_chunks(chunks)
-}
-
-///|
-extern "js" fn js_stream_cancel_immediate(
-  stream : @cf_sys.JsValue,
-  reader : @cf_sys.JsValue,
-) -> Unit =
-  #| (stream, reader) => {
-  #|   try {
-  #|     if (reader && typeof reader.cancel === "function") {
-  #|       reader.cancel().catch(() => {});
-  #|       try { reader.releaseLock(); } catch (_) {}
-  #|     } else if (stream && typeof stream.cancel === "function") {
-  #|       stream.cancel().catch(() => {});
-  #|     }
-  #|   } catch (_) {}
-  #| }
-
-///|
-/// Cancel the stream and release its reader immediately (without blocking on
-/// cloned/teed sibling branches whose cancel promises may remain pending).
-#warnings("-67-24")
-pub async fn ReadableStream::cancel(
-  self : ReadableStream,
-) -> Unit raise @cf_sys.CfError {
-  let reader = self.reader.unwrap_or(@cf_sys.js_undefined())
-  self.reader = None
-  js_stream_cancel_immediate(self.raw, reader)
-  ()
-}
 
 ///|
 /// Streaming writable chunk sink wrapping a V8 `TransformStream` writer.
@@ -258,7 +67,7 @@ struct StreamWriter {
 #warnings("-67")
 pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @cf_sys.CfError {
   let pair = unwrap_http_envelope(js_stream_pair_create())
-  let readable = ReadableStream::from_js(
+  let readable = ReadableStream::from_js_value(
     @cf_sys.js_object_get(pair, "readable"),
   )
   let writer : StreamWriter = {
@@ -277,7 +86,7 @@ pub async fn StreamWriter::write_bytes(
   if self.closed {
     raise @cf_sys.CfError::from_message("StreamWriter is closed")
   }
-  let _ = @runtime.await_js(js_writer_write(self.raw, chunk))
+  let _ = @cf_sys.await_promise(js_writer_write(self.raw, chunk))
   ()
 }
 
@@ -299,7 +108,7 @@ pub async fn StreamWriter::close(
     return
   }
   self.closed = true
-  let _ = @runtime.await_js(js_writer_close(self.raw))
+  let _ = @cf_sys.await_promise(js_writer_close(self.raw))
   ()
 }
 
@@ -313,7 +122,7 @@ pub async fn StreamWriter::abort(
     return
   }
   self.closed = true
-  let _ = @runtime.await_js(js_writer_abort(self.raw, reason))
+  let _ = @cf_sys.await_promise(js_writer_abort(self.raw, reason))
   ()
 }
 
@@ -353,7 +162,7 @@ pub fn Request::body_stream(
             None
           } else {
             self.body_cell.state = Streaming
-            Some(ReadableStream::from_js(body))
+            Some(ReadableStream::from_js_value(body))
           }
         }
         None =>
@@ -387,5 +196,5 @@ pub fn Response::stream(
     Some(ct) => out_headers.set("content-type", ct)
     None => ()
   }
-  Response::from_stream_js(stream.raw_js(), status~, headers=out_headers)
+  Response::from_stream_js(stream.as_js_value(), status~, headers=out_headers)
 }

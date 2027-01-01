@@ -7,7 +7,7 @@ extern "js" fn js_global_fetch(
   cf : @cf_sys.JsValue,
   timeout_ms : @cf_sys.JsValue,
   redirect : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (url, method, headers, body, cf, timeoutMs, redirect) => {
   #|   try {
   #|     const m = method.toUpperCase();
@@ -36,7 +36,7 @@ extern "js" fn js_global_fetch_request(
   cf : @cf_sys.JsValue,
   timeout_ms : @cf_sys.JsValue,
   redirect : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (req, cf, timeoutMs, redirect) => {
   #|   try {
   #|     const hasCf = cf !== undefined && cf !== null;
@@ -78,7 +78,7 @@ pub async fn fetch(
     Some(r) => @cf_sys.js_from_string(r)
     None => @cf_sys.js_undefined()
   }
-  let resp = @runtime.await_js(
+  let resp = @cf_sys.await_promise(
     js_global_fetch(
       url,
       http_method,
@@ -114,7 +114,7 @@ pub async fn fetch_request(
     Some(r) => @cf_sys.js_from_string(r)
     None => @cf_sys.js_undefined()
   }
-  let resp = @runtime.await_js(
+  let resp = @cf_sys.await_promise(
     js_global_fetch_request(js_req, cf_arg, timeout_arg, redirect_arg),
   )
   @http.Response::from_js(resp)

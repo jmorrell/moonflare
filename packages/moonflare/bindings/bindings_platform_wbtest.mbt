@@ -38,7 +38,7 @@ extern "js" fn js_restore_email_sink(state : @cf_sys.JsValue) -> Unit =
 extern "js" fn js_invoke_registered_email(
   state : @cf_sys.JsValue,
   raw_msg : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (state, rawMsg) => state.sink.email(rawMsg, {}, {})
 
 ///|
@@ -114,7 +114,7 @@ async test "on_email rejects on headers without touching message.raw" {
     "Buy now",
     "huge email body that should never be read",
   )
-  let _ = @runtime.await_js(
+  let _ = @cf_sys.await_promise(
     js_invoke_registered_email(sink, @cf_sys.js_object_get(holder, "msg")),
   )
   js_restore_email_sink(sink)
@@ -150,7 +150,7 @@ async test "on_email supports multiple forward calls, lazy raw_bytes, raw_stream
     "Hello",
     "Subject: Hello\r\n\r\nBody text",
   )
-  let _ = @runtime.await_js(
+  let _ = @cf_sys.await_promise(
     js_invoke_registered_email(sink, @cf_sys.js_object_get(holder, "msg")),
   )
   js_restore_email_sink(sink)

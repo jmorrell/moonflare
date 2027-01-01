@@ -138,11 +138,14 @@ test "Url::try_parse validates valid and malformed URLs" {
 }
 
 ///|
-test "Request::from_event parses meta and body" {
-  let meta = "{\"method\":\"POST\",\"url\":\"https://api.example.com/users/42?verbose=true&limit=10\",\"headers\":[[\"Content-Type\",\"application/json\"],[\"X-Token\",\"abc\"]]}"
+test "Request::new parses headers, query, params, and body" {
   let body = @runtime.encode_utf8("{\"hello\":\"world\"}")
-  let payload : @runtime.EventPayload = { meta, body, }
-  let req = Request::from_event(payload)
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://api.example.com/users/42?verbose=true&limit=10"),
+    headers=[("Content-Type", "application/json"), ("X-Token", "abc")],
+    body~,
+  )
   assert_eq(req.http_method, Method::Post)
   assert_eq(req.url.host, "api.example.com")
   assert_eq(req.url.pathname, "/users/42")
@@ -170,18 +173,6 @@ test "Request::from_event parses meta and body" {
   req.set_params(Map([("id", "42")]))
   assert_eq(req.param("id"), Some("42"))
   assert_true(json_ok.val)
-}
-
-///|
-test "Request::from_event rejects non-object metadata" {
-  let bad : @runtime.EventPayload = { meta: "[]", body: b"", }
-  let failed = try {
-    let _ = Request::from_event(bad)
-    false
-  } catch {
-    _ => true
-  }
-  assert_true(failed)
 }
 
 ///|
@@ -229,26 +220,10 @@ test "Response constructors and wire serialization" {
   let with_header = text.with_header("x-id", "7")
   assert_eq(with_header.header("X-ID"), Some("7"))
   assert_eq(text.header("x-id"), None)
-  let event_result = with_header.to_event_result()
-  assert_eq(@runtime.decode_utf8_lossy(event_result.body), "hello")
-  let meta = @runtime.parse_json(event_result.meta)
-  match meta {
-    @json.Json::Object(obj) => {
-      assert_eq(obj.get("status"), Some(@json.Json::number(200.0)))
-      match obj.get("headers") {
-        Some(headers_json) => {
-          let restored : Headers = @json.from_json(headers_json)
-          assert_eq(restored.get("x-id"), Some("7"))
-          assert_eq(
-            restored.get("content-type"),
-            Some("text/plain; charset=utf-8"),
-          )
-        }
-        None => assert_true(false)
-      }
-    }
-    _ => assert_true(false)
-  }
+  let js_resp = Response::from_js(with_header.to_js_response())
+  assert_eq(js_resp.status(), 200)
+  assert_eq(js_resp.header("x-id"), Some("7"))
+  assert_eq(js_resp.header("content-type"), Some("text/plain; charset=utf-8"))
 }
 
 ///|
@@ -312,54 +287,19 @@ test "SetCookie serializes attributes and Response appends multiple cookies" {
   let resp = Response::text("ok")
     .with_cookie(SetCookie::new("a", "1", path="/"))
     .with_cookie(SetCookie::new("b", "2", http_only=true))
-  let result = resp.to_event_result()
-  let meta = @runtime.parse_json(result.meta)
-  match meta {
-    @json.Json::Object(obj) =>
-      match obj.get("headers") {
-        Some(headers_json) => {
-          let restored : Headers = @json.from_json(headers_json)
-          let values : Array[String] = ["a=1; Path=/", "b=2; HttpOnly"]
-          assert_eq(restored.get_all("set-cookie"), values)
-        }
-        None => assert_true(false)
-      }
-    _ => assert_true(false)
-  }
+  let js_resp = Response::from_js(resp.to_js_response())
+  let values : Array[String] = ["a=1; Path=/", "b=2; HttpOnly"]
+  assert_eq(js_resp.headers_all("set-cookie"), values)
 }
 
 ///|
-test "CfProperties parses Cloudflare metadata and Request::cf" {
-  let cf_json = @runtime.parse_json(
-    "{\"colo\":\"SFO\",\"country\":\"US\",\"city\":\"San Francisco\",\"region\":\"California\",\"continent\":\"NA\",\"timezone\":\"America/Los_Angeles\",\"asn\":13335,\"asOrganization\":\"Cloudflare\",\"httpProtocol\":\"HTTP/2\",\"tlsVersion\":\"TLSv1.3\"}",
-  )
-  let cf = CfProperties::from_json(cf_json)
-  assert_eq(cf.colo, Some("SFO"))
-  assert_eq(cf.country, Some("US"))
-  assert_eq(cf.city, Some("San Francisco"))
-  assert_eq(cf.region, Some("California"))
-  assert_eq(cf.continent, Some("NA"))
-  assert_eq(cf.timezone, Some("America/Los_Angeles"))
-  assert_eq(cf.asn, Some(13335))
-  assert_eq(cf.as_organization, Some("Cloudflare"))
-  assert_eq(cf.http_protocol, Some("HTTP/2"))
-  assert_eq(cf.tls_version, Some("TLSv1.3"))
-  assert_eq(@cf_sys.js_as_string(@cf_sys.js_object_get(cf.raw, "colo")), "SFO")
-  assert_eq(
-    @runtime.stringify_json(@runtime.js_val_to_json(cf.raw)),
-    @runtime.stringify_json(cf_json),
-  )
-  let empty = CfProperties::from_json(@json.Json::null())
-  assert_eq(empty.colo, None)
-  assert_eq(empty.asn, None)
-  let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/\",\"cf\":{\"colo\":\"NRT\",\"asn\":64500,\"country\":\"JP\"}}"
-  let payload : @runtime.EventPayload = { meta, body: b"", }
-  let req = Request::from_event(payload)
-  let req_cf = req.cf()
-  assert_eq(req_cf.colo, Some("NRT"))
-  assert_eq(req_cf.asn, Some(64500))
-  assert_eq(req_cf.country, Some("JP"))
-  assert_eq(req_cf.city, None)
+test "Request::cf returns empty IncomingRequestCfProperties on synthetic Request::new" {
+  let req = Request::new(Method::Get, Url::parse("https://example.com/"))
+  let cf = req.cf()
+  assert_eq(cf.colo, None)
+  assert_eq(cf.country, None)
+  assert_eq(cf.asn, None)
+  assert_eq(cf.city, None)
 }
 
 ///|
@@ -379,10 +319,13 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
     }
     _ => assert_true(false)
   }
-  let meta = "{\"method\":\"POST\",\"url\":\"https://example.com/\",\"headers\":[[\"content-type\",\"application/json\"]]}"
   let body = @runtime.encode_utf8("{\"name\":\"widget\",\"count\":3}")
-  let payload : @runtime.EventPayload = { meta, body, }
-  let req = Request::from_event(payload)
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/"),
+    headers=[("content-type", "application/json")],
+    body~,
+  )
   let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1, }, }
   @runtime.run_async(async fn() noraise {
     decoded.val = req.json_as() catch { _ => { name: "", count: -1, } }
@@ -597,8 +540,9 @@ test "Request text() then bytes() preserves original bytes with malformed UTF-8"
 test "Response null-body statuses emit empty bodies" {
   for status in [204, 205, 304] {
     let resp = Response::text("should-not-appear", status~)
-    let er = resp.to_event_result()
-    assert_eq(er.body.length(), 0)
+    let js_resp = Response::from_js(resp.to_js_response())
+    assert_eq(js_resp.status(), status)
+    assert_true(js_resp.body() is None)
   }
 }
 
@@ -757,22 +701,4 @@ test "Request header, headers_all, headers, and cookies handle repeated headers"
   assert_eq(copy.entries().length(), 6)
   copy.set("x-foo", "mutated")
   assert_eq(req.header("x-foo"), Some("a, b"))
-}
-
-///|
-test "Request::from_event preserves repeated headers with Fetch join semantics" {
-  let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/?tag=a&tag=b\",\"headers\":[[\"X-Foo\",\"a\"],[\"X-Foo\",\"b\"],[\"Cookie\",\"a=1\"],[\"Cookie\",\"b=2\"],[\"Set-Cookie\",\"s1=1\"],[\"Set-Cookie\",\"s2=2\"]]}"
-  let payload : @runtime.EventPayload = { meta, body: b"", }
-  let req = Request::from_event(payload)
-  assert_eq(req.header("x-foo"), Some("a, b"))
-  assert_eq(req.headers_all("x-foo"), ["a", "b"])
-  assert_eq(req.header("cookie"), Some("a=1; b=2"))
-  assert_eq(req.headers_all("cookie"), ["a=1", "b=2"])
-  assert_eq(req.cookie("a"), Some("1"))
-  assert_eq(req.cookie("b"), Some("2"))
-  assert_eq(req.header("set-cookie"), Some("s1=1, s2=2"))
-  assert_eq(req.headers_all("set-cookie"), ["s1=1", "s2=2"])
-  assert_eq(req.headers().get_all("set-cookie"), ["s1=1", "s2=2"])
-  assert_eq(req.query("tag"), Some("a"))
-  assert_eq(req.query_all("tag"), ["a", "b"])
 }

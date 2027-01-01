@@ -33,7 +33,7 @@ extern "js" fn js_workflow_step_sleep(
   step : @cf_sys.JsValue,
   name : String,
   duration : String,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (step, name, duration) => {
   #|   try { return step.sleep(name, duration); } catch (err) { return Promise.reject(err); }
   #| }
@@ -43,7 +43,7 @@ extern "js" fn js_workflow_step_sleep_until(
   step : @cf_sys.JsValue,
   name : String,
   timestamp_iso : String,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (step, name, timestampIso) => {
   #|   try { return step.sleepUntil(name, new Date(timestampIso)); } catch (err) { return Promise.reject(err); }
   #| }
@@ -54,7 +54,7 @@ extern "js" fn js_workflow_step_wait_for_event(
   name : String,
   event_type : String,
   timeout : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (step, name, eventType, timeout) => {
   #|   try {
   #|     const opts = { type: eventType };
@@ -74,7 +74,7 @@ extern "js" fn js_workflow_step_wait_for_event(
 ///|
 fn workflow_event_from_js(raw_event : @cf_sys.JsValue) -> WorkflowEvent {
   let raw_payload = @cf_sys.js_object_get(raw_event, "payload")
-  let payload = @runtime.js_val_to_json_checked(raw_payload) catch {
+  let payload = @cf_sys.js_to_json_checked(raw_payload) catch {
     _ => Json::null()
   }
   {
@@ -256,9 +256,9 @@ pub async fn WorkflowStep::do_step(
   callback : async (WorkflowStepContext) -> Json raise Error,
 ) -> Json raise Error {
   let result = self.do_step_js(name, config?, async fn(ctx) {
-    @runtime.json_to_js_val(callback(ctx))
+    @cf_sys.json_to_js_value(callback(ctx))
   })
-  @runtime.js_val_to_json_checked(result)
+  @cf_sys.js_to_json_checked(result)
 }
 
 ///|
@@ -282,7 +282,7 @@ pub async fn WorkflowStep::sleep(
   name : String,
   duration : String,
 ) -> Unit raise @cf_sys.CfError {
-  let _ = @runtime.await_js(js_workflow_step_sleep(self.raw, name, duration))
+  let _ = @cf_sys.await_promise(js_workflow_step_sleep(self.raw, name, duration))
   ()
 }
 
@@ -293,7 +293,7 @@ pub async fn WorkflowStep::sleep_until(
   name : String,
   timestamp_iso : String,
 ) -> Unit raise @cf_sys.CfError {
-  let _ = @runtime.await_js(
+  let _ = @cf_sys.await_promise(
     js_workflow_step_sleep_until(self.raw, name, timestamp_iso),
   )
   ()
@@ -311,11 +311,11 @@ pub async fn WorkflowStep::wait_for_event(
     Some(t) => @cf_sys.js_from_string(t)
     None => @cf_sys.js_undefined()
   }
-  let raw = @runtime.await_js(
+  let raw = @cf_sys.await_promise(
     js_workflow_step_wait_for_event(self.raw, name, event_type, timeout_js),
   )
   let raw_payload = @cf_sys.js_object_get(raw, "payload")
-  let payload = @runtime.js_val_to_json_checked(raw_payload) catch {
+  let payload = @cf_sys.js_to_json_checked(raw_payload) catch {
     _ => Json::null()
   }
   {
@@ -352,7 +352,7 @@ pub fn on_workflow_run(
         event,
         step,
       )
-      @runtime.json_to_js_val(result)
+      @cf_sys.json_to_js_value(result)
     })
   })
 }

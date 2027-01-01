@@ -61,14 +61,18 @@ extern "js" fn js_resp_body_used(raw : @cf_sys.JsValue) -> Bool =
   #| (r) => Boolean(r && r.bodyUsed)
 
 ///|
-extern "js" fn js_resp_text_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_resp_text_promise(
+  raw : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
   #| (r) => {
   #|   try { return r.text(); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
 
 ///|
-extern "js" fn js_resp_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_resp_bytes_promise(
+  raw : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
   #| (r) => {
   #|   try { return r.arrayBuffer().then((buf) => new Uint8Array(buf)); }
   #|   catch (err) { return Promise.reject(err); }
@@ -187,7 +191,7 @@ pub fn Response::from_stream_js(
     },
   )
   Response::make(
-    Body::Stream(ReadableStream::from_js(stream)),
+    Body::Stream(ReadableStream::from_js_value(stream)),
     status~,
     extra_headers~,
   )
@@ -454,7 +458,7 @@ pub fn Response::websocket_js(self : Response) -> @cf_sys.JsValue? {
 /// response.
 pub fn Response::stream_js(self : Response) -> @cf_sys.JsValue? {
   match self.body {
-    Stream(s) => Some(s.raw_js())
+    Stream(s) => Some(s.as_js_value())
     Native(raw) =>
       if is_null_body_status(self.status) {
         None
@@ -483,7 +487,7 @@ pub fn Response::body(self : Response) -> ReadableStream? {
         if @cf_sys.js_is_nullish(b) {
           None
         } else {
-          Some(ReadableStream::from_js(b))
+          Some(ReadableStream::from_js_value(b))
         }
       }
     Bytes(b) if b.length() > 0 => Some(ReadableStream::from_bytes(b))
@@ -540,14 +544,14 @@ pub async fn Response::read_bytes(
     Stream(s) => s.read_all()
     Native(raw) =>
       if js_resp_has_fn(raw, "arrayBuffer") {
-        let v = @runtime.await_js(js_resp_bytes_promise(raw))
+        let v = @cf_sys.await_promise(js_resp_bytes_promise(raw))
         @cf_sys.js_as_bytes(v)
       } else {
         let b = @cf_sys.js_object_get(raw, "body")
         if @cf_sys.js_is_nullish(b) {
           b""
         } else {
-          ReadableStream::from_js(b).read_all()
+          ReadableStream::from_js_value(b).read_all()
         }
       }
   }
@@ -565,7 +569,7 @@ pub async fn Response::read_text(
     Stream(s) => @runtime.decode_utf8_lossy(s.read_all())
     Native(raw) =>
       if js_resp_has_fn(raw, "text") {
-        @cf_sys.js_as_string(@runtime.await_js(js_resp_text_promise(raw)))
+        @cf_sys.js_as_string(@cf_sys.await_promise(js_resp_text_promise(raw)))
       } else {
         @runtime.decode_utf8_lossy(self.read_bytes())
       }
@@ -582,14 +586,13 @@ pub async fn Response::read_json(
 
 ///|
 /// Asynchronously cancel any underlying streaming response body.
-#warnings("-67-24")
 pub async fn Response::cancel(self : Response) -> Unit raise @cf_sys.CfError {
   match self.body {
     Stream(s) => s.cancel()
     Native(raw) => {
       let b = @cf_sys.js_object_get(raw, "body")
       if !@cf_sys.js_is_nullish(b) {
-        cancel_js_stream(b)
+        ReadableStream::from_js_value(b).cancel()
       }
     }
     Empty | Text(_) | Bytes(_) | WebSocket(_) => ()
@@ -636,10 +639,10 @@ pub fn Response::to_js_response(
       }
     Stream(s) =>
       if null_body {
-        cancel_js_stream(s.raw_js())
+        cancel_js_stream(s.as_js_value())
         (@cf_sys.js_null(), @cf_sys.js_undefined())
       } else {
-        (s.raw_js(), @cf_sys.js_undefined())
+        (s.as_js_value(), @cf_sys.js_undefined())
       }
     WebSocket(ws) => (@cf_sys.js_null(), ws)
     Native(raw) => {
@@ -675,22 +678,4 @@ pub fn Response::to_js_response(
       js_ws,
     ),
   )
-}
-
-///|
-/// Serialize this response into the runtime's event result wire format.
-pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
-  let headers = self.materialize_headers()
-  let meta_json : @json.Json = {
-    "status": self.status,
-    "headers": ToJson::to_json(headers),
-  }
-  {
-    meta: @runtime.stringify_json(meta_json),
-    body: if is_null_body_status(self.status) {
-      b""
-    } else {
-      self.body_bytes()
-    },
-  }
 }

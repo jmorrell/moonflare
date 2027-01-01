@@ -3,7 +3,7 @@ extern "js" fn js_service_rpc(
   svc : @cf_sys.JsValue,
   method_name : String,
   args : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (svc, methodName, args) => Promise.resolve().then(() => svc[methodName](...args))
 
 ///|
@@ -55,7 +55,7 @@ fn ServiceFetcher::resolve_js(
       match self.export_ctx {
         Some(ctx) => {
           let props_js = match self.props {
-            Some(p) => @runtime.json_to_js_val(p)
+            Some(p) => @cf_sys.json_to_js_value(p)
             None => @cf_sys.js_undefined()
           }
           unwrap_sync_envelope(
@@ -117,7 +117,7 @@ pub async fn ServiceFetcher::rpc_js(
   args~ : Array[@cf_sys.JsValue] = [],
 ) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let svc = self.resolve_js()
-  @runtime.await_js(
+  @cf_sys.await_promise(
     js_service_rpc(svc, method_name, @cf_sys.js_array_from_values(args)),
   )
 }
@@ -147,11 +147,11 @@ pub async fn ServiceFetcher::rpc(
 ) -> Json raise @cf_sys.CfError {
   let js_args : Array[@cf_sys.JsValue] = Array(capacity=args.length())
   for arg in args {
-    js_args.push(@runtime.json_to_js_val(arg))
+    js_args.push(@cf_sys.json_to_js_value(arg))
   }
   let res = self.rpc_js(method_name, args=js_args)
   defer js_dispose_rpc_value(res)
-  @runtime.js_val_to_json_checked(res)
+  @cf_sys.js_to_json_checked(res)
 }
 
 ///|
@@ -195,7 +195,7 @@ pub fn on_service_rpc(
         method_name,
         args,
       )
-      @runtime.json_to_js_val(result)
+      @cf_sys.json_to_js_value(result)
     })
   })
 }

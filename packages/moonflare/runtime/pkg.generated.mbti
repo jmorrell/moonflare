@@ -7,17 +7,9 @@ import {
 }
 
 // Values
-pub async fn await_js(@cf_sys.JsValue) -> @cf_sys.JsValue raise @cf_sys.CfError
-
 pub fn decode_utf8_lossy(Bytes) -> String
 
 pub fn encode_utf8(String) -> Bytes
-
-pub fn js_val_to_json(@cf_sys.JsValue) -> @json.Json
-
-pub fn js_val_to_json_checked(@cf_sys.JsValue) -> @json.Json raise @cf_sys.CfError
-
-pub fn json_to_js_val(@json.Json) -> @cf_sys.JsValue
 
 pub fn log_error(String, data? : @json.Json) -> Unit
 
@@ -55,16 +47,6 @@ pub fn Env::var_json(Self, String) -> @json.Json? raise @cf_sys.CfError
 pub fn Env::var_opt(Self, String) -> String?
 pub fn Env::var_required(Self, String) -> String raise @cf_sys.CfError
 pub impl @cf_sys.EnvLike for Env
-
-pub(all) struct EventPayload {
-  meta : String
-  body : Bytes
-}
-
-pub(all) struct EventResult {
-  meta : String
-  body : Bytes
-}
 
 type ExecutionContext
 pub fn ExecutionContext::from_js(@cf_sys.JsValue) -> Self

@@ -150,7 +150,7 @@ fn decode_json_array_checked(
   let len = @cf_sys.js_array_length(arr)
   let out : Array[Json] = Array(capacity=len)
   for i = 0; i < len; i = i + 1 {
-    out.push(@runtime.js_val_to_json_checked(@cf_sys.js_array_get(arr, i)))
+    out.push(@cf_sys.js_to_json_checked(@cf_sys.js_array_get(arr, i)))
   }
   out
 }

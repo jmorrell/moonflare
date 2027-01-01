@@ -95,7 +95,6 @@ pub async fn fetch(
       }
       "/cf-props" => {
         let cf = req.cf()
-        let incoming = cf.as_incoming()
         let upstream = @bindings.fetch(
           "https://upstream.example/cached",
           cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=120.0),
@@ -104,7 +103,7 @@ pub async fn fetch(
           "colo": cf.colo.unwrap_or(""),
           "country": cf.country.unwrap_or(""),
           "city": cf.city.unwrap_or(""),
-          "incoming_colo": incoming.colo.unwrap_or(""),
+          "incoming_colo": cf.colo.unwrap_or(""),
           "upstream_cf": upstream.read_json(),
         })
       }

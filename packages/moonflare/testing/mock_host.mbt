@@ -1549,8 +1549,8 @@ fn TestEnv::build_js_env_with(
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
     match self.call_sql_mock(query, params) {
-      Some(rows) => @runtime.json_to_js_val(Json::array(rows))
-      None => @runtime.json_to_js_val(Json::null())
+      Some(rows) => @cf_sys.json_to_js_value(Json::array(rows))
+      None => @cf_sys.js_null()
     }
   }
   let fetch_cb = fn(
@@ -1728,10 +1728,12 @@ pub async fn TestEnv::run_async(
       on_done(has_err)
     })
   }
-  let _ = @runtime.await_js(
-    js_run_async_scope(h, build_scope, start_work, fn(extracted) {
-      self.load_js_state_json(extracted)
-    }),
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_run_async_scope(h, build_scope, start_work, fn(extracted) {
+        self.load_js_state_json(extracted)
+      }),
+    ),
   )
   match work_err.val {
     Some(e) => raise e
@@ -1753,7 +1755,7 @@ pub fn TestEnv::do_context(
 ) -> @bindings.DurableObjectContext {
   let _ = self
   let do_name_js = match do_name {
-    Some(n) => @runtime.json_to_js_val(Json::string(n))
+    Some(n) => @cf_sys.js_from_string(n)
     None => @cf_sys.js_undefined()
   }
   let state = js_make_do_state(env.raw_js(), do_id, do_name_js)

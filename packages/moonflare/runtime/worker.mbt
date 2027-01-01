@@ -1,21 +1,4 @@
 ///|
-pub(all) struct EventPayload {
-  meta : String
-  body : Bytes
-}
-
-///|
-pub(all) struct EventResult {
-  meta : String
-  body : Bytes
-}
-
-///|
-async fn[T, E : Error] suspend(
-  f : ((T) -> Unit, (E) -> Unit) -> Unit,
-) -> T raise E = "%async.suspend"
-
-///|
 extern "js" fn js_env_var_raw(
   env : @cf_sys.JsValue,
   name : String,
@@ -61,16 +44,6 @@ extern "js" fn js_ctx_pass_through(ctx : @cf_sys.JsValue) -> Unit =
 ///|
 extern "js" fn js_ctx_is_stale(ctx : @cf_sys.JsValue) -> Bool =
   #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
-
-///|
-/// Await any JavaScript Promise directly via MoonBit's CPS `%async.suspend`.
-pub async fn await_js(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise CfError {
-  suspend(fn(on_ok, on_err) {
-    @cf_sys.promise_then_raw(p, on_ok, fn(e) {
-      on_err(@cf_sys.CfError::from_js(e))
-    })
-  })
-}
 
 ///|
 fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
@@ -171,7 +144,7 @@ pub fn Env::var_json(self : Env, name : String) -> Json? raise CfError {
   if @cf_sys.js_is_nullish(v) {
     None
   } else {
-    let converted = js_val_to_json_checked(v)
+    let converted = @cf_sys.js_to_json_checked(v)
     match converted {
       String(s) => {
         let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }
@@ -217,7 +190,7 @@ pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
   if @cf_sys.js_is_nullish(v) {
     self.fallback_props
   } else {
-    js_val_to_json(v)
+    @cf_sys.js_to_json_lossy(v)
   }
 }
 

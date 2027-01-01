@@ -125,12 +125,12 @@ pub async fn archive_article_assets_to_r2(
   let raw_key = "users/\{user_id}/articles/\{article_id}/original.html"
   let raw_obj = bucket.put_stream(
     raw_key,
-    raw_html_stream.to_cf_sys(),
+    raw_html_stream,
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="text/html; charset=utf-8",
         cache_control="private, max-age=86400",
-      ).to_js_value(),
+      ),
       custom_metadata={ "article_id": article_id },
     ),
   )
@@ -142,7 +142,7 @@ pub async fn archive_article_assets_to_r2(
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="application/json; charset=utf-8",
-      ).to_js_value(),
+      ),
     ),
   )
   (
@@ -163,20 +163,18 @@ pub async fn serve_r2_asset_conditional(
   match req.header("if-none-match") {
     Some(if_none_match) => {
       let opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match).to_js_value(),
+        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
       )
       match bucket.get_conditional(r2_key, opts) {
-        @cf.R2GetResult::Found(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        @cf.R2GetResult::Found(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[
               ("etag", body.http_etag()),
               ("cache-control", "private, max-age=86400"),
             ],
           )
-        }
         @cf.R2GetResult::PreconditionFailed(meta) =>
           @http.Response::new(b"", status=304, headers=[
             ("etag", meta.http_etag()),
@@ -187,14 +185,12 @@ pub async fn serve_r2_asset_conditional(
     }
     None =>
       match bucket.get_object(r2_key) {
-        Some(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        Some(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[("etag", body.http_etag())],
           )
-        }
         None => @http.Response::not_found()
       }
   }

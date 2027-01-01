@@ -103,11 +103,15 @@ extern "js" fn js_obj_headers_for_each(
   #| }
 
 ///|
-extern "js" fn js_req_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
+extern "js" fn js_req_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| (r) => {
   #|   try { return r.arrayBuffer().then((buf) => new Uint8Array(buf)); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
+
+///|
+extern "js" fn js_is_cf_object(v : @cf_sys.JsValue) -> Bool =
+  #| (v) => v !== null && v !== undefined && typeof v === "object" && !Array.isArray(v)
 
 ///|
 extern "js" fn js_is_native_request(v : @cf_sys.JsValue) -> Bool =
@@ -212,7 +216,6 @@ pub struct Request {
   priv locals : Map[Int, () -> Unit]
   priv raw_req : @cf_sys.JsValue?
   priv fallback_headers : Headers?
-  priv fallback_cf : @cf_sys.JsValue
   priv body_cell : BodyCell
 }
 
@@ -235,7 +238,6 @@ pub fn Request::new(
     locals: Map([]),
     raw_req: None,
     fallback_headers: Some(resolved_headers),
-    fallback_cf: @cf_sys.js_null(),
     body_cell: { cached_text: None, cached_bytes: Some(body), state: Unread },
   }
 }
@@ -250,44 +252,7 @@ pub fn Request::from_js(raw : @cf_sys.JsValue) -> Request {
     locals: Map([]),
     raw_req: Some(raw),
     fallback_headers: None,
-    fallback_cf: @cf_sys.js_null(),
     body_cell: { cached_text: None, cached_bytes: None, state: Unread },
-  }
-}
-
-///|
-/// Build a `Request` from a serialized fetch event payload (compatibility helper).
-pub fn Request::from_event(
-  payload : @runtime.EventPayload,
-) -> Request raise @cf_sys.CfError {
-  let parsed = @runtime.parse_json(payload.meta)
-  match parsed {
-    @json.Json::Object(obj) => {
-      let method_str = match obj.get("method") {
-        Some(@json.Json::String(s)) => s
-        _ => "GET"
-      }
-      let url_str = match obj.get("url") {
-        Some(@json.Json::String(s)) => s
-        _ => "https://localhost/"
-      }
-      let headers = match obj.get("headers") {
-        Some(value) => @json.from_json(value) catch { _ => Headers::new() }
-        None => Headers::new()
-      }
-      let cf = match obj.get("cf") {
-        Some(value) => @runtime.json_to_js_val(value)
-        None => @cf_sys.js_null()
-      }
-      let req = Request::new(
-        Method::parse(method_str),
-        Url::parse(url_str),
-        headers~,
-        body=payload.body,
-      )
-      { ..req, fallback_cf: cf, }
-    }
-    _ => raise @cf_sys.CfError::from_message("Invalid request metadata JSON")
   }
 }
 
@@ -421,7 +386,7 @@ async fn Request::read_raw_bytes(
       errdefer {
         self.body_cell.state = Failed
       }
-      let v = @runtime.await_js(js_req_bytes_promise(raw))
+      let v = @cf_sys.await_promise(js_req_bytes_promise(raw))
       @cf_sys.js_as_bytes(v)
     }
     None => b""
@@ -587,20 +552,29 @@ pub fn Request::with_pathname(self : Request, pathname : String) -> Request {
 }
 
 ///|
-/// Access Cloudflare's `request.cf` metadata directly from the native request
-/// with zero `JSON.stringify` overhead.
-pub fn Request::cf(self : Request) -> CfProperties {
+fn empty_incoming_cf() -> @cf_sys.IncomingRequestCfProperties {
+  @cf_sys.IncomingRequestCfProperties::from_js_value(@cf_sys.js_object_new()) catch {
+    _ => abort("empty object must decode partial IncomingRequestCfProperties")
+  }
+}
+
+///|
+/// Access Cloudflare's typed `request.cf` metadata (`@cf_sys.IncomingRequestCfProperties`)
+/// directly from the native request with zero `JSON.stringify` overhead.
+/// Returns an all-`None` `IncomingRequestCfProperties` when `request.cf` is absent
+/// (for example, on synthetic `Request::new` values or local tests).
+pub fn Request::cf(self : Request) -> @cf_sys.IncomingRequestCfProperties {
   match self.raw_req {
     Some(raw) => {
       let v = @cf_sys.js_object_get(raw, "cf")
-      CfProperties::from_js_value(
-        if @cf_sys.js_is_nullish(v) {
-          @cf_sys.js_null()
-        } else {
-          v
-        },
-      )
+      if !js_is_cf_object(v) {
+        empty_incoming_cf()
+      } else {
+        @cf_sys.IncomingRequestCfProperties::from_js_value(v) catch {
+          _ => empty_incoming_cf()
+        }
+      }
     }
-    None => CfProperties::from_js_value(self.fallback_cf)
+    None => empty_incoming_cf()
   }
 }

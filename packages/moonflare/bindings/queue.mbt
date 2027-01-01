@@ -59,7 +59,7 @@ pub fn on_queue(
       }
       let (body, body_bytes) : (Json, Bytes?) = match binary_body {
         Some(b) => (Json::null(), Some(b))
-        None => (@runtime.js_val_to_json(raw_body), None)
+        None => (@cf_sys.js_to_json_lossy(raw_body), None)
       }
       messages.push({
         id: js_prop_str_or(item, "id", ""),

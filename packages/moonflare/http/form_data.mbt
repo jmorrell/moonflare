@@ -73,7 +73,7 @@ extern "js" fn js_read_bounded_form_data(
   raw : @cf_sys.JsValue,
   content_type : String,
   max_bytes : Double,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (raw, contentType, maxBytes) => (async () => {
   #|   if (raw && raw.body != null && typeof raw.body.getReader === "function") {
   #|     const reader = raw.body.getReader();
@@ -124,7 +124,7 @@ extern "js" fn js_read_bounded_form_data(
 extern "js" fn js_parse_form_data_bytes(
   bytes : Bytes,
   content_type : String,
-) -> @cf_sys.JsValue =
+) -> @cf_sys.JsPromise =
   #| (bytes, contentType) => {
   #|   try {
   #|     return new Response(bytes, { headers: { "content-type": contentType } }).formData();
@@ -254,7 +254,7 @@ pub async fn Request::form_data(
         self.body_cell.state = Failed
       }
       let fd = if is_multipart {
-        let raw_fd = @runtime.await_js(
+        let raw_fd = @cf_sys.await_promise(
           js_read_bounded_form_data(
             raw,
             content_type,
@@ -273,7 +273,7 @@ pub async fn Request::form_data(
       if is_multipart && bytes.length().to_int64() > MAX_MULTIPART_BYTES {
         raise @cf_sys.CfError::from_message("Multipart body too large")
       }
-      let raw_fd = @runtime.await_js(
+      let raw_fd = @cf_sys.await_promise(
         js_parse_form_data_bytes(bytes, content_type),
       )
       @cf_sys.FormData::from_js_value(raw_fd)

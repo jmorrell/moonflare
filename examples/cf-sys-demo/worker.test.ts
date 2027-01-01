@@ -397,7 +397,7 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
     expect(batchSize).toBe(2);
   });
 
-  it("streams R2 round-trip through real workerd R2 with @http.ReadableStream from_cf_sys/to_cf_sys", async () => {
+  it("streams R2 round-trip through real workerd R2 with unified ReadableStream", async () => {
     const res = await SELF.fetch("http://example.com/r2-stream");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/plain");

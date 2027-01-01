@@ -14,7 +14,7 @@ fn d1_meta_json(m : @cf_sys.D1Meta) -> Json {
 ///|
 fn d1_result_json(r : @cf_sys.D1Result) -> Json {
   {
-    "results": Json::array(r.results.map(fn(row) { @runtime.js_val_to_json(row) })),
+    "results": Json::array(r.results.map(fn(row) { @cf_sys.js_to_json_lossy(row) })),
     "success": r.success,
     "meta": d1_meta_json(r.meta),
   }
@@ -30,7 +30,7 @@ fn kv_list_json(l : @cf_sys.KVNamespaceListResult) -> Json {
       None => ()
     }
     match k.metadata {
-      Some(meta) => obj.set("metadata", @runtime.js_val_to_json(meta))
+      Some(meta) => obj.set("metadata", @cf_sys.js_to_json_lossy(meta))
       None => ()
     }
     Json::object(obj)
@@ -162,7 +162,7 @@ pub async fn fetch(
           None => Json::null()
         },
         "json": json_val.unwrap_or(Json::null()),
-        "with_meta": @runtime.js_val_to_json(with_meta),
+        "with_meta": @cf_sys.js_to_json_lossy(with_meta),
         "listed": kv_list_json(listed),
         "deleted": after_del is None,
       })
@@ -232,7 +232,7 @@ pub async fn fetch(
         .output(@cf_sys.ImageOutputOptions::new(format=Webp, quality=80.0))
       let ct = transformed.content_type()
       @http.Response::json({
-        "info": @runtime.js_val_to_json(info),
+        "info": @cf_sys.js_to_json_lossy(info),
         "content_type": ct,
       })
     }
@@ -246,7 +246,7 @@ pub async fn fetch(
       @http.Response::json({
         "success": result.success,
         "errors": Json::array(
-          result.errors.map(fn(e) { @runtime.js_val_to_json(e) }),
+          result.errors.map(fn(e) { @cf_sys.js_to_json_lossy(e) }),
         ),
       })
     }
@@ -279,7 +279,7 @@ pub async fn fetch(
       @http.Response::json({
         "created_id": created_id,
         "existing_id": existing_id,
-        "batch": @runtime.js_val_to_json(batch),
+        "batch": @cf_sys.js_to_json_lossy(batch),
         "status": {
           "status": @cf_sys.js_as_string(status.status.to_js_value()),
         },
@@ -305,7 +305,7 @@ pub async fn fetch(
         None => false
       }
       let json_val = match bucket.get_object("cfg") {
-        Some(body) => @runtime.js_val_to_json(body.json())
+        Some(body) => @cf_sys.js_to_json_lossy(body.json())
         None => Json::null()
       }
       let meta : Json = match bucket.head("greeting") {
@@ -342,18 +342,14 @@ pub async fn fetch(
       let upload = @http.ReadableStream::from_bytes(
         @runtime.encode_utf8("stream-body-preserved"),
       )
-      let cf_upload = upload.to_cf_sys()
-      let cf_resp = @cf_sys.Response::new(body=cf_upload.as_js_value())
+      let cf_resp = @cf_sys.Response::new(body=upload.as_js_value())
       match cf_resp.body() {
         Some(cf_body) => {
-          let roundtrip = @http.ReadableStream::from_cf_sys(cf_body)
-          let bytes = roundtrip.read_all()
+          let bytes = cf_body.read_all()
           let _ = bucket.put_bytes("stream.txt", bytes)
           match bucket.get_object("stream.txt") {
-            Some(obj) => {
-              let stream = @http.ReadableStream::from_cf_sys(obj.body())
-              @http.Response::stream(stream, content_type="text/plain")
-            }
+            Some(obj) =>
+              @http.Response::stream(obj.body(), content_type="text/plain")
             None => @http.Response::not_found()
           }
         }
@@ -373,7 +369,7 @@ pub async fn fetch(
       let all = db.prepare("SELECT id, name FROM demo_e2e ORDER BY id").all()
       @http.Response::json({
         "rows": Json::array(
-          all.results.map(fn(row) { @runtime.js_val_to_json(row) }),
+          all.results.map(fn(row) { @cf_sys.js_to_json_lossy(row) }),
         ),
         "success": all.success,
       })
@@ -455,7 +451,7 @@ pub async fn fetch(
         "resp_cookies": Json::array(resp_cookies.map(fn(v) { Json::string(v) })),
         "req_dup": req_dup,
         "blob_rows": Json::array(
-          blob_rows.results.map(fn(row) { @runtime.js_val_to_json(row) }),
+          blob_rows.results.map(fn(row) { @cf_sys.js_to_json_lossy(row) }),
         ),
         "md5_len": md5_len,
       })
@@ -475,10 +471,10 @@ pub async fn fetch(
         "first": if @cf_sys.js_is_nullish(first) {
           Json::null()
         } else {
-          @runtime.js_val_to_json(first)
+          @cf_sys.js_to_json_lossy(first)
         },
         "run": d1_result_json(run),
-        "raw": @runtime.js_val_to_json(raw),
+        "raw": @cf_sys.js_to_json_lossy(raw),
         "batch": Json::array(batch.map(d1_result_json)),
         "exec": { "count": exec.count, "duration": exec.duration },
       })
@@ -533,7 +529,7 @@ pub async fn fetch(
       let resp_status = resp.status()
       let resp_ok = resp.ok()
       let resp_header = resp.headers().get("x-resp").unwrap_or("")
-      let resp_json = @runtime.js_val_to_json(resp.json())
+      let resp_json = @cf_sys.js_to_json_lossy(resp.json())
       let resp_clone_text = resp_clone.text()
 
       let rnew = @cf_sys.Response::new(
@@ -579,13 +575,13 @@ pub async fn fetch(
     "/fetch-target" => @http.Response::json({ "fetched": true })
     "/global-fetch" => {
       let resp = @cf_sys.fetch("http://example.com/fetch-target")
-      let data = @runtime.js_val_to_json(resp.json())
+      let data = @cf_sys.js_to_json_lossy(resp.json())
       let req = @cf_sys.Request::new(
         @cf_sys.js_from_string("http://example.com/fetch-target"),
         init=@cf_sys.RequestInit::new(method_="GET"),
       )
       let resp2 = @cf_sys.fetch_request(req)
-      let data2 = @runtime.js_val_to_json(resp2.json())
+      let data2 = @cf_sys.js_to_json_lossy(resp2.json())
       @http.Response::json({ "resp": data, "resp2": data2 })
     }
     "/crypto" => {
@@ -634,7 +630,7 @@ pub async fn fetch(
       )
       cache.put(req.as_js_value(), resp)
       let matched = match cache.match_(req.as_js_value()) {
-        Some(r) => @runtime.js_val_to_json(r.json())
+        Some(r) => @cf_sys.js_to_json_lossy(r.json())
         None => Json::null()
       }
       let deleted = cache.delete(req.as_js_value())
@@ -659,7 +655,7 @@ pub async fn fetch(
       )
       cache.put_url(url, response)
       let matched = match cache.match_url(url) {
-        Some(r) => @runtime.js_val_to_json(r.json())
+        Some(r) => @cf_sys.js_to_json_lossy(r.json())
         None => Json::null()
       }
       let deleted = cache.delete_url(url)
@@ -687,13 +683,13 @@ pub async fn fetch(
         files=@cf_sys.json_to_js([{ "name": "doc", "blob": "x" }]),
         options=@cf_sys.json_to_js({ "extraHeaders": Json::empty_object() }),
       )
-      let md = @runtime.await_js(md_val)
+      let md = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(md_val))
       @http.Response::json({
         "log_id": log_id,
         "gw_present": gw_present,
-        "run": @runtime.js_val_to_json(run_res),
+        "run": @cf_sys.js_to_json_lossy(run_res),
         "models": Json::array(models.map(fn(m) { { "id": m.id } })),
-        "markdown": @runtime.js_val_to_json(md),
+        "markdown": @cf_sys.js_to_json_lossy(md),
       })
     }
     "/vectorize" => {
@@ -742,8 +738,8 @@ pub async fn fetch(
         options=@cf_sys.QueueSendBatchOptions::new(delay_seconds=1.0),
       )
       @http.Response::json({
-        "sent": { "metadata": @runtime.js_val_to_json(sent.metadata) },
-        "batch": { "metadata": @runtime.js_val_to_json(batch.metadata) },
+        "sent": { "metadata": @cf_sys.js_to_json_lossy(sent.metadata) },
+        "batch": { "metadata": @cf_sys.js_to_json_lossy(batch.metadata) },
       })
     }
     "/hyperdrive" => {
@@ -818,7 +814,7 @@ pub async fn fetch(
         ["echo", "hi"],
         options=@cf_sys.json_to_js({ "cwd": "/app" }),
       )
-      let exec_json = @runtime.js_val_to_json(exec_out.as_js_value())
+      let exec_json = @cf_sys.js_to_json_lossy(exec_out.as_js_value())
       let inspected : Json = match c.inspect() {
         Some(info) => {
           let labels_obj : Map[String, Json] = Map([])
@@ -855,8 +851,8 @@ pub async fn fetch(
         @cf_sys.js_from_string("worker-code")
       })
       @http.Response::json({
-        "loaded": @runtime.js_val_to_json(loaded.as_js_value()),
-        "got": @runtime.js_val_to_json(got.as_js_value()),
+        "loaded": @cf_sys.js_to_json_lossy(loaded.as_js_value()),
+        "got": @cf_sys.js_to_json_lossy(got.as_js_value()),
       })
     }
     "/email-message" => {
@@ -1028,7 +1024,7 @@ pub async fn fetch(
       let aws_status = aws_resp.status_code()
 
       @http.Response::json({
-        "ai_search": @runtime.js_val_to_json(ai_search_res),
+        "ai_search": @cf_sys.js_to_json_lossy(ai_search_res),
         "ai_item": {
           "id": ai_item_info.id,
           "status": @cf_sys.js_as_string(ai_item_info.status.to_js_value()),

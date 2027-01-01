@@ -27,7 +27,7 @@ pub fn on_pipeline_transform(
         records,
         metadata,
       )
-      @runtime.json_to_js_val(Json::array(out))
+      @cf_sys.json_to_js_value(Json::array(out))
     })
   })
 }

@@ -35,7 +35,7 @@ extern "js" fn js_console_error_event_data(
 /// Emit a structured info log line via `console.log`.
 pub fn log_info(event : String, data? : Json) -> Unit {
   match data {
-    Some(j) => js_console_log_event_data(event, json_to_js_val(j))
+    Some(j) => js_console_log_event_data(event, @cf_sys.json_to_js_value(j))
     None => js_console_log_event(event)
   }
 }
@@ -44,7 +44,7 @@ pub fn log_info(event : String, data? : Json) -> Unit {
 /// Emit a structured warning log line via `console.warn`.
 pub fn log_warn(event : String, data? : Json) -> Unit {
   match data {
-    Some(j) => js_console_warn_event_data(event, json_to_js_val(j))
+    Some(j) => js_console_warn_event_data(event, @cf_sys.json_to_js_value(j))
     None => js_console_warn_event(event)
   }
 }
@@ -53,7 +53,7 @@ pub fn log_warn(event : String, data? : Json) -> Unit {
 /// Emit a structured error log line via `console.error`.
 pub fn log_error(event : String, data? : Json) -> Unit {
   match data {
-    Some(j) => js_console_error_event_data(event, json_to_js_val(j))
+    Some(j) => js_console_error_event_data(event, @cf_sys.json_to_js_value(j))
     None => js_console_error_event(event)
   }
 }

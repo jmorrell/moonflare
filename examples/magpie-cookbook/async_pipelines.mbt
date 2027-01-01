@@ -118,7 +118,7 @@ pub async fn EnrichArticleWorkflow::run(
             options=@cf.R2PutOptions::new(
               http_metadata=@cf.R2HTTPMetadata::new(
                 content_type="text/html; charset=utf-8",
-              ).to_js_value(),
+              ),
             ),
           )
         {
@@ -358,8 +358,7 @@ pub async fn ResizeImage::fetch(
           ),
         )
       let ct = out.content_type()
-      let stream = @http.ReadableStream::from_cf_sys(out.image())
-      @http.Response::stream(stream, content_type=ct, headers=[
+      @http.Response::stream(out.image(), content_type=ct, headers=[
         ("cache-control", "public, max-age=86400"),
       ])
     }

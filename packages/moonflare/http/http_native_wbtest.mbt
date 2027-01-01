@@ -1,13 +1,15 @@
 ///|
-async test "ReadableStream from_bytes read, read_all, and cancel on js" {
+async test "ReadableStream from_bytes read_bytes, read_all, and cancel on js" {
   let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
-  let first = s1.read() catch { _ => None }
+  let reader = s1.default_reader()
+  let first = reader.read_bytes() catch { _ => None }
   match first {
     Some(bytes) => assert_eq(@runtime.decode_utf8_lossy(bytes), "chunk")
     None => assert_true(false)
   }
-  let eof = s1.read() catch { _ => None }
+  let eof = reader.read_bytes() catch { _ => None }
   assert_true(eof is None)
+  reader.release_lock()
   let s2 = ReadableStream::from_bytes(@runtime.encode_utf8("streamed"))
   let all = s2.read_all() catch { _ => b"" }
   assert_eq(@runtime.decode_utf8_lossy(all), "streamed")
@@ -15,8 +17,8 @@ async test "ReadableStream from_bytes read, read_all, and cancel on js" {
   s3.cancel() catch {
     _ => ()
   }
-  let after_cancel = s3.read() catch { _ => None }
-  assert_true(after_cancel is None)
+  let after_cancel = s3.read_all() catch { _ => b"" }
+  assert_eq(after_cancel, b"")
 }
 
 ///|
@@ -52,7 +54,7 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
   assert_eq(resp.header("cache-control"), Some("no-cache"))
   match resp.stream_js() {
     Some(raw) => {
-      let stream = ReadableStream::from_js(raw)
+      let stream = ReadableStream::from_js_value(raw)
       let all = stream.read_all() catch { _ => b"" }
       assert_eq(
         @runtime.decode_utf8_lossy(all),
@@ -69,7 +71,9 @@ async test "buffered Response::stream preserves bytes on js" {
   let resp = Response::stream(ReadableStream::from_bytes(bytes))
   match resp.stream_js() {
     Some(raw) => {
-      let all = ReadableStream::from_js(raw).read_all() catch { _ => b"" }
+      let all = ReadableStream::from_js_value(raw).read_all() catch {
+        _ => b""
+      }
       assert_eq(all, bytes)
     }
     None => assert_true(false)
@@ -270,19 +274,16 @@ extern "js" fn js_mock_request_with_full_cf() -> @cf_sys.JsValue =
   #| })
 
 ///|
-test "Request::cf decodes IncomingRequestCfProperties directly with zero JSON.stringify and Url uses @cf_sys.URL" {
+test "Request::cf returns IncomingRequestCfProperties directly with zero JSON.stringify and Url uses @cf_sys.URL" {
   let req = Request::from_js(js_mock_request_with_full_cf())
   let cf = req.cf()
   assert_eq(cf.colo, Some("YVR"))
   assert_eq(cf.country, Some("CA"))
-  assert_eq(cf.continent, Some("NA"))
-  assert_eq(cf.asn, Some(852))
+  assert_eq(cf.continent, Some(@cf_sys.ContinentCode::NA))
+  assert_eq(cf.asn, Some(852.0))
   assert_eq(cf.as_organization, Some("TELUS"))
   assert_eq(cf.http_protocol, Some("HTTP/2"))
   assert_eq(cf.tls_version, Some("TLSv1.3"))
-  let incoming = cf.as_incoming()
-  assert_eq(incoming.colo, Some("YVR"))
-  assert_eq(incoming.continent, Some(@cf_sys.ContinentCode::NA))
   assert_eq(req.url.raw_url().pathname(), "/cf")
   assert_eq(req.query_all("k"), ["1", "2"])
 }
@@ -298,20 +299,21 @@ extern "js" fn js_mock_request_with_minimal_cf() -> @cf_sys.JsValue =
   #| })
 
 ///|
-test "CfProperties::as_incoming succeeds on minimal partial cf object without raising CfError" {
+test "Request::cf succeeds on minimal partial cf object and null cf without raising" {
   let req = Request::from_js(js_mock_request_with_minimal_cf())
   let cf = req.cf()
   assert_eq(cf.colo, Some("SFO"))
   assert_eq(cf.http_protocol, None)
   assert_eq(cf.tls_version, None)
-  let incoming = cf.as_incoming()
-  assert_eq(incoming.colo, Some("SFO"))
-  assert_eq(incoming.http_protocol, None)
-  assert_eq(incoming.tls_version, None)
-  assert_eq(incoming.bot_management is None, true)
-  assert_eq(incoming.client_trust_score, None)
-  assert_eq(incoming.tls_client_auth is None, true)
-  assert_eq(incoming.edge_request_keep_alive_status, None)
+  assert_eq(cf.bot_management is None, true)
+  assert_eq(cf.client_trust_score, None)
+  assert_eq(cf.tls_client_auth is None, true)
+  assert_eq(cf.edge_request_keep_alive_status, None)
+
+  let null_req = Request::from_js(js_mock_request_null_headers())
+  let empty_cf = null_req.cf()
+  assert_eq(empty_cf.colo, None)
+  assert_eq(empty_cf.country, None)
 }
 
 ///|
@@ -513,13 +515,13 @@ async test "M7: Request::with_pathname shares body_state and caches with parent"
 ///|
 async test "H1: JS throw after await inside run_js_promise rejects cleanly instead of hanging" {
   let p = @runtime.run_js_promise(async fn() {
-    let _ = @runtime.await_js(js_resolved_promise())
+    let _ = @cf_sys.await_promise(js_resolved_promise())
     js_throw_raw("post-await-boom")
     @cf_sys.js_undefined()
   })
   let err_msg : Ref[String?] = { val: None }
   let _ = try {
-    let _ = @runtime.await_js(p)
+    let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(p))
     ()
   } catch {
     err => err_msg.val = Some(err.message())
@@ -528,7 +530,7 @@ async test "H1: JS throw after await inside run_js_promise rejects cleanly inste
 }
 
 ///|
-extern "js" fn js_resolved_promise() -> @cf_sys.JsValue =
+extern "js" fn js_resolved_promise() -> @cf_sys.JsPromise =
   #| () => Promise.resolve(1)
 
 ///|
