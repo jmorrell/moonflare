@@ -32,18 +32,16 @@
 }
 
 /* Custom HeroEclipse replaces Starlight's default hero on the splash homepage */
+html[data-has-hero] body {
+  overflow-x: clip;
+}
+
 [data-has-hero] .hero {
   display: none;
 }
 
 [data-has-hero] .content-panel {
-  padding-top: 1.5rem;
-}
-
-@media (max-width: 50rem) {
-  [data-has-hero] .content-panel {
-    padding-top: 1rem;
-  }
+  padding-top: 0;
 }
 
 [data-has-hero] .sl-markdown-content {
