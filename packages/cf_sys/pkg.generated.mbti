@@ -2596,6 +2596,7 @@ pub fn SqlQuery::append(Self, Self) -> Unit
 pub fn SqlQuery::new() -> Self
 pub fn SqlQuery::params(Self) -> Array[SqlValue]
 pub fn SqlQuery::sql(Self) -> String
+pub fn SqlQuery::validate(Self) -> Unit raise CfError
 pub fn[T : ToSqlValue] SqlQuery::write_in(Self, Array[T]) -> Unit
 pub fn SqlQuery::write_raw(Self, String) -> Unit
 pub fn SqlQuery::write_string(Self, String) -> Unit

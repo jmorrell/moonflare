@@ -153,11 +153,90 @@ pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
 struct SqlQuery {
   buf : StringBuilder
   params : Array[SqlValue]
+  mut in_single_quote : Bool
+  mut in_line_comment : Bool
+  mut in_block_comment : Bool
+  mut invalid_reason : String?
 }
 
 ///|
 pub fn SqlQuery::new() -> SqlQuery {
-  { buf: StringBuilder(), params: [] }
+  {
+    buf: StringBuilder(),
+    params: [],
+    in_single_quote: false,
+    in_line_comment: false,
+    in_block_comment: false,
+    invalid_reason: None,
+  }
+}
+
+///|
+fn SqlQuery::scan_sql(self : SqlQuery, s : String) -> Unit {
+  let len = s.length()
+  let mut i = 0
+  while i < len {
+    let ch = s[i]
+    if self.in_line_comment {
+      if ch == '\n' {
+        self.in_line_comment = false
+      }
+      i = i + 1
+    } else if self.in_block_comment {
+      if ch == '*' && i + 1 < len && s[i + 1] == '/' {
+        self.in_block_comment = false
+        i = i + 2
+      } else {
+        i = i + 1
+      }
+    } else if self.in_single_quote {
+      if ch == '\'' {
+        self.in_single_quote = false
+      }
+      i = i + 1
+    } else if ch == '\'' {
+      self.in_single_quote = true
+      i = i + 1
+    } else if ch == '-' && i + 1 < len && s[i + 1] == '-' {
+      self.in_line_comment = true
+      i = i + 2
+    } else if ch == '/' && i + 1 < len && s[i + 1] == '*' {
+      self.in_block_comment = true
+      i = i + 2
+    } else {
+      i = i + 1
+    }
+  }
+}
+
+///|
+fn SqlQuery::check_interpolation_context(self : SqlQuery) -> Unit {
+  if self.invalid_reason is Some(_) {
+    return
+  }
+  if self.in_single_quote {
+    self.invalid_reason = Some(
+      "SqlQuery interpolation inside SQL single quotes ('...\\{x}...') creates a literal '?' instead of a bind parameter; build the string outside quotes (e.g. let pattern = \"%\\{term}%\"; q <+ \"LIKE \\{pattern}\")",
+    )
+  } else if self.in_line_comment {
+    self.invalid_reason = Some(
+      "SqlQuery interpolation inside a SQL line comment (-- ...\\{x}) leaves a dangling bind parameter; remove the interpolation from the comment or place it outside the comment",
+    )
+  } else if self.in_block_comment {
+    self.invalid_reason = Some(
+      "SqlQuery interpolation inside a SQL block comment (/* ...\\{x}... */) leaves a dangling bind parameter; remove the interpolation from the comment or place it outside the comment",
+    )
+  }
+}
+
+///|
+/// Validate that no `\{expr}` interpolation occurred inside SQL single quotes
+/// or comments. Raises `CfError` with guidance if the query is invalid.
+pub fn SqlQuery::validate(self : SqlQuery) -> Unit raise CfError {
+  match self.invalid_reason {
+    Some(reason) => raise CfError::from_message(reason)
+    None => ()
+  }
 }
 
 ///|
@@ -175,6 +254,7 @@ pub fn SqlQuery::params(self : SqlQuery) -> Array[SqlValue] {
 ///|
 /// Append literal SQL markup (invoked by MoonBit `<+`).
 pub fn SqlQuery::write_string(self : SqlQuery, s : String) -> Unit {
+  self.scan_sql(s)
   self.buf.write_string(s)
 }
 
@@ -185,6 +265,7 @@ pub fn[T : ToSqlValue] SqlQuery::write_string_interpolation(
   self : SqlQuery,
   value : T,
 ) -> Unit {
+  self.check_interpolation_context()
   self.buf.write_string("?")
   self.params.push(value.to_sql_value())
 }
@@ -193,6 +274,7 @@ pub fn[T : ToSqlValue] SqlQuery::write_string_interpolation(
 /// Explicit escape hatch for appending dynamic trusted SQL identifiers or
 /// clauses verbatim (never pass untrusted user input here).
 pub fn SqlQuery::write_raw(self : SqlQuery, sql : String) -> Unit {
+  self.scan_sql(sql)
   self.buf.write_string(sql)
 }
 
@@ -201,7 +283,18 @@ pub fn SqlQuery::write_raw(self : SqlQuery, sql : String) -> Unit {
 /// parameters) onto `self`, allowing dynamic optional clauses (e.g. `WHERE`
 /// filters) to be composed safely without `write_raw`.
 pub fn SqlQuery::append(self : SqlQuery, other : SqlQuery) -> Unit {
-  self.buf.write_string(other.sql())
+  if self.invalid_reason is None {
+    match other.invalid_reason {
+      Some(reason) => self.invalid_reason = Some(reason)
+      None =>
+        if other.params.length() > 0 {
+          self.check_interpolation_context()
+        }
+    }
+  }
+  let other_sql = other.sql()
+  self.scan_sql(other_sql)
+  self.buf.write_string(other_sql)
   for p in other.params {
     self.params.push(p)
   }
@@ -216,6 +309,7 @@ pub fn[T : ToSqlValue] SqlQuery::write_in(
   self : SqlQuery,
   values : Array[T],
 ) -> Unit {
+  self.check_interpolation_context()
   if values.length() == 0 {
     self.buf.write_string("SELECT NULL WHERE 0")
   } else {
@@ -249,6 +343,7 @@ pub fn D1Database::prepare_query(
   self : D1Database,
   q : SqlQuery,
 ) -> D1PreparedStatement raise CfError {
+  q.validate()
   let stmt = self.prepare(q.sql())
   if q.params.length() > 0 {
     stmt.bind_typed(q.params)
@@ -263,6 +358,7 @@ pub async fn D1Database::query(
   self : D1Database,
   q : SqlQuery,
 ) -> D1Result raise CfError {
+  q.validate()
   self.prepare_query(q).all()
 }
 
@@ -272,6 +368,7 @@ pub async fn[T : @json.FromJson] D1Database::query_as(
   self : D1Database,
   q : SqlQuery,
 ) -> Array[T] raise Error {
+  q.validate()
   self.query(q).rows_as()
 }
 
@@ -281,6 +378,7 @@ pub async fn[T : @json.FromJson] D1Database::first_as(
   self : D1Database,
   q : SqlQuery,
 ) -> T? raise Error {
+  q.validate()
   self.prepare_query(q).first_as()
 }
 
@@ -290,5 +388,6 @@ pub async fn D1Database::run_query(
   self : D1Database,
   q : SqlQuery,
 ) -> D1Result raise CfError {
+  q.validate()
   self.prepare_query(q).run()
 }

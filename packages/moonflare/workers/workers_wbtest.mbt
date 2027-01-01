@@ -793,6 +793,55 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
 }
 
 ///|
+test "DO SqlStorage rejects SqlQuery interpolation in quotes and comments while allowing escaped quotes and comment apostrophes" {
+  let ctx = DurableObjectContext::from_js_state(
+    "SqlQuoteGuardDo",
+    js_make_sql_stub_state(),
+  )
+  let term = "moon"
+  let id = 42
+
+  let q_like = SqlQuery::new()
+  q_like <+ "SELECT * FROM items WHERE title LIKE '%\{term}%'"
+  let err_exec : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = ctx.storage.sql.exec_query(q_like)
+    ()
+  } catch {
+    err => err_exec.val = Some(err.message())
+  }
+  assert_true(err_exec.val.unwrap_or("").contains("single quotes"))
+
+  let err_raw : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = ctx.storage.sql.exec_query_raw(q_like)
+    ()
+  } catch {
+    err => err_raw.val = Some(err.message())
+  }
+  assert_true(err_raw.val.unwrap_or("").contains("single quotes"))
+
+  let q_comment = SqlQuery::new()
+  q_comment <+ "SELECT * FROM items -- \{id}"
+  let err_comment : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = ctx.storage.sql.exec_query(q_comment)
+    ()
+  } catch {
+    err => err_comment.val = Some(err.message())
+  }
+  assert_true(err_comment.val.unwrap_or("").contains("line comment"))
+
+  let q_escaped = SqlQuery::new()
+  q_escaped <+ "SELECT * FROM items WHERE name = 'O''Brien' AND id = \{id}"
+  let _ = ctx.storage.sql.exec_query(q_escaped)
+
+  let q_comment_ok = SqlQuery::new()
+  q_comment_ok <+ "SELECT * FROM items -- user's rows\n/* user's rows */ WHERE id = \{id}"
+  let _ = ctx.storage.sql.exec_query_raw(q_comment_ok)
+}
+
+///|
 extern "js" fn js_throw_in_wf(msg : String) -> Unit =
   #| (msg) => { throw new Error(msg); }
 

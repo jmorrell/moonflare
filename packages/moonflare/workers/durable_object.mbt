@@ -755,6 +755,7 @@ pub fn SqlStorage::exec_query(
   self : SqlStorage,
   q : @cf_sys.SqlQuery,
 ) -> SqlStorageResult raise @cf_sys.CfError {
+  q.validate()
   let js_params = sql_values_to_js_array(q.params())
   self.exec_objects(q.sql(), js_params)
 }
@@ -767,6 +768,7 @@ pub fn SqlStorage::exec_query_raw(
   self : SqlStorage,
   q : @cf_sys.SqlQuery,
 ) -> SqlStorageRawResult raise @cf_sys.CfError {
+  q.validate()
   self.exec_raw(q.sql(), params=q.params())
 }
 

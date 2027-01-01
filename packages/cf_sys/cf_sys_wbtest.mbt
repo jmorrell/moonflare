@@ -1325,3 +1325,171 @@ async test "Workflow::create_value serializes ToJson params without json_to_js" 
     } : Json),
   )
 }
+
+///|
+async test "SqlQuery::validate catches interpolations in single quotes and comments while allowing escaped quotes and comment apostrophes" {
+  let term = "moon"
+  let id = 7
+
+  // 1. Single-quote interpolation fails with clear guidance
+  let q_like = SqlQuery::new()
+  q_like <+ "SELECT id, name FROM users WHERE title LIKE '%\{term}%'"
+  let like_err : Ref[String?] = { val: None }
+  let _ = try {
+    q_like.validate()
+    ()
+  } catch {
+    CfError(msg, ..) => like_err.val = Some(msg)
+  }
+  match like_err.val {
+    Some(msg) => {
+      assert_true(msg.contains("single quotes"))
+      assert_true(msg.contains("LIKE"))
+      assert_true(msg.contains("pattern"))
+    }
+    None => fail("expected CfError for interpolation inside single quotes")
+  }
+
+  // Same rejection through D1 helpers
+  let db = D1Database::from_js_value(test_make_mock_d1())
+  let d1_prep_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = db.prepare_query(q_like)
+    ()
+  } catch {
+    CfError(msg, ..) => d1_prep_err.val = Some(msg)
+  }
+  assert_true(d1_prep_err.val.unwrap_or("").contains("single quotes"))
+
+  let d1_query_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = db.query(q_like)
+    ()
+  } catch {
+    CfError(msg, ..) => d1_query_err.val = Some(msg)
+  }
+  assert_true(d1_query_err.val.unwrap_or("").contains("single quotes"))
+
+  let d1_query_as_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ : Array[TestRecord] = db.query_as(q_like)
+    ()
+  } catch {
+    err => d1_query_as_err.val = Some("\{err}")
+  }
+  assert_true(d1_query_as_err.val.unwrap_or("").contains("single quotes"))
+
+  let d1_first_as_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ : TestRecord? = db.first_as(q_like)
+    ()
+  } catch {
+    err => d1_first_as_err.val = Some("\{err}")
+  }
+  assert_true(d1_first_as_err.val.unwrap_or("").contains("single quotes"))
+
+  let d1_run_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = db.run_query(q_like)
+    ()
+  } catch {
+    CfError(msg, ..) => d1_run_err.val = Some(msg)
+  }
+  assert_true(d1_run_err.val.unwrap_or("").contains("single quotes"))
+
+  // 2. write_in inside single quotes fails (both non-empty and empty)
+  let q_in = SqlQuery::new()
+  q_in <+ "SELECT id FROM users WHERE id IN ('\{q => q.write_in([1, 2])}')"
+  let in_err : Ref[Bool] = { val: false }
+  let _ = try {
+    q_in.validate()
+    ()
+  } catch {
+    CfError(_, ..) => in_err.val = true
+  }
+  assert_true(in_err.val)
+
+  let q_in_empty = SqlQuery::new()
+  let empty_ids : Array[Int] = []
+  q_in_empty <+ "SELECT id FROM users WHERE id IN ('\{q => q.write_in(empty_ids)}')"
+  let in_empty_err : Ref[Bool] = { val: false }
+  let _ = try {
+    q_in_empty.validate()
+    ()
+  } catch {
+    CfError(_, ..) => in_empty_err.val = true
+  }
+  assert_true(in_empty_err.val)
+
+  // 3. Escaped single quotes stay balanced
+  let q_escaped = SqlQuery::new()
+  q_escaped <+ "SELECT id, name FROM users WHERE name = 'O''Brien' AND id = \{id}"
+  q_escaped.validate()
+  let _ = db.prepare_query(q_escaped)
+
+  // 4. Apostrophes inside line and block comments do NOT toggle quote state
+  let q_line_comment_ok = SqlQuery::new()
+  q_line_comment_ok <+ "SELECT id, name FROM users -- user's rows\nWHERE id = \{id}"
+  q_line_comment_ok.validate()
+  let _ = db.prepare_query(q_line_comment_ok)
+
+  let q_block_comment_ok = SqlQuery::new()
+  q_block_comment_ok <+ "SELECT id, name FROM users /* user's rows */ WHERE id = \{id}"
+  q_block_comment_ok.validate()
+  let _ = db.prepare_query(q_block_comment_ok)
+
+  // 5. Comment delimiters inside single quotes do NOT start comments
+  let q_delim_in_str = SqlQuery::new()
+  q_delim_in_str <+ "SELECT id, name FROM users WHERE url = 'https://a--b/*c*/' AND id = \{id}"
+  q_delim_in_str.validate()
+
+  // 6. Interpolation inside line or block comments raises CfError
+  let q_in_line_comment = SqlQuery::new()
+  q_in_line_comment <+ "SELECT id FROM users -- \{id}"
+  let line_err : Ref[String?] = { val: None }
+  let _ = try {
+    q_in_line_comment.validate()
+    ()
+  } catch {
+    CfError(msg, ..) => line_err.val = Some(msg)
+  }
+  assert_true(line_err.val.unwrap_or("").contains("line comment"))
+
+  let q_in_block_comment = SqlQuery::new()
+  q_in_block_comment <+ "SELECT id FROM users /* \{id} */"
+  let block_err : Ref[String?] = { val: None }
+  let _ = try {
+    q_in_block_comment.validate()
+    ()
+  } catch {
+    CfError(msg, ..) => block_err.val = Some(msg)
+  }
+  assert_true(block_err.val.unwrap_or("").contains("block comment"))
+
+  // 7. append propagates invalid_reason and tracks open quote/comment state
+  let q_base = SqlQuery::new()
+  q_base <+ "SELECT id FROM users WHERE 1 = 1 "
+  q_base.append(q_like)
+  let append_invalid : Ref[Bool] = { val: false }
+  let _ = try {
+    q_base.validate()
+    ()
+  } catch {
+    CfError(_, ..) => append_invalid.val = true
+  }
+  assert_true(append_invalid.val)
+
+  let q_open_quote = SqlQuery::new()
+  q_open_quote.write_raw("SELECT id FROM users WHERE title LIKE '%")
+  let q_part = SqlQuery::new()
+  q_part <+ "\{term}"
+  q_open_quote.append(q_part)
+  let append_into_quote : Ref[String?] = { val: None }
+  let _ = try {
+    q_open_quote.validate()
+    ()
+  } catch {
+    CfError(msg, ..) => append_into_quote.val = Some(msg)
+  }
+  assert_true(append_into_quote.val.unwrap_or("").contains("single quotes"))
+}
