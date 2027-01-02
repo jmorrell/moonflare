@@ -31,9 +31,9 @@ Moonflare compiles MoonBit to JavaScript for Cloudflare Workers, calling V8's We
 
 ## Layer 1: Auto-generated FFI (`jmorrell/cf_sys`)
 
-`packages/cf_sys/` is the standalone, low-level JavaScript FFI layer generated directly from Cloudflare's `@cloudflare/workers-types` and `@cloudflare/config` by `tools/cf-sys-gen/generate.ts`.
+`@cf_sys` (`jmorrell/cf_sys`) is the standalone low-level JavaScript FFI package generated directly from Cloudflare's `@cloudflare/workers-types` and `@cloudflare/config` definitions. In Worker code you normally use it through `@cf` (`jmorrell/moonflare/cf`), which re-exports its public surface.
 
-Verified generator counts (`npm run check:cf-sys-gen`):
+Verified generator counts:
 
 | Surface | Count | Notes |
 | :--- | ---: | :--- |
@@ -45,7 +45,7 @@ Verified generator counts (`npm run check:cf-sys-gen`):
 
 `jmorrell/cf_sys` depends only on `moonbitlang/core/json` and `moonbitlang/core/string` — it has **zero dependency on Moonflare**. Third-party MoonBit libraries can depend on `jmorrell/cf_sys` directly and share identical types with Moonflare Workers via `@cf`.
 
-CI runs `npm run check:cf-sys-gen` to type-check the generator and confirm checked-in generated files are strictly up to date. Alongside generated bindings, `cf_sys` ships small handwritten core modules:
+Generated bindings are checked against upstream definitions in CI. Alongside generated bindings, `@cf_sys` includes small handwritten core modules:
 
 - **`core.mbt`**: `CfError` preserving JS error metadata (`name`, `stack`, `retryable`, `overloaded`, `cause`, and `raw`).
 - **`sql.mbt`**: `SqlQuery` (`<+` string-builder template), `ToSqlValue`, `decode_sql_row`, and IEEE-754 safe-integer checks for D1 and Durable Object SQLite.
@@ -75,16 +75,16 @@ Each layer exists for a specific reason:
 
 ## Layer 3: Build & codegen pipeline (`moonflare/vite`)
 
-The single `moonflare()` Vite plugin (`vite-plugin/index.mjs`) integrates MoonBit with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin`:
+The single `moonflare()` Vite plugin from `moonflare/vite` integrates MoonBit with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin`:
 
-1. **Config loading**: Loads `cloudflare.config.ts` through `@cloudflare/config` (`vite-plugin/config-loader.mjs`).
+1. **Config loading**: Loads `cloudflare.config.ts` through `@cloudflare/config`.
 2. **`.mbti` interface scanning**: Reads `pkg.generated.mbti` (enriching resolved type names while treating `.mbt` source as authoritative so deleted symbols never leak) to discover top-level handlers (`fetch`, `scheduled`, `queue`, `tail`, `email`, `register`) and exported structs implementing `DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, or `PipelineTransformationEntrypoint`.
 3. **Typed codegen**: Writes `src/moonflare.generated.mbt` containing:
    - `AppEnv` (implementing `@workers.FromEnv`) with typed accessors for every configured binding and var.
    - `AppExports` for loopback `ctx.exports` access.
    - Typed `<Name>Namespace`, `<Name>Stub`, and `<Name>Client` RPC wrappers generated from discovered method signatures.
 4. **Static validation & lints**: Validates `cloudflare.config.ts` exports against discovered structs and runs the 5 build-time static lint checks (`sql-quote-interpolation`, `no-unwrap-panic`, `unknown-binding`, `router-in-fetch`, `unsafe-html-href`). See [Package & Namespace Reference](/moonflare/reference/packages/#build-time-lint-rules).
-5. **Native V8 entrypoint emission**: Compiles MoonBit packages with `--target js`, emits a minimal wrapper over `runtime-js/native-js-worker.mjs`, and imports only the `cloudflare:*` built-ins actually used by the Worker (`cloudflare:workers`, `cloudflare:email`, `cloudflare:durable-objects`, `cloudflare:workflows`, `cloudflare:pipelines`).
+5. **Native V8 entrypoint emission**: Compiles MoonBit packages with `--target js`, emits a minimal wrapper over Moonflare's lightweight JS Worker entrypoint, and imports only the `cloudflare:*` built-ins actually used by the Worker (`cloudflare:workers`, `cloudflare:email`, `cloudflare:durable-objects`, `cloudflare:workflows`, `cloudflare:pipelines`).
 6. **Sourcemap chaining**: Feeds MoonBit's `.mbt -> .js` sourcemap into Vite/Rolldown so final Worker `.js.map` files map runtime stack traces back to `.mbt` lines.
 7. **Cloudflare handoff**: `@cloudflare/vite-plugin` bundles and runs the emitted module inside `workerd` for `cf dev`, `@cloudflare/vitest-plugin`, and `cf deploy`.
 

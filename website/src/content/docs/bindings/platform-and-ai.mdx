@@ -364,7 +364,7 @@ pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
 | Federated Credentials | `@cf.AwsCredentialBinding`, `FederatedCredentialBinding` | `fetch`, `handle` / `handle_response` (AWS) | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 | mTLS & Workers VPC | `@cf.Fetcher` | `fetch`, `fetch_url` (`mtlsCertificate`, `vpcService`, `vpcNetwork`) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/), [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) |
 
-Full signatures for every type are in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+Full signatures for every type are in [`@cf_sys` interface on GitHub](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
 
 ## Next steps
 
