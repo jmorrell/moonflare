@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare_examples/verified-auth/policy"
+
+// Values
+pub fn authorize(Actor, Action, Resource) -> Bool
+
+pub fn evaluate(Actor, Action, Resource) -> Decision
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum Action {
+  Read
+  Write
+  Delete
+  ManageBilling
+}
+
+pub(all) struct Actor {
+  tenant_id : Int32
+  role : Role
+  revoked : Bool
+  read_only : Bool
+  delegated_tenant_id : Int32?
+}
+
+#derive(Eq)
+pub(all) enum Decision {
+  Allow
+  Deny(DenyReason)
+}
+
+#derive(Eq)
+pub(all) enum DenyReason {
+  RevokedActor
+  ReadOnlyToken
+  CrossTenantDenied
+  BillingRequiresAdmin
+  ResourceLocked
+  ResourceArchived
+  InsufficientRole
+}
+pub fn DenyReason::code(Self) -> String
+pub fn DenyReason::message(Self) -> String
+
+pub(all) struct Resource {
+  tenant_id : Int32
+  public_read : Bool
+  archived : Bool
+  locked : Bool
+}
+
+#derive(Eq)
+pub(all) enum Role {
+  Viewer
+  Editor
+  Admin
+  SuperAdmin
+}
+
+// Type aliases
+
+// Traits

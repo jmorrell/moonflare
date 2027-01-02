@@ -1,0 +1,148 @@
+predicate is_super_admin(role : Role) {
+  match role {
+    SuperAdmin => true
+    Viewer => false
+    Editor => false
+    Admin => false
+  }
+}
+
+predicate is_admin_or_above(role : Role) {
+  match role {
+    Admin => true
+    SuperAdmin => true
+    Viewer => false
+    Editor => false
+  }
+}
+
+predicate is_viewer(role : Role) {
+  match role {
+    Viewer => true
+    Editor => false
+    Admin => false
+    SuperAdmin => false
+  }
+}
+
+predicate is_editor(role : Role) {
+  match role {
+    Editor => true
+    Viewer => false
+    Admin => false
+    SuperAdmin => false
+  }
+}
+
+predicate is_read(action : Action) {
+  match action {
+    Read => true
+    Write => false
+    Delete => false
+    ManageBilling => false
+  }
+}
+
+predicate is_write(action : Action) {
+  match action {
+    Write => true
+    Read => false
+    Delete => false
+    ManageBilling => false
+  }
+}
+
+predicate is_delete(action : Action) {
+  match action {
+    Delete => true
+    Read => false
+    Write => false
+    ManageBilling => false
+  }
+}
+
+predicate is_billing(action : Action) {
+  match action {
+    ManageBilling => true
+    Read => false
+    Write => false
+    Delete => false
+  }
+}
+
+predicate is_mutation(action : Action) {
+  match action {
+    Read => false
+    Write => true
+    Delete => true
+    ManageBilling => true
+  }
+}
+
+predicate is_write_or_delete(action : Action) {
+  match action {
+    Write => true
+    Delete => true
+    Read => false
+    ManageBilling => false
+  }
+}
+
+predicate is_delegated_to(actor : Actor, target_tenant_id : Int32) {
+  match actor.delegated_tenant_id {
+    Some(delegated_id) => delegated_id == target_tenant_id
+    None => false
+  }
+}
+
+predicate is_allowed(decision : Decision) {
+  match decision {
+    Allow => true
+    Deny(_) => false
+  }
+}
+
+// Core security invariants required whenever access is granted.
+predicate allowed_invariants(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+) {
+  // 1. Revocation invariant: revoked actors are never authorized (even SuperAdmin or public reads).
+  !actor.revoked &&
+  // 2. Read-only token invariant: read-only keys may never mutate state.
+  (!(actor.read_only && is_mutation(action))) &&
+  // 3. Tenant isolation invariant: non-SuperAdmin may never mutate another tenant's resource.
+  (!(!is_super_admin(actor.role) && is_mutation(action) && actor.tenant_id != resource.tenant_id)) &&
+  // 4. Cross-tenant read invariant: non-SuperAdmin cross-tenant reads require public_read or matching delegation.
+  ((!is_super_admin(actor.role) && is_read(action) && actor.tenant_id != resource.tenant_id) →
+    (resource.public_read || is_delegated_to(actor, resource.tenant_id))) &&
+  // 5. Billing guard: ManageBilling requires Admin or SuperAdmin.
+  (is_billing(action) → is_admin_or_above(actor.role)) &&
+  // 6. Locked resource guard: non-SuperAdmin cannot Write or Delete a locked resource.
+  (!(resource.locked && !is_super_admin(actor.role) && is_write_or_delete(action))) &&
+  // 7. Archived resource guard: non-SuperAdmin cannot Write to an archived resource.
+  (!(resource.archived && !is_super_admin(actor.role) && is_write(action))) &&
+  // 8. Least privilege for Viewer: Viewers can never mutate.
+  (!(is_viewer(actor.role) && is_mutation(action))) &&
+  // 9. Least privilege for Editor: Editors can never delete.
+  (!(is_editor(actor.role) && is_delete(action)))
+}
+
+predicate auth_decision_ok(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+  result : Decision,
+) {
+  is_allowed(result) → allowed_invariants(actor, action, resource)
+}
+
+predicate auth_ok(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+  result : Bool,
+) {
+  result → allowed_invariants(actor, action, resource)
+}
