@@ -1975,3 +1975,579 @@ async test "Tracing::start_active_span_async returns Promise and ends span after
   assert_eq(js_as_bool(js_object_get(js_array_get(spans, 2), "ended")), true)
   assert_eq(js_as_int(js_object_get(js_array_get(spans, 2), "endCount")), 1)
 }
+
+///|
+extern "js" fn test_mutate_buffer(buf : JsValue) -> Unit =
+  #| (buf) => { if (buf && buf.length > 0) buf[0] = 0xff; }
+
+///|
+async test "Wave 2A-1: WebCrypto BufferSource, timing_safe_equal, random_bytes, and typed params" {
+  let c = crypto()
+  let subtle = c.subtle()
+
+  // BufferSource copies Bytes/BytesView so JS mutation never alters immutable Bytes
+  let src : Bytes = b"hello-world"
+  let js_copy = BufferSource::to_js_buffer(src)
+  test_mutate_buffer(js_copy)
+  assert_eq(src[0], b'h')
+  let view : BytesView = src[0:5]
+  let view_copy = BufferSource::to_js_buffer(view)
+  test_mutate_buffer(view_copy)
+  assert_eq(src[0], b'h')
+
+  // Bytes & BytesView accepted directly on digest, import_key, sign, verify
+  let d_bytes = subtle.digest("SHA-256", src)
+  let d_view = subtle.digest("SHA-256", src[:])
+  assert_eq(d_bytes, d_view)
+
+  let hmac_key = subtle.import_key(
+    "raw",
+    b"super-secret-key",
+    ({ "name": "HMAC", "hash": "SHA-256" } : Json),
+    false,
+    ["sign", "verify"],
+  )
+  let sig = subtle.sign("HMAC", hmac_key, src)
+  assert_eq(subtle.verify("HMAC", hmac_key, sig, src[:]), true)
+
+  // timing_safe_equal returns false on differing lengths instead of throwing RangeError
+  // (Install Node-compatible mock only if runtime SubtleCrypto lacks timingSafeEqual)
+  let tse_mock = test_make_timing_safe_equal_mock()
+  assert_eq(tse_mock.timing_safe_equal(b"abc", b"abc"), true)
+  assert_eq(tse_mock.timing_safe_equal(b"abc", b"abd"), false)
+  assert_eq(tse_mock.timing_safe_equal(b"abc", b"abcd"), false)
+  assert_eq(tse_mock.timing_safe_equal(b"short", b"longer-slice"[0:5]), false)
+  assert_eq(tse_mock.timing_safe_equal(b"longe", b"longer-slice"[0:5]), true)
+
+  // Crypto::random_bytes (including 0 and > 65536 chunking)
+  assert_eq(c.random_bytes(0).length(), 0)
+  assert_eq(c.random_bytes(32).length(), 32)
+  assert_eq(c.random_bytes(70000).length(), 70000)
+  let neg_res : Result[Bytes, CfError] = Ok(c.random_bytes(-1)) catch {
+    e => Err(e)
+  }
+  assert_true(neg_res is Err(_))
+
+  // Typed AesGcmParams round-trip (encrypt / decrypt)
+  let aes_key = CryptoKey::from_js_value(
+    subtle.generate_key(({ "name": "AES-GCM", "length": 256 } : Json), false, [
+      "encrypt", "decrypt",
+    ]),
+  )
+  let iv = c.random_bytes(12)
+  let aes_params = AesGcmParams::new(
+    iv~,
+    additional_data=b"aad-v1",
+    tag_length=128,
+  )
+  let ct = subtle.encrypt(aes_params, aes_key, b"secret-message")
+  let pt = subtle.decrypt(aes_params, aes_key, ct)
+  assert_eq(pt, b"secret-message")
+
+  // Typed Pbkdf2Params
+  let pbkdf2_key = subtle.import_key("raw", b"password", "PBKDF2", false, [
+    "deriveBits",
+  ])
+  let pbkdf2_bits = subtle.derive_bits(
+    Pbkdf2Params::new(salt=b"salt-1234", iterations=1000, hash="SHA-256"),
+    pbkdf2_key,
+    length=256,
+  )
+  assert_eq(pbkdf2_bits.length(), 32)
+
+  // Typed HkdfParams
+  let hkdf_key = subtle.import_key("raw", b"ikm-material", "HKDF", false, [
+    "deriveBits",
+  ])
+  let hkdf_bits = subtle.derive_bits(
+    HkdfParams::new(hash="SHA-256", salt=b"hkdf-salt", info=b"ctx"),
+    hkdf_key,
+    length=256,
+  )
+  assert_eq(hkdf_bits.length(), 32)
+}
+
+///|
+extern "js" fn test_make_timing_safe_equal_mock() -> SubtleCrypto =
+  #| () => ({
+  #|   timingSafeEqual(a, b) {
+  #|     const ua = a instanceof Uint8Array ? a : new Uint8Array(a);
+  #|     const ub = b instanceof Uint8Array ? b : new Uint8Array(b);
+  #|     if (ua.byteLength !== ub.byteLength) {
+  #|       throw new RangeError("Input buffers must have the same byte length");
+  #|     }
+  #|     let diff = 0;
+  #|     for (let i = 0; i < ua.byteLength; i++) diff |= ua[i] ^ ub[i];
+  #|     return diff === 0;
+  #|   },
+  #| })
+
+///|
+test "Wave 2A-1: hex, base64, base64url, parse_int64, and Utf8StreamDecoder" {
+  let raw : Bytes = b"\x00\x0f\xde\xad\xbe\xef\xfb\xff"
+  assert_eq(encode_hex(b""), "")
+  assert_eq(encode_hex(raw), "000fdeadbeeffbff")
+  assert_eq(decode_hex(""), Some(b""))
+  assert_eq(decode_hex("000FDEADBEEFFBFF"), Some(raw))
+  assert_eq(decode_hex("abc"), None)
+  assert_eq(decode_hex("zz"), None)
+
+  assert_eq(encode_base64(b""), "")
+  let b64 = encode_base64(raw)
+  assert_eq(decode_base64(b64), raw)
+  assert_eq(decode_base64(""), b"")
+  let bad_b64 : Result[Bytes, CfError] = Ok(decode_base64("!!!")) catch {
+    e => Err(e)
+  }
+  assert_true(bad_b64 is Err(_))
+
+  let b64u = encode_base64url(raw)
+  assert_false(b64u.contains("="))
+  assert_false(b64u.contains("+"))
+  assert_false(b64u.contains("/"))
+  assert_eq(decode_base64url(b64u), raw)
+  assert_eq(decode_base64url(b64u + "="), raw)
+  let bad_b64u_char : Result[Bytes, CfError] = Ok(decode_base64url("ab+c")) catch {
+    e => Err(e)
+  }
+  assert_true(bad_b64u_char is Err(_))
+  let bad_b64u_len : Result[Bytes, CfError] = Ok(decode_base64url("a")) catch {
+    e => Err(e)
+  }
+  assert_true(bad_b64u_len is Err(_))
+
+  assert_eq(parse_int64("  42  "), Some(42L))
+  assert_eq(parse_int64("-9223372036854775808"), Some(-9223372036854775808L))
+  assert_eq(parse_int64("9223372036854775807"), Some(9223372036854775807L))
+  assert_eq(parse_int64("9223372036854775808"), None)
+  assert_eq(parse_int64(""), None)
+  assert_eq(parse_int64("12x"), None)
+
+  // Streaming UTF-8 decoder handles multi-byte emoji split across chunk boundaries
+  let emoji_bytes = encode_utf8("hi 🚀!")
+  let dec = Utf8StreamDecoder::new()
+  let part1 = dec.decode(emoji_bytes[0:5].to_owned())
+  let part2 = dec.decode(emoji_bytes[5:].to_owned())
+  let tail = dec.flush()
+  assert_eq(part1 + part2 + tail, "hi 🚀!")
+}
+
+///|
+test "Wave 2A-1: SqlValue Bool/Json and PG-aware SqlQuery::scan_sql" {
+  let b_val = SqlValue::Bool(true)
+  assert_eq(b_val.as_bool(), Some(true))
+  assert_eq(SqlValue::Int(1L).as_bool(), None)
+  assert_eq(b_val.to_json(), Json::boolean(true))
+  assert_eq(js_as_double(sql_value_to_js(SqlValue::Bool(true))), 1.0)
+  assert_eq(js_as_double(sql_value_to_js(SqlValue::Bool(false))), 0.0)
+
+  let j_obj : Json = { "ok": true, "n": 3 }
+  let j_val = SqlValue::Json(j_obj)
+  assert_eq(j_val.as_json(), Some(j_obj))
+  assert_eq(SqlValue::Text("{}").as_json(), None)
+  assert_eq(j_val.to_json(), j_obj)
+  assert_eq(js_as_string(sql_value_to_js(j_val)), j_obj.stringify())
+
+  // PG E'...' backslash escapes and $$...$$ / $tag$...$tag$ dollar quotes
+  let q_ok = SqlQuery::new()
+  q_ok <+
+    $|SELECT E'it\\'s fine \\\\', 'can''t break', $$has 'quote' inside$$, $tag$nested $$ 'x' $tag$, $1
+    $|/* outer /* nested */ still comment */
+    $|WHERE id = \{42}
+  q_ok.validate()
+  assert_eq(q_ok.params(), [SqlValue::Int(42L)])
+
+  // Interpolation inside E'...' is rejected
+  let q_bad_e = SqlQuery::new()
+  q_bad_e <+ "SELECT E'bad \\' \{1}'"
+  let e_err : Result[Unit, CfError] = Ok(q_bad_e.validate()) catch {
+    e => Err(e)
+  }
+  assert_true(e_err is Err(_))
+
+  // Interpolation inside $$...$$ is rejected
+  let q_bad_dollar = SqlQuery::new()
+  q_bad_dollar <+ "SELECT $$bad \{1}$$"
+  let d_err : Result[Unit, CfError] = Ok(q_bad_dollar.validate()) catch {
+    e => Err(e)
+  }
+  assert_true(d_err is Err(_))
+
+  // Identifier ending in 'e' followed by normal quote must NOT enter E'...' escape mode
+  let q_ident = SqlQuery::new()
+  q_ident <+ "SELECT name'\\' WHERE id = \{7}"
+  q_ident.validate()
+  assert_eq(q_ident.params(), [SqlValue::Int(7L)])
+
+  // Standalone E'...' MUST enter escape mode so \' does not close the literal
+  let q_escape = SqlQuery::new()
+  q_escape <+ "SELECT E'\\' WHERE id = \{7}"
+  let esc_err : Result[Unit, CfError] = Ok(q_escape.validate()) catch {
+    e => Err(e)
+  }
+  assert_true(esc_err is Err(_))
+}
+
+///|
+extern "js" fn test_with_no_cf_workers(run : () -> Unit) -> Unit =
+  #| (run) => {
+  #|   const prev = globalThis.__mf_cf_workers;
+  #|   delete globalThis.__mf_cf_workers;
+  #|   try { run(); }
+  #|   finally { if (prev !== undefined) globalThis.__mf_cf_workers = prev; }
+  #| }
+
+///|
+extern "js" fn test_make_throwing_span() -> Span =
+  #| () => ({
+  #|   get isTraced() { return true; },
+  #|   setAttribute() { throw new Error("attr boom"); },
+  #|   setAttributes() { throw new Error("attrs boom"); },
+  #|   setStatus() { throw new Error("status boom"); },
+  #|   recordException() { throw new Error("exc boom"); },
+  #|   addEvent() { throw new Error("event boom"); },
+  #|   end() { throw new Error("end boom"); },
+  #| })
+
+///|
+test "Wave 2A-1: infallible no-op tracing() and error-swallowing Span methods" {
+  let err_ref : Ref[Error?] = { val: None, }
+  test_with_no_cf_workers(fn() {
+    let inner : Result[Unit, Error] = Ok(
+      {
+        let tr = tracing() catch { _ => abort("tracing() must not throw") }
+        assert_true(tr.get_active_span() is None)
+        let span = tr.start_span("noop")
+        assert_eq(span.is_traced(), false)
+        span.set_attr("k", "v") catch {
+          _ => ()
+        }
+        span.set_attributes({ "a": 1 }) catch {
+          _ => ()
+        }
+        span.set_status({ code: Ok, message: None, }) catch {
+          _ => ()
+        }
+        span.record_exception("err") catch {
+          _ => ()
+        }
+        span.add_event("evt", attributes={ "x": true })
+        span.end() catch {
+          _ => ()
+        }
+        let out = tr.enter_span("op", fn(s) raise {
+          s.set_attr("hello", "world")
+          42
+        }) catch {
+          _ => abort("no-op enter_span must not throw")
+        }
+        assert_eq(out, 42)
+      },
+    ) catch {
+      e => Err(e)
+    }
+    match inner {
+      Ok(_) => ()
+      Err(e) => err_ref.val = Some(e)
+    }
+  })
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+
+  // Even a throwing JS Span must never propagate errors from telemetry mutators
+  let bad = test_make_throwing_span()
+  bad.set_attr("k", "v")
+  bad.set_attributes({ "a": 1 })
+  bad.set_status({ code: Error, message: Some("x"), })
+  bad.record_exception("boom")
+  bad.add_event("evt", attributes={ "y": 2 })
+  bad.end()
+}
+
+///|
+test "Wave 2A-1: StructuredValue typed accessors and to_json" {
+  let obj : StructuredValue = StructuredValue::Object(
+    Map([
+      ("s", StructuredValue::String("hi")),
+      ("n", StructuredValue::Number(3.5)),
+      ("safe", StructuredValue::Number(42.0)),
+      ("unsafe", StructuredValue::Number(9007199254740993.0)),
+      ("bi", StructuredValue::BigInt(BigInt::from_int64(1234567890123456789L))),
+      ("b", StructuredValue::Bool(true)),
+      ("d", StructuredValue::Date(1700000000000L)),
+      ("raw", StructuredValue::Bytes(b"\x01\x02")),
+      ("arr", StructuredValue::Array([StructuredValue::Number(1.0)])),
+    ]),
+  )
+  assert_eq(obj.get_string("s"), Some("hi"))
+  assert_eq(obj.get_number("n"), Some(3.5))
+  assert_eq(obj.get_int64("safe"), Some(42L))
+  assert_eq(obj.get_int64("unsafe"), None)
+  assert_eq(obj.get_int64("bi"), Some(1234567890123456789L))
+  assert_eq(obj.get_int64("d"), Some(1700000000000L))
+  assert_eq(obj.get_bool("b"), Some(true))
+  assert_eq(obj.get_date("d"), Some(1700000000000L))
+  assert_eq(obj.get_bytes("raw"), Some(b"\x01\x02"))
+  assert_true(obj.get("arr").bind(fn(v) { v.as_array() }) is Some(_))
+  assert_true(obj.as_object() is Some(_))
+  assert_eq(StructuredValue::String("x").as_string(), Some("x"))
+  assert_eq(StructuredValue::Number(2.0).as_number(), Some(2.0))
+  assert_eq(StructuredValue::Bool(false).as_bool(), Some(false))
+  assert_eq(StructuredValue::Bytes(b"z").as_bytes(), Some(b"z"))
+  assert_eq(StructuredValue::Number(1.0 / 0.0).to_json(), Json::null())
+  let j = obj.to_json()
+  guard j is Object(m) else { fail("expected object json") }
+  assert_eq(m.get("s"), Some(Json::string("hi")))
+  assert_eq(m.get("bi"), Some(Json::string("1234567890123456789")))
+  assert_eq(
+    m.get("raw"),
+    Some(Json::array([Json::number(1.0), Json::number(2.0)])),
+  )
+}
+
+///|
+#derive(FromJson, Eq, Debug)
+struct Wave2Meta {
+  tag : String
+  score : Int32
+}
+
+///|
+extern "js" fn test_make_wave2_mocks() -> JsValue =
+  #| () => {
+  #|   const last = {};
+  #|   const makeStmt = (sql) => ({
+  #|     sql,
+  #|     params: [],
+  #|     bind(...vals) { this.params = vals; return this; },
+  #|     async all() {
+  #|       last.sessionAll = { sql, params: this.params };
+  #|       return {
+  #|         results: [{ id: 1, name: "ada" }],
+  #|         success: true,
+  #|         meta: { duration: 1, size_after: 0, rows_read: 1, rows_written: 0, last_row_id: 0, changed_db: false, changes: 0 },
+  #|       };
+  #|     },
+  #|     async first() { last.sessionFirst = { sql, params: this.params }; return { id: 1, name: "ada" }; },
+  #|     async run() {
+  #|       last.sessionRun = { sql, params: this.params };
+  #|       return {
+  #|         results: [],
+  #|         success: true,
+  #|         meta: { duration: 1, size_after: 0, rows_read: 0, rows_written: 1, last_row_id: 1, changed_db: true, changes: 1 },
+  #|       };
+  #|     },
+  #|   });
+  #|   return {
+  #|     last,
+  #|     r2Obj: { size: 4294967296 },
+  #|     kv: {
+  #|       async get(key, opts) { last.kvGet = { key, opts }; return "val"; },
+  #|     },
+  #|     ai: {
+  #|       async run(model, inputs, options) {
+  #|         last.aiRun = { model, inputs, options };
+  #|         return new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("ok")); c.close(); } });
+  #|       },
+  #|     },
+  #|     aiSearch: {
+  #|       async search(body) { last.aiSearch = body; return { hits: [] }; },
+  #|     },
+  #|     session: {
+  #|       prepare(sql) { return makeStmt(sql); },
+  #|     },
+  #|     analyticsSql: {
+  #|       async query(q) {
+  #|         last.analyticsSql = q;
+  #|         return { data: [{ tag: "a", score: 10 }], rows: 1, statistics: { elapsed_ms: 1, rows_read: 1, bytes_read: 1 } };
+  #|       },
+  #|     },
+  #|     browser: {
+  #|       async quickAction(action, payload) {
+  #|         last.quickAction = { action, payload };
+  #|         return new Response("ok", { status: 200 });
+  #|       },
+  #|     },
+  #|     loader: {
+  #|       get(name, cb) {
+  #|         last.loaderName = name;
+  #|         last.loaderPromise = cb();
+  #|         return { getEntrypoint() { return {}; } };
+  #|       },
+  #|     },
+  #|   };
+  #| }
+
+///|
+#derive(FromJson, Eq, Debug)
+struct Wave2SessionRow {
+  id : Int32
+  name : String
+}
+
+///|
+async test "Wave 2A-1: R2/KV/Vectorize/AI/AiSearch/D1Session/Analytics/Email/Browser/WorkerLoader" {
+  // R2Range, R2Include, R2Object::size_i64, ToJson derives
+  let r1 = R2Range::OffsetLength(offset=10L, length=Some(20L))
+  assert_eq(R2Range::from_js_value(r1.to_js_value()), r1)
+  let r2 = R2Range::OffsetLength(offset=5L, length=None)
+  assert_eq(R2Range::from_js_value(r2.to_js_value()), r2)
+  let r3 = R2Range::Suffix(64L)
+  assert_eq(R2Range::from_js_value(r3.to_js_value()), r3)
+  assert_eq(
+    R2Include::from_js_value(R2Include::HttpMetadata.to_js_value()),
+    R2Include::HttpMetadata,
+  )
+  assert_eq(
+    R2Include::from_js_value(R2Include::CustomMetadata.to_js_value()),
+    R2Include::CustomMetadata,
+  )
+  let part : R2UploadedPart = { part_number: 2, etag: "abc", }
+  assert_eq(ToJson::to_json(part), ({ "part_number": 2, "etag": "abc" } : Json))
+  let token_info : ArtifactsTokenInfo = {
+    id: "tok1",
+    scope: ArtifactsTokenScope::Read,
+    state: ArtifactsTokenState::Active,
+    created_at: "2026-01-01",
+    expires_at: "2026-02-01",
+  }
+  guard ToJson::to_json(token_info) is Object(tm) else {
+    fail("expected object json for ArtifactsTokenInfo")
+  }
+  assert_eq(tm.get("scope"), Some(Json::string("read")))
+
+  // AiSearchInstanceInfoSyncInterval Unknown(Int) fallback
+  assert_eq(
+    AiSearchInstanceInfoSyncInterval::from_js_value(js_from_int(1800)),
+    AiSearchInstanceInfoSyncInterval::Unknown(1800),
+  )
+
+  // KVNamespaceListKey::metadata_as & VectorizeMatch::metadata_as
+  let kv_key : KVNamespaceListKey = {
+    name: "k1",
+    expiration: None,
+    metadata: Some(json_to_js_value({ "tag": "kv", "score": 5 })),
+  }
+  let km : Wave2Meta? = kv_key.metadata_as()
+  assert_eq(km, Some({ tag: "kv", score: 5, }))
+
+  let vec_match : VectorizeMatch = {
+    values: None,
+    id: "v1",
+    namespace_: None,
+    metadata: Some(json_to_js_value({ "tag": "vec", "score": 9 })),
+    score: 0.9,
+  }
+  let vm : Wave2Meta? = vec_match.metadata_as()
+  assert_eq(vm, Some({ tag: "vec", score: 9, }))
+
+  let mocks = test_make_wave2_mocks()
+  let last = js_object_get(mocks, "last")
+
+  let r2_obj = R2Object::from_js_value(js_object_get(mocks, "r2Obj"))
+  assert_eq(r2_obj.size_i64(), 4294967296L)
+
+  // KV cache_ttl
+  let kv = KVNamespace::from_js_value(js_object_get(mocks, "kv"))
+  let _ = kv.get_text("foo", cache_ttl=120)
+  let kv_opts = js_object_get(js_object_get(last, "kvGet"), "opts")
+  assert_eq(js_as_int(js_object_get(kv_opts, "cacheTtl")), 120)
+
+  // Ai::run_stream
+  let ai = Ai::from_js_value(js_object_get(mocks, "ai"))
+  let stream = ai.run_stream("@cf/meta/llama", inputs={ "prompt": "hi" })
+  assert_eq(decode_utf8_lossy(stream.read_all()), "ok")
+  assert_eq(
+    js_as_bool(
+      js_object_get(
+        js_object_get(js_object_get(last, "aiRun"), "inputs"),
+        "stream",
+      ),
+    ),
+    true,
+  )
+
+  // AiSearchInstance::search_query with filters
+  let ais = AiSearchInstance::from_js_value(js_object_get(mocks, "aiSearch"))
+  let _ = ais.search_query(
+    "moonbit",
+    filters={ "lang": "mbt" },
+    max_num_results=5,
+    rewrite_query=true,
+  )
+  let ais_body = js_object_get(last, "aiSearch")
+  assert_eq(js_as_string(js_object_get(ais_body, "query")), "moonbit")
+  assert_eq(js_as_int(js_object_get(ais_body, "max_num_results")), 5)
+  assert_eq(js_as_bool(js_object_get(ais_body, "rewrite_query")), true)
+
+  // D1DatabaseSession SqlQuery parity
+  let session = D1DatabaseSession::from_js_value(
+    js_object_get(mocks, "session"),
+  )
+  let sq = SqlQuery::new()
+  sq <+ "SELECT id, name FROM users WHERE id = \{1}"
+  let rows : Array[Wave2SessionRow] = session.query_as(sq)
+  assert_eq(rows, [{ id: 1, name: "ada", }])
+  let first : Wave2SessionRow? = session.first_as(sq)
+  assert_eq(first, Some({ id: 1, name: "ada", }))
+  let run_res = session.run_query(sq)
+  assert_eq(run_res.success, true)
+
+  // AnalyticsSQLBinding::query_as
+  let asql = AnalyticsSQLBinding::from_js_value(
+    js_object_get(mocks, "analyticsSql"),
+  )
+  let arows : Array[Wave2Meta] = asql.query_as("SELECT tag, score FROM events")
+  assert_eq(arows, [{ tag: "a", score: 10, }])
+
+  // EmailMessage::compose MIME formatting & CRLF injection guard
+  let mime = compose_mime_message(
+    from="a@example.com",
+    to="b@example.com",
+    subject="Hello",
+    text="plain",
+    html="<b>hi</b>",
+    reply_to="r@example.com",
+    headers=[("X-Custom", "1")],
+  )
+  assert_true(mime.contains("From: a@example.com\r\n"))
+  assert_true(mime.contains("Reply-To: r@example.com\r\n"))
+  assert_true(mime.contains("X-Custom: 1\r\n"))
+  assert_true(mime.contains("multipart/alternative"))
+  let crlf_res : Result[String, CfError] = Ok(
+    compose_mime_message(
+      from="a@example.com",
+      to="b@example.com",
+      subject="bad\r\nBcc: evil@example.com",
+      text="hi",
+    ),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(crlf_res is Err(_))
+
+  // BrowserRun::quick_action_json
+  let browser = BrowserRun::from_js_value(js_object_get(mocks, "browser"))
+  let qa_resp = browser.quick_action_json("pdf", {
+    "url": "https://example.com",
+  })
+  assert_eq(qa_resp.status(), 200)
+
+  // WorkerLoader::get_async
+  let loader = WorkerLoader::from_js_value(js_object_get(mocks, "loader"))
+  let _ = loader.get_async(Some("dyn"), async fn() {
+    let _ = await_promise(test_resolve_next_tick())
+    let o = js_object_new()
+    js_object_set(o, "mainModule", js_from_string("index.js"))
+    o
+  })
+  let resolved_code = await_promise(
+    JsPromise::from_js_value(js_object_get(last, "loaderPromise")),
+  )
+  assert_eq(
+    js_as_string(js_object_get(resolved_code, "mainModule")),
+    "index.js",
+  )
+}

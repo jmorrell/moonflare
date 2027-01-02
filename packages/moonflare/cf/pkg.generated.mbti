@@ -15,7 +15,19 @@ pub fn caches() -> @cf_sys.CacheStorage raise @cf_sys.CfError
 
 pub fn crypto() -> @cf_sys.Crypto raise @cf_sys.CfError
 
+pub fn decode_base64(String) -> Bytes raise @cf_sys.CfError
+
+pub fn decode_base64url(String) -> Bytes raise @cf_sys.CfError
+
+pub fn decode_hex(String) -> Bytes?
+
 pub fn[T : @json.FromJson] decode_sql_row(@json.Json) -> T raise @json.JsonDecodeError
+
+pub fn encode_base64(Bytes) -> String
+
+pub fn encode_base64url(Bytes) -> String
+
+pub fn encode_hex(Bytes) -> String
 
 pub fn env() -> @cf_sys.JsValue raise @cf_sys.CfError
 
@@ -73,6 +85,8 @@ pub fn js_undefined() -> @cf_sys.JsValue
 
 pub fn json_to_js(@json.Json) -> @cf_sys.JsValue raise @cf_sys.CfError
 
+pub fn parse_int64(String) -> Int64?
+
 pub fn sql_value_to_js(@cf_sys.SqlValue) -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub fn string_map_to_js(Map[String, String]) -> @cf_sys.JsValue
@@ -101,6 +115,8 @@ pub async fn[T] with_exports_async(@cf_sys.JsValue, async () -> T) -> T
 
 // Type aliases
 pub using @cf_sys {type AbortSignal}
+
+pub using @cf_sys {type AesGcmParams}
 
 pub using @cf_sys {type Ai}
 
@@ -336,6 +352,8 @@ pub using @cf_sys {type ForwardableEmailMessage}
 
 pub using @cf_sys {type Headers}
 
+pub using @cf_sys {type HkdfParams}
+
 pub using @cf_sys {type HostedImagesBinding}
 
 pub using @cf_sys {type Hyperdrive}
@@ -416,6 +434,8 @@ pub using @cf_sys {type MediaTransformer}
 
 pub using @cf_sys {type OidcTokenBinding}
 
+pub using @cf_sys {type Pbkdf2Params}
+
 pub using @cf_sys {type Pipeline}
 
 pub using @cf_sys {type Queue}
@@ -444,6 +464,8 @@ pub using @cf_sys {type R2GetResult}
 
 pub using @cf_sys {type R2HTTPMetadata}
 
+pub using @cf_sys {type R2Include}
+
 pub using @cf_sys {type R2ListOptions}
 
 pub using @cf_sys {type R2MultipartOptions}
@@ -457,6 +479,8 @@ pub using @cf_sys {type R2ObjectBody}
 pub using @cf_sys {type R2Objects}
 
 pub using @cf_sys {type R2PutOptions}
+
+pub using @cf_sys {type R2Range}
 
 pub using @cf_sys {type R2UploadedPart}
 
@@ -598,6 +622,8 @@ pub using @cf_sys {type URL}
 
 pub using @cf_sys {type URLSearchParams}
 
+pub using @cf_sys {type Utf8StreamDecoder}
+
 pub using @cf_sys {type Vectorize}
 
 pub using @cf_sys {type VectorizeAsyncMutation}
@@ -647,6 +673,8 @@ pub using @cf_sys {type WritableStream}
 pub using @cf_sys {type WritableStreamDefaultWriter}
 
 pub using @cf_sys {trait AnalyticsDataInput}
+
+pub using @cf_sys {trait BufferSource}
 
 pub using @cf_sys {trait CryptoAlgorithm}
 

@@ -429,6 +429,8 @@ fn encode_sql_value(value : @cf_sys.SqlValue) -> Bytes? {
       }
     Text(s) => Some(@cf_sys.encode_utf8(s))
     Blob(b) => Some(@cf_sys.encode_utf8(encode_bytea_hex(b)))
+    Bool(b) => Some(@cf_sys.encode_utf8(if b { "true" } else { "false" }))
+    Json(j) => Some(@cf_sys.encode_utf8(@cf_sys.stringify_json(j)))
   }
 }
 

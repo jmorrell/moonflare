@@ -56,6 +56,7 @@ interface ExtractContext {
   typeAliasMap: TypeAliasMap;
   handleSet: ReadonlySet<string>;
   dataStructSet: ReadonlySet<string>;
+  jsonDataStructSet: ReadonlySet<string>;
   partialDataStructSet: ReadonlySet<string>;
   optionStructSet: ReadonlySet<string>;
   enumMap: Map<string, EnumIr>;
@@ -789,7 +790,8 @@ function extractDataStruct(name: string, sourceDts: string, ctx: ExtractContext)
     );
     return { jsName, mbtName: safeMbtIdent(jsName), optional, type: optional ? asOption(base) : base };
   });
-  return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
+  const deriveToJson = ctx.jsonDataStructSet.has(name);
+  return { name, doc: extractJsDoc(decls[0] || aliasDecl!), ...(deriveToJson ? { deriveToJson } : {}), fields };
 }
 
 function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContext): OptionStructIr {
@@ -824,7 +826,8 @@ function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContex
       ...(inputTrait ? { inputTrait } : {}),
     });
   }
-  return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
+  const deriveToJson = ctx.jsonDataStructSet.has(name);
+  return { name, doc: extractJsDoc(decls[0] || aliasDecl!), ...(deriveToJson ? { deriveToJson } : {}), fields };
 }
 
 function attachParamTraits(
@@ -1059,6 +1062,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     typeAliasMap,
     handleSet: new Set(manifest.interfaces),
     dataStructSet: new Set(manifest.dataStructs || []),
+    jsonDataStructSet: new Set(manifest.jsonDataStructs || []),
     partialDataStructSet: new Set(manifest.partialDataStructs || []),
     optionStructSet: new Set(manifest.optionStructs || []),
     enumMap: new Map(),

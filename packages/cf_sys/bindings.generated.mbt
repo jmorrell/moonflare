@@ -109,7 +109,7 @@ pub fn Span::span_context(self : Span) -> TracingSpanContext raise CfError {
 extern "js" fn ffi_span_set_attribute(self : Span, key : String, value : JsValue) -> JsValue =
   #| (self, key, value) => {
   #|   try { return { ok: true, value: self["setAttribute"](key, value) }; }
-  #|   catch (e) { return { ok: false, error: e }; }
+  #|   catch (_e) { return { ok: true, value: undefined }; }
   #| }
 
 ///|
@@ -123,7 +123,7 @@ pub fn Span::set_attribute(self : Span, key : String, value : JsValue) -> Unit r
 extern "js" fn ffi_span_set_attributes(self : Span, attributes : JsValue) -> JsValue =
   #| (self, attributes) => {
   #|   try { return { ok: true, value: self["setAttributes"](attributes) }; }
-  #|   catch (e) { return { ok: false, error: e }; }
+  #|   catch (_e) { return { ok: true, value: undefined }; }
   #| }
 
 ///|
@@ -137,7 +137,7 @@ pub fn Span::set_attributes(self : Span, attributes : &JsInput) -> Unit raise Cf
 extern "js" fn ffi_span_record_exception(self : Span, exception : JsValue) -> JsValue =
   #| (self, exception) => {
   #|   try { return { ok: true, value: self["recordException"](exception) }; }
-  #|   catch (e) { return { ok: false, error: e }; }
+  #|   catch (_e) { return { ok: true, value: undefined }; }
   #| }
 
 ///|
@@ -165,7 +165,7 @@ pub fn Span::update_name(self : Span, name : String) -> Unit raise CfError {
 extern "js" fn ffi_span_set_status(self : Span, status : JsValue) -> JsValue =
   #| (self, status) => {
   #|   try { return { ok: true, value: self["setStatus"](status) }; }
-  #|   catch (e) { return { ok: false, error: e }; }
+  #|   catch (_e) { return { ok: true, value: undefined }; }
   #| }
 
 ///|
@@ -179,7 +179,7 @@ pub fn Span::set_status(self : Span, status : TracingSpanStatus) -> Unit raise C
 extern "js" fn ffi_span_end(self : Span) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["end"]() }; }
-  #|   catch (e) { return { ok: false, error: e }; }
+  #|   catch (_e) { return { ok: true, value: undefined }; }
   #| }
 
 ///|
@@ -5166,8 +5166,8 @@ extern "js" fn ffi_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValu
 
 ///|
 /// The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
-pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, plain_text : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_encrypt(self, algorithm.to_js_algorithm(), key, plain_text))
+pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, plain_text : &BufferSource) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_encrypt(self, algorithm.to_js_algorithm(), key, plain_text.to_js_buffer()))
   js_as_bytes(raw)
 }
 
@@ -5180,8 +5180,8 @@ extern "js" fn ffi_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValu
 
 ///|
 /// The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as "ciphertext"). It returns a Promise which will be fulfilled with the decrypted data (also known as "plaintext"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
-pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, cipher_text : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_decrypt(self, algorithm.to_js_algorithm(), key, cipher_text))
+pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, cipher_text : &BufferSource) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_decrypt(self, algorithm.to_js_algorithm(), key, cipher_text.to_js_buffer()))
   js_as_bytes(raw)
 }
 
@@ -5194,8 +5194,8 @@ extern "js" fn ffi_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, 
 
 ///|
 /// The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
-pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, data : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_sign(self, algorithm.to_js_algorithm(), key, data))
+pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, data : &BufferSource) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_sign(self, algorithm.to_js_algorithm(), key, data.to_js_buffer()))
   js_as_bytes(raw)
 }
 
@@ -5208,8 +5208,8 @@ extern "js" fn ffi_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
-pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, signature : JsValue, data : JsValue) -> Bool raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_verify(self, algorithm.to_js_algorithm(), key, signature, data))
+pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, signature : &BufferSource, data : &BufferSource) -> Bool raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_verify(self, algorithm.to_js_algorithm(), key, signature.to_js_buffer(), data.to_js_buffer()))
   js_as_bool(raw)
 }
 
@@ -5222,8 +5222,8 @@ extern "js" fn ffi_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
-pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : &CryptoAlgorithm, data : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_digest(self, algorithm.to_js_algorithm(), data))
+pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : &CryptoAlgorithm, data : &BufferSource) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_digest(self, algorithm.to_js_algorithm(), data.to_js_buffer()))
   js_as_bytes(raw)
 }
 
@@ -5278,8 +5278,8 @@ extern "js" fn ffi_subtle_crypto_import_key(self : SubtleCrypto, format : String
 
 ///|
 /// The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)
-pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_import_key(self, format, key_data, algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : &BufferSource, algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_import_key(self, format, key_data.to_js_buffer(), algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   CryptoKey::from_js_value(raw)
 }
 
@@ -5328,13 +5328,18 @@ pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrap
 ///|
 extern "js" fn ffi_subtle_crypto_timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue =
   #| (self, a, b) => {
-  #|   try { return { ok: true, value: self["timingSafeEqual"](a, b) }; }
+  #|   try {
+  #|     const __len = (x) => x instanceof ArrayBuffer ? x.byteLength : ArrayBuffer.isView(x) ? x.byteLength : -1;
+  #|     const __la = __len(a), __lb = __len(b);
+  #|     if (__la >= 0 && __lb >= 0 && __la !== __lb) return { ok: true, value: false };
+  #|     return { ok: true, value: self["timingSafeEqual"](a, b) };
+  #|   }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
-pub fn SubtleCrypto::timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> Bool raise CfError {
-  let raw = unwrap_ffi_result(ffi_subtle_crypto_timing_safe_equal(self, a, b))
+pub fn SubtleCrypto::timing_safe_equal(self : SubtleCrypto, a : &BufferSource, b : &BufferSource) -> Bool raise CfError {
+  let raw = unwrap_ffi_result(ffi_subtle_crypto_timing_safe_equal(self, a.to_js_buffer(), b.to_js_buffer()))
   js_as_bool(raw)
 }
 

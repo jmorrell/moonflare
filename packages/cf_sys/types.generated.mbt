@@ -476,6 +476,20 @@ pub(all) enum IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus {
   N3
   N4
   N5
+  Unknown(Int)
+}
+
+///|
+pub impl @json.ToJson for IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus with to_json(self) {
+  match self {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N0 => Json::number(0.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1 => Json::number(1.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N2 => Json::number(2.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N3 => Json::number(3.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N4 => Json::number(4.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5 => Json::number(5.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::Unknown(i) => Json::number(i.to_double())
+  }
 }
 
 ///|
@@ -487,12 +501,19 @@ pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::to_js_value(self :
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N3 => js_from_double(3.0)
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N4 => js_from_double(4.0)
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5 => js_from_double(5.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::Unknown(i) => js_from_double(i.to_double())
   }
 }
 
 ///|
 pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(v : JsValue) -> IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError::from_message("Expected number for IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus")
+  }
   let n = js_as_double(v)
+  if n.is_nan() || n.is_inf() {
+    raise CfError::from_message("Invalid IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus value: \{n}")
+  }
   if n == 0.0 {
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N0
   } else if n == 1.0 {
@@ -506,7 +527,7 @@ pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(v : 
   } else if n == 5.0 {
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5
   } else {
-    raise CfError::from_message("Unknown IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus value: \{n}")
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::Unknown(n.to_int())
   }
 }
 
@@ -541,6 +562,11 @@ pub fn ContinentCode::to_string(self : ContinentCode) -> String {
 ///|
 pub impl Show for ContinentCode with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ContinentCode with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -596,6 +622,11 @@ pub fn TracingSpanStatusCode::to_string(self : TracingSpanStatusCode) -> String 
 ///|
 pub impl Show for TracingSpanStatusCode with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for TracingSpanStatusCode with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -660,6 +691,11 @@ pub impl Show for InstanceStatusStatus with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for InstanceStatusStatus with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -719,6 +755,11 @@ pub impl Show for BrowserRunCloseSessionStatus with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for BrowserRunCloseSessionStatus with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionStatus) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -767,6 +808,11 @@ pub fn AiSearchItemInfoStatus::to_string(self : AiSearchItemInfoStatus) -> Strin
 ///|
 pub impl Show for AiSearchItemInfoStatus with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchItemInfoStatus with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -821,6 +867,11 @@ pub impl Show for AiSearchItemInfoNextAction with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for AiSearchItemInfoNextAction with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -861,6 +912,11 @@ pub fn AiSearchInstanceInfoFusionMethod::to_string(self : AiSearchInstanceInfoFu
 ///|
 pub impl Show for AiSearchInstanceInfoFusionMethod with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchInstanceInfoFusionMethod with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -911,6 +967,11 @@ pub impl Show for AiSearchInstanceInfoCacheThreshold with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for AiSearchInstanceInfoCacheThreshold with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceInfoCacheThreshold) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -944,6 +1005,20 @@ pub(all) enum AiSearchInstanceInfoSyncInterval {
   N21600
   N43200
   N86400
+  Unknown(Int)
+}
+
+///|
+pub impl @json.ToJson for AiSearchInstanceInfoSyncInterval with to_json(self) {
+  match self {
+    AiSearchInstanceInfoSyncInterval::N3600 => Json::number(3600.0)
+    AiSearchInstanceInfoSyncInterval::N7200 => Json::number(7200.0)
+    AiSearchInstanceInfoSyncInterval::N14400 => Json::number(14400.0)
+    AiSearchInstanceInfoSyncInterval::N21600 => Json::number(21600.0)
+    AiSearchInstanceInfoSyncInterval::N43200 => Json::number(43200.0)
+    AiSearchInstanceInfoSyncInterval::N86400 => Json::number(86400.0)
+    AiSearchInstanceInfoSyncInterval::Unknown(i) => Json::number(i.to_double())
+  }
 }
 
 ///|
@@ -955,12 +1030,19 @@ pub fn AiSearchInstanceInfoSyncInterval::to_js_value(self : AiSearchInstanceInfo
     AiSearchInstanceInfoSyncInterval::N21600 => js_from_double(21600.0)
     AiSearchInstanceInfoSyncInterval::N43200 => js_from_double(43200.0)
     AiSearchInstanceInfoSyncInterval::N86400 => js_from_double(86400.0)
+    AiSearchInstanceInfoSyncInterval::Unknown(i) => js_from_double(i.to_double())
   }
 }
 
 ///|
 pub fn AiSearchInstanceInfoSyncInterval::from_js_value(v : JsValue) -> AiSearchInstanceInfoSyncInterval raise CfError {
+  if js_is_nullish(v) {
+    raise CfError::from_message("Expected number for AiSearchInstanceInfoSyncInterval")
+  }
   let n = js_as_double(v)
+  if n.is_nan() || n.is_inf() {
+    raise CfError::from_message("Invalid AiSearchInstanceInfoSyncInterval value: \{n}")
+  }
   if n == 3600.0 {
     AiSearchInstanceInfoSyncInterval::N3600
   } else if n == 7200.0 {
@@ -974,7 +1056,7 @@ pub fn AiSearchInstanceInfoSyncInterval::from_js_value(v : JsValue) -> AiSearchI
   } else if n == 86400.0 {
     AiSearchInstanceInfoSyncInterval::N86400
   } else {
-    raise CfError::from_message("Unknown AiSearchInstanceInfoSyncInterval value: \{n}")
+    AiSearchInstanceInfoSyncInterval::Unknown(n.to_int())
   }
 }
 
@@ -999,6 +1081,11 @@ pub fn AiSearchJobSource::to_string(self : AiSearchJobSource) -> String {
 ///|
 pub impl Show for AiSearchJobSource with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchJobSource with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1045,6 +1132,11 @@ pub impl Show for ArtifactsTokenScope with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for ArtifactsTokenScope with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1087,6 +1179,11 @@ pub fn ArtifactsTokenState::to_string(self : ArtifactsTokenState) -> String {
 ///|
 pub impl Show for ArtifactsTokenState with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ArtifactsTokenState with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1141,6 +1238,11 @@ pub impl Show for ArtifactsTreeEntryType with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for ArtifactsTreeEntryType with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1189,6 +1291,11 @@ pub fn ArtifactsGitRefKind::to_string(self : ArtifactsGitRefKind) -> String {
 ///|
 pub impl Show for ArtifactsGitRefKind with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ArtifactsGitRefKind with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1245,6 +1352,11 @@ pub impl Show for ImageFit with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for ImageFit with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1298,6 +1410,11 @@ pub impl Show for ImageFlip with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for ImageFlip with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1341,6 +1458,11 @@ pub impl Show for ImageSegment with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for ImageSegment with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1366,6 +1488,18 @@ pub(all) enum ImageRotate {
   Deg90
   Deg180
   Deg270
+  Unknown(Int)
+}
+
+///|
+pub impl @json.ToJson for ImageRotate with to_json(self) {
+  match self {
+    ImageRotate::Deg0 => Json::number(0.0)
+    ImageRotate::Deg90 => Json::number(90.0)
+    ImageRotate::Deg180 => Json::number(180.0)
+    ImageRotate::Deg270 => Json::number(270.0)
+    ImageRotate::Unknown(i) => Json::number(i.to_double())
+  }
 }
 
 ///|
@@ -1375,12 +1509,19 @@ pub fn ImageRotate::to_js_value(self : ImageRotate) -> JsValue {
     ImageRotate::Deg90 => js_from_double(90.0)
     ImageRotate::Deg180 => js_from_double(180.0)
     ImageRotate::Deg270 => js_from_double(270.0)
+    ImageRotate::Unknown(i) => js_from_double(i.to_double())
   }
 }
 
 ///|
 pub fn ImageRotate::from_js_value(v : JsValue) -> ImageRotate raise CfError {
+  if js_is_nullish(v) {
+    raise CfError::from_message("Expected number for ImageRotate")
+  }
   let n = js_as_double(v)
+  if n.is_nan() || n.is_inf() {
+    raise CfError::from_message("Invalid ImageRotate value: \{n}")
+  }
   if n == 0.0 {
     ImageRotate::Deg0
   } else if n == 90.0 {
@@ -1390,7 +1531,7 @@ pub fn ImageRotate::from_js_value(v : JsValue) -> ImageRotate raise CfError {
   } else if n == 270.0 {
     ImageRotate::Deg270
   } else {
-    raise CfError::from_message("Unknown ImageRotate value: \{n}")
+    ImageRotate::Unknown(n.to_int())
   }
 }
 
@@ -1425,6 +1566,11 @@ pub fn ImageOutputFormat::to_string(self : ImageOutputFormat) -> String {
 ///|
 pub impl Show for ImageOutputFormat with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ImageOutputFormat with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1476,6 +1622,11 @@ pub fn ImageInputEncoding::to_string(self : ImageInputEncoding) -> String {
 ///|
 pub impl Show for ImageInputEncoding with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ImageInputEncoding with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1535,6 +1686,11 @@ pub fn WorkflowInstanceLocationHint::to_string(self : WorkflowInstanceLocationHi
 ///|
 pub impl Show for WorkflowInstanceLocationHint with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for WorkflowInstanceLocationHint with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1599,6 +1755,11 @@ pub impl Show for RequestInitCache with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for RequestInitCache with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1639,6 +1800,11 @@ pub fn RequestInitEncodeResponseBody::to_string(self : RequestInitEncodeResponse
 ///|
 pub impl Show for RequestInitEncodeResponseBody with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for RequestInitEncodeResponseBody with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1685,6 +1851,11 @@ pub impl Show for RequestInitCfPropertiesOriginRangeRequests with output(self, l
 }
 
 ///|
+pub impl @json.ToJson for RequestInitCfPropertiesOriginRangeRequests with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestInitCfPropertiesOriginRangeRequests) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1725,6 +1896,11 @@ pub fn RequestInitCfPropertiesGrpcWeb::to_string(self : RequestInitCfPropertiesG
 ///|
 pub impl Show for RequestInitCfPropertiesGrpcWeb with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for RequestInitCfPropertiesGrpcWeb with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1773,6 +1949,11 @@ pub impl Show for RequestInitCfPropertiesPolish with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for RequestInitCfPropertiesPolish with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfPropertiesPolish) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1815,6 +1996,11 @@ pub fn ResponseInitEncodeBody::to_string(self : ResponseInitEncodeBody) -> Strin
 ///|
 pub impl Show for ResponseInitEncodeBody with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for ResponseInitEncodeBody with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1862,6 +2048,11 @@ pub fn QueueContentType::to_string(self : QueueContentType) -> String {
 ///|
 pub impl Show for QueueContentType with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for QueueContentType with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1914,6 +2105,11 @@ pub impl Show for BrowserRunLiveViewMode with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for BrowserRunLiveViewMode with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -1954,6 +2150,11 @@ pub fn AiSearchInstancesOrderBy::to_string(self : AiSearchInstancesOrderBy) -> S
 ///|
 pub impl Show for AiSearchInstancesOrderBy with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchInstancesOrderBy with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -1998,6 +2199,11 @@ pub impl Show for AiSearchOrderDirection with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for AiSearchOrderDirection with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -2038,6 +2244,11 @@ pub fn AiSearchItemsSortBy::to_string(self : AiSearchItemsSortBy) -> String {
 ///|
 pub impl Show for AiSearchItemsSortBy with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchItemsSortBy with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -2089,6 +2300,11 @@ pub fn AiSearchItemStatus::to_string(self : AiSearchItemStatus) -> String {
 ///|
 pub impl Show for AiSearchItemStatus with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for AiSearchItemStatus with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -2145,6 +2361,11 @@ pub impl Show for MediaFit with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for MediaFit with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -2191,6 +2412,11 @@ pub fn MediaOutputMode::to_string(self : MediaOutputMode) -> String {
 ///|
 pub impl Show for MediaOutputMode with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for MediaOutputMode with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -2243,6 +2469,11 @@ pub impl Show for MediaOutputFormat with output(self, logger) {
 }
 
 ///|
+pub impl @json.ToJson for MediaOutputFormat with to_json(self) {
+  Json::string(self.to_string())
+}
+
+///|
 pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
   js_from_string(self.to_string())
 }
@@ -2285,6 +2516,11 @@ pub fn StreamDownloadType::to_string(self : StreamDownloadType) -> String {
 ///|
 pub impl Show for StreamDownloadType with output(self, logger) {
   logger.write_string(self.to_string())
+}
+
+///|
+pub impl @json.ToJson for StreamDownloadType with to_json(self) {
+  Json::string(self.to_string())
 }
 
 ///|
@@ -3434,6 +3670,7 @@ pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
 
 ///|
 /// Cloudflare `R2UploadedPart` data structure.
+#derive(ToJson)
 pub(all) struct R2UploadedPart {
   part_number : Int
   etag : String
@@ -4725,6 +4962,7 @@ pub fn AnalyticsSQLResult::from_js_value(v : JsValue) -> AnalyticsSQLResult rais
 
 ///|
 /// Information about a repository.
+#derive(ToJson)
 pub(all) struct ArtifactsRepoInfo {
   id : String
   name : String
@@ -4795,6 +5033,7 @@ pub fn ArtifactsRepoInfo::from_js_value(v : JsValue) -> ArtifactsRepoInfo raise 
 
 ///|
 /// Result of creating a repository — includes the initial access token.
+#derive(ToJson)
 pub(all) struct ArtifactsCreateRepoResult {
   id : String
   name : String
@@ -4881,6 +5120,7 @@ pub fn ArtifactsRepoListResult::from_js_value(v : JsValue) -> ArtifactsRepoListR
 
 ///|
 /// Result of creating an access token.
+#derive(ToJson)
 pub(all) struct ArtifactsCreateTokenResult {
   id : String
   plaintext : String
@@ -4918,6 +5158,7 @@ pub fn ArtifactsCreateTokenResult::from_js_value(v : JsValue) -> ArtifactsCreate
 
 ///|
 /// Token metadata (no plaintext).
+#derive(ToJson)
 pub(all) struct ArtifactsTokenInfo {
   id : String
   scope : ArtifactsTokenScope
@@ -4961,6 +5202,7 @@ pub fn ArtifactsTokenInfo::from_js_value(v : JsValue) -> ArtifactsTokenInfo rais
 
 ///|
 /// Paginated list of tokens for a repository.
+#derive(ToJson)
 pub(all) struct ArtifactsTokenListResult {
   tokens : Array[ArtifactsTokenInfo]
   total : Int
@@ -4994,6 +5236,7 @@ pub fn ArtifactsTokenListResult::from_js_value(v : JsValue) -> ArtifactsTokenLis
 
 ///|
 /// An immediate child of a Git tree returned by .
+#derive(ToJson)
 pub(all) struct ArtifactsTreeEntry {
   name : String
   mode : String
@@ -5036,6 +5279,7 @@ pub fn ArtifactsTreeEntry::from_js_value(v : JsValue) -> ArtifactsTreeEntry rais
 
 ///|
 /// A decoded Git tree entry with its path relative to the requested tree root.
+#derive(ToJson)
 pub(all) struct ArtifactsTreePathEntry {
   name : String
   mode : String
@@ -5084,6 +5328,7 @@ pub fn ArtifactsTreePathEntry::from_js_value(v : JsValue) -> ArtifactsTreePathEn
 
 ///|
 /// Result of a path-resolved tree listing returned by .
+#derive(ToJson)
 pub(all) struct ArtifactsTreeListing {
   tree_hash : String
   path : String
@@ -5200,6 +5445,7 @@ pub fn ArtifactsCommitMetadata::from_js_value(v : JsValue) -> ArtifactsCommitMet
 
 ///|
 /// Symbolic `HEAD` target and its stored object hash.
+#derive(ToJson)
 pub(all) struct ArtifactsGitHeadRef {
   target : String
   hash : String?
@@ -5224,6 +5470,7 @@ pub fn ArtifactsGitHeadRef::from_js_value(v : JsValue) -> ArtifactsGitHeadRef ra
 
 ///|
 /// One ref returned by .
+#derive(ToJson)
 pub(all) struct ArtifactsGitRefEntry {
   name : String
   short_name : String
@@ -5266,6 +5513,7 @@ pub fn ArtifactsGitRefEntry::from_js_value(v : JsValue) -> ArtifactsGitRefEntry 
 
 ///|
 /// One page of repository refs alongside the repository `HEAD` target.
+#derive(ToJson)
 pub(all) struct ArtifactsListRefsResult {
   head : ArtifactsGitHeadRef
   refs : Array[ArtifactsGitRefEntry]
@@ -5345,6 +5593,7 @@ pub fn FlagshipEvaluationDetails::from_js_value(v : JsValue) -> FlagshipEvaluati
 
 ///|
 /// Participant details and the authentication token needed to join the meeting.
+#derive(ToJson)
 pub(all) struct RealtimeKitParticipant {
   id : String
   custom_participant_id : String
@@ -8315,8 +8564,9 @@ pub fn SyncKvListOptions::to_js_value(self : SyncKvListOptions) -> JsValue {
 
 ///|
 /// Built-in Cloudflare Workers Tracing API (`import { tracing } from "cloudflare:workers"`).
+#warnings("-24")
 pub fn tracing() -> Tracing raise CfError {
-  Tracing::from_js_value(cf_workers_export("tracing"))
+  tracing_or_noop()
 }
 
 ///|

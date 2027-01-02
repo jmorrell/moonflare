@@ -70,6 +70,7 @@ export interface Manifest {
   globalFunctions?: GlobalFunctionSpec[];
   envBindings?: EnvBindingIr[];
   dataStructs?: string[];
+  jsonDataStructs?: string[];
   partialDataStructs?: string[];
   optionStructs?: string[];
   fluentVoidInterfaces?: string[];
@@ -117,6 +118,7 @@ export interface EnumIr {
 export interface DataStructIr {
   name: string;
   doc: string;
+  deriveToJson?: boolean;
   fields: Array<{ jsName: string; mbtName: string; optional: boolean; type: IrType }>;
 }
 

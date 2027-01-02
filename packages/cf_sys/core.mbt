@@ -1740,6 +1740,159 @@ pub impl[T : ToJson] SpanAttrValue for Array[T] with fn to_js_attr(self) {
 }
 
 ///|
+extern "js" fn js_make_noop_tracing() -> Tracing =
+  #| () => {
+  #|   const r = (v) => () => v;
+  #|   const s = { isTraced: false, spanContext: r({ traceId: "0".repeat(32), spanId: "0".repeat(16), traceFlags: 0 }), recordException() {}, end() {} };
+  #|   s.setAttribute = s.setAttributes = s.updateName = s.setStatus = s.addEvent = s.addLink = s.addLinks = r(s);
+  #|   const f = (_n, cb, ...a) => cb(s, ...a);
+  #|   return { enterSpan: f, startActiveSpan: f, startSpan: r(s), getActiveSpan: r(), withActiveSpan: (_s, cb, ...a) => cb(...a), Span() {} };
+  #| }
+
+///|
+let noop_tracing_singleton : Tracing = js_make_noop_tracing()
+
+///|
+extern "js" fn js_workers_export_or(
+  name : String,
+  fallback : JsValue,
+) -> JsValue =
+  #| (name, fallback) => {
+  #|   const m = globalThis && globalThis.__mf_cf_workers;
+  #|   return m && m[name] != null ? m[name] : fallback;
+  #| }
+
+///|
+/// Return the ambient `cloudflare:workers.tracing` singleton, or a process-local
+/// no-op `Tracing` instance when unavailable (e.g. `TestEnv` / `moon test`).
+fn tracing_or_noop() -> Tracing {
+  Tracing::from_js_value(
+    js_workers_export_or("tracing", noop_tracing_singleton.as_js_value()),
+  )
+}
+
+///|
+/// Convert MoonBit `Bytes` to a fresh, mutable JS `Uint8Array` copy so JS APIs
+/// (such as WebCrypto) can never mutate immutable MoonBit `Bytes`.
+extern "js" fn js_bytes_copy(b : Bytes) -> JsValue =
+  #| (b) => (b instanceof Uint8Array ? b.slice() : new Uint8Array(b))
+
+///|
+/// Conversion trait for binary buffer inputs accepted by `SubtleCrypto` methods
+/// (`Bytes`, `BytesView`, or raw `JsValue`).
+///
+/// `Bytes` and `BytesView` produce fresh `Uint8Array` copies so immutable
+/// MoonBit byte buffers are never mutated by JS.
+pub(open) trait BufferSource {
+  fn to_js_buffer(Self) -> JsValue
+}
+
+///|
+pub impl BufferSource for Bytes with fn to_js_buffer(self) {
+  js_bytes_copy(self)
+}
+
+///|
+pub impl BufferSource for BytesView with fn to_js_buffer(self) {
+  js_bytes_copy(self.to_owned())
+}
+
+///|
+pub impl BufferSource for JsValue with fn to_js_buffer(self) {
+  self
+}
+
+///|
+/// Typed WebCrypto `Pbkdf2Params` descriptor implementing `CryptoAlgorithm`.
+#derive(Eq, Debug)
+pub(all) struct Pbkdf2Params {
+  salt : Bytes
+  iterations : Int32
+  hash : String
+}
+
+///|
+pub fn Pbkdf2Params::new(
+  salt~ : Bytes,
+  iterations~ : Int32,
+  hash~ : String,
+) -> Pbkdf2Params {
+  { salt, iterations, hash, }
+}
+
+///|
+pub impl CryptoAlgorithm for Pbkdf2Params with fn to_js_algorithm(self) {
+  let obj = js_object_new()
+  js_object_set(obj, "name", js_from_string("PBKDF2"))
+  js_object_set(obj, "salt", js_bytes_copy(self.salt))
+  js_object_set(obj, "iterations", js_from_int(self.iterations))
+  js_object_set(obj, "hash", js_from_string(self.hash))
+  obj
+}
+
+///|
+/// Typed WebCrypto `AesGcmParams` descriptor implementing `CryptoAlgorithm`.
+#derive(Eq, Debug)
+pub(all) struct AesGcmParams {
+  iv : Bytes
+  additional_data : Bytes?
+  tag_length : Int32?
+}
+
+///|
+pub fn AesGcmParams::new(
+  iv~ : Bytes,
+  additional_data? : Bytes,
+  tag_length? : Int32,
+) -> AesGcmParams {
+  { iv, additional_data, tag_length, }
+}
+
+///|
+pub impl CryptoAlgorithm for AesGcmParams with fn to_js_algorithm(self) {
+  let obj = js_object_new()
+  js_object_set(obj, "name", js_from_string("AES-GCM"))
+  js_object_set(obj, "iv", js_bytes_copy(self.iv))
+  match self.additional_data {
+    Some(ad) => js_object_set(obj, "additionalData", js_bytes_copy(ad))
+    None => ()
+  }
+  match self.tag_length {
+    Some(tl) => js_object_set(obj, "tagLength", js_from_int(tl))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Typed WebCrypto `HkdfParams` descriptor implementing `CryptoAlgorithm`.
+#derive(Eq, Debug)
+pub(all) struct HkdfParams {
+  hash : String
+  salt : Bytes
+  info : Bytes
+}
+
+///|
+pub fn HkdfParams::new(
+  hash~ : String,
+  salt~ : Bytes,
+  info~ : Bytes,
+) -> HkdfParams {
+  { hash, salt, info, }
+}
+
+///|
+pub impl CryptoAlgorithm for HkdfParams with fn to_js_algorithm(self) {
+  let obj = js_object_new()
+  js_object_set(obj, "name", js_from_string("HKDF"))
+  js_object_set(obj, "hash", js_from_string(self.hash))
+  js_object_set(obj, "salt", js_bytes_copy(self.salt))
+  js_object_set(obj, "info", js_bytes_copy(self.info))
+  obj
+}
+
+///|
 /// Conversion trait for algorithm descriptors accepted by `SubtleCrypto` methods
 /// (`String` algorithm name, `Json` descriptor, `Map[String, V]`, or raw
 /// `JsValue` when binary parameters such as `iv` / `salt` are required).

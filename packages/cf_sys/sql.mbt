@@ -27,6 +27,8 @@ pub fn sql_value_to_js(value : SqlValue) -> JsValue raise CfError {
     Real(d) => js_from_double(d)
     Text(s) => js_from_string(s)
     Blob(b) => js_from_bytes(b)
+    Bool(b) => js_from_double(if b { 1.0 } else { 0.0 })
+    Json(j) => js_from_string(stringify_json(j))
   }
 }
 
@@ -53,7 +55,7 @@ fn is_safe_exact_int(n : Double) -> Bool {
 pub(all) struct SafeInt64(Int64)
 
 ///|
-pub impl @json.FromJson for SafeInt64 with from_json(json, path) {
+pub impl @json.FromJson for SafeInt64 with fn from_json(json, path) {
   match json {
     Number(n, ..) =>
       if is_safe_exact_int(n) {
@@ -78,7 +80,7 @@ pub impl @json.FromJson for SafeInt64 with from_json(json, path) {
 }
 
 ///|
-pub impl @json.ToJson for SafeInt64 with to_json(self) {
+pub impl @json.ToJson for SafeInt64 with fn to_json(self) {
   if self.0 >= MIN_SAFE_SQL_INT && self.0 <= MAX_SAFE_SQL_INT {
     Json::number(self.0.to_double())
   } else {
@@ -87,7 +89,7 @@ pub impl @json.ToJson for SafeInt64 with to_json(self) {
 }
 
 ///|
-pub impl ToSqlValue for SafeInt64 with to_sql_value(self) {
+pub impl ToSqlValue for SafeInt64 with fn to_sql_value(self) {
   SqlValue::Int(self.0)
 }
 
@@ -139,7 +141,7 @@ fn strip_json_nulls(value : Json) -> (Json, Bool) {
 
 ///|
 /// Count total JSON nodes in `value` to bound path-guided coercion retries.
-fn count_json_nodes(value : Json) -> Int {
+fn count_json_nodes(value : Json) -> Int32 {
   match value {
     Object(map) => {
       let mut total = 1
@@ -201,7 +203,7 @@ fn parse_json_pointer(pointer : String) -> Array[String]? {
 }
 
 ///|
-fn parse_non_neg_index(token : String) -> Int? {
+fn parse_non_neg_index(token : String) -> Int32? {
   let len = token.length()
   if len == 0 {
     return None
@@ -250,7 +252,7 @@ fn coerce_sql_node(node : Json, msg : String) -> Json? {
 fn coerce_at_path(
   node : Json,
   tokens : Array[String],
-  depth : Int,
+  depth : Int32,
   msg : String,
 ) -> Json? {
   if depth == tokens.length() {
@@ -347,66 +349,66 @@ pub fn[T : @json.FromJson] decode_sql_row(
 /// Trait implemented by MoonBit values that can be bound as typed SQLite
 /// parameters in `SqlQuery`, D1, and Durable Object `SqlStorage`.
 pub(open) trait ToSqlValue {
-  to_sql_value(Self) -> SqlValue
+  fn to_sql_value(Self) -> SqlValue
 }
 
 ///|
-pub impl ToSqlValue for SqlValue with to_sql_value(self) {
+pub impl ToSqlValue for SqlValue with fn to_sql_value(self) {
   self
 }
 
 ///|
-pub impl ToSqlValue for String with to_sql_value(self) {
+pub impl ToSqlValue for String with fn to_sql_value(self) {
   SqlValue::Text(self)
 }
 
 ///|
-pub impl ToSqlValue for StringView with to_sql_value(self) {
+pub impl ToSqlValue for StringView with fn to_sql_value(self) {
   SqlValue::Text(self.to_owned())
 }
 
 ///|
-pub impl ToSqlValue for Int with to_sql_value(self) {
+pub impl ToSqlValue for Int32 with fn to_sql_value(self) {
   SqlValue::Int(self.to_int64())
 }
 
 ///|
-pub impl ToSqlValue for UInt with to_sql_value(self) {
+pub impl ToSqlValue for UInt32 with fn to_sql_value(self) {
   SqlValue::Int(self.to_uint64().reinterpret_as_int64())
 }
 
 ///|
-pub impl ToSqlValue for Int64 with to_sql_value(self) {
+pub impl ToSqlValue for Int64 with fn to_sql_value(self) {
   SqlValue::Int(self)
 }
 
 ///|
-pub impl ToSqlValue for Float with to_sql_value(self) {
+pub impl ToSqlValue for Float with fn to_sql_value(self) {
   SqlValue::Real(self.to_double())
 }
 
 ///|
-pub impl ToSqlValue for Double with to_sql_value(self) {
+pub impl ToSqlValue for Double with fn to_sql_value(self) {
   SqlValue::Real(self)
 }
 
 ///|
-pub impl ToSqlValue for Bool with to_sql_value(self) {
+pub impl ToSqlValue for Bool with fn to_sql_value(self) {
   SqlValue::from_bool(self)
 }
 
 ///|
-pub impl ToSqlValue for Bytes with to_sql_value(self) {
+pub impl ToSqlValue for Bytes with fn to_sql_value(self) {
   SqlValue::Blob(self)
 }
 
 ///|
-pub impl ToSqlValue for Json with to_sql_value(self) {
+pub impl ToSqlValue for Json with fn to_sql_value(self) {
   SqlValue::from_json(self)
 }
 
 ///|
-pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
+pub impl[T : ToSqlValue] ToSqlValue for T? with fn to_sql_value(self) {
   match self {
     Some(v) => v.to_sql_value()
     None => SqlValue::Null
@@ -424,7 +426,7 @@ pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
 /// (e.g. `'%\{x}%'` produces a literal `'?'`); pass `"%\{x}%"` as the bound
 /// parameter (`LIKE \{"%\{x}%"}`) or concatenate in SQL (`LIKE '%' || \{x} || '%'`).
 ///
-/// ```moonbit
+/// ```moonbit nocheck
 /// let q = @cf.SqlQuery::new()
 /// q <+ $|SELECT id, name FROM users
 ///      $|WHERE active = \{true} AND id IN (\{q => q.write_in(ids)})
@@ -432,60 +434,54 @@ pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
 struct SqlQuery {
   buf : StringBuilder
   params : Array[SqlValue]
-  mut in_single_quote : Bool
-  mut in_line_comment : Bool
-  mut in_block_comment : Bool
+  scan_state : JsValue
   mut invalid_reason : String?
 }
+
+///|
+extern "js" fn js_sql_scan_state_new() -> JsValue =
+  #| () => ({ q: 0, e: 0, t: "", d: 0, l: 0, id: 0 })
+
+///|
+extern "js" fn js_sql_scan_error(st : JsValue) -> String =
+  #| (st) => st.q ? "SqlQuery: interpolation inside SQL single quotes creates literal '?' (use LIKE pattern)"
+  #|   : st.t ? "SqlQuery: interpolation inside SQL dollar-quoted string creates literal '?'"
+  #|   : st.l ? "SqlQuery: interpolation inside SQL line comment (--)"
+  #|   : st.d ? "SqlQuery: interpolation inside SQL block comment (/* */)"
+  #|   : ""
+
+///|
+extern "js" fn js_sql_scan(s : String, st : JsValue) -> Unit =
+  #| (s, st) => {
+  #|   for (let i = 0, n = s.length; i < n; ) {
+  #|     const c = s.charCodeAt(i), nx = s.charCodeAt(i + 1);
+  #|     if (st.l) { if (c === 10) st.l = 0; i++; st.id = 0; continue; }
+  #|     if (st.d) { if (c === 47 && nx === 42) { st.d++; i += 2; } else if (c === 42 && nx === 47) { st.d--; i += 2; } else i++; st.id = 0; continue; }
+  #|     if (st.q === 2) { if (st.e) { st.e = 0; i++; } else if (c === 92) { i + 1 < n ? i += 2 : (st.e = 1, i++); } else if (c === 39) { nx === 39 ? i += 2 : (st.q = 0, i++); } else i++; st.id = 0; continue; }
+  #|     if (st.q === 1) { if (c === 39) { nx === 39 ? i += 2 : (st.q = 0, i++); } else i++; st.id = 0; continue; }
+  #|     if (st.t) { if (c === 36 && s.startsWith(st.t, i)) { i += st.t.length; st.t = ""; } else i++; st.id = 0; continue; }
+  #|     if (!st.id && (c === 69 || c === 101) && nx === 39) { st.q = 2; i += 2; st.id = 0; }
+  #|     else if (c === 39) { st.q = 1; i++; st.id = 0; }
+  #|     else if (c === 36) { const m = /^\$(?:[A-Za-z_]\w*)?\$/.exec(s.slice(i)); if (m) { st.t = m[0]; i += m[0].length; st.id = 0; } else { st.id = 1; i++; } }
+  #|     else if (c === 45 && nx === 45) { st.l = 1; i += 2; st.id = 0; }
+  #|     else if (c === 47 && nx === 42) { st.d = 1; i += 2; st.id = 0; }
+  #|     else { st.id = /[\w$]/.test(s[i]) ? 1 : 0; i++; }
+  #|   }
+  #| }
 
 ///|
 pub fn SqlQuery::new() -> SqlQuery {
   {
     buf: StringBuilder(),
     params: [],
-    in_single_quote: false,
-    in_line_comment: false,
-    in_block_comment: false,
+    scan_state: js_sql_scan_state_new(),
     invalid_reason: None,
   }
 }
 
 ///|
 fn SqlQuery::scan_sql(self : SqlQuery, s : String) -> Unit {
-  let len = s.length()
-  let mut i = 0
-  while i < len {
-    let ch = s[i]
-    if self.in_line_comment {
-      if ch == '\n' {
-        self.in_line_comment = false
-      }
-      i = i + 1
-    } else if self.in_block_comment {
-      if ch == '*' && i + 1 < len && s[i + 1] == '/' {
-        self.in_block_comment = false
-        i = i + 2
-      } else {
-        i = i + 1
-      }
-    } else if self.in_single_quote {
-      if ch == '\'' {
-        self.in_single_quote = false
-      }
-      i = i + 1
-    } else if ch == '\'' {
-      self.in_single_quote = true
-      i = i + 1
-    } else if ch == '-' && i + 1 < len && s[i + 1] == '-' {
-      self.in_line_comment = true
-      i = i + 2
-    } else if ch == '/' && i + 1 < len && s[i + 1] == '*' {
-      self.in_block_comment = true
-      i = i + 2
-    } else {
-      i = i + 1
-    }
-  }
+  js_sql_scan(s, self.scan_state)
 }
 
 ///|
@@ -493,18 +489,9 @@ fn SqlQuery::check_interpolation_context(self : SqlQuery) -> Unit {
   if self.invalid_reason is Some(_) {
     return
   }
-  if self.in_single_quote {
-    self.invalid_reason = Some(
-      "SqlQuery interpolation inside SQL single quotes ('...\\{x}...') creates a literal '?' instead of a bind parameter; build the string outside quotes (e.g. let pattern = \"%\\{term}%\"; q <+ \"LIKE \\{pattern}\")",
-    )
-  } else if self.in_line_comment {
-    self.invalid_reason = Some(
-      "SqlQuery interpolation inside a SQL line comment (-- ...\\{x}) leaves a dangling bind parameter; remove the interpolation from the comment or place it outside the comment",
-    )
-  } else if self.in_block_comment {
-    self.invalid_reason = Some(
-      "SqlQuery interpolation inside a SQL block comment (/* ...\\{x}... */) leaves a dangling bind parameter; remove the interpolation from the comment or place it outside the comment",
-    )
+  let err = js_sql_scan_error(self.scan_state)
+  if err.length() > 0 {
+    self.invalid_reason = Some(err)
   }
 }
 
@@ -665,6 +652,61 @@ pub async fn[T : @json.FromJson] D1Database::first_as(
 /// Prepare, bind, and execute a mutating `SqlQuery` on D1 (`run()`).
 pub async fn D1Database::run_query(
   self : D1Database,
+  q : SqlQuery,
+) -> D1Result raise CfError {
+  q.validate()
+  self.prepare_query(q).run()
+}
+
+///|
+/// Prepare a `SqlQuery` on a `D1DatabaseSession` and bind its typed parameters.
+pub fn D1DatabaseSession::prepare_query(
+  self : D1DatabaseSession,
+  q : SqlQuery,
+) -> D1PreparedStatement raise CfError {
+  q.validate()
+  let stmt = self.prepare(q.sql())
+  if q.params.length() > 0 {
+    stmt.bind_typed(q.params)
+  } else {
+    stmt
+  }
+}
+
+///|
+/// Prepare, bind, and execute a `SqlQuery` on a `D1DatabaseSession`, returning all rows (`all()`).
+pub async fn D1DatabaseSession::query(
+  self : D1DatabaseSession,
+  q : SqlQuery,
+) -> D1Result raise CfError {
+  q.validate()
+  self.prepare_query(q).all()
+}
+
+///|
+/// Execute a `SqlQuery` on a `D1DatabaseSession` and decode every row into a typed MoonBit value.
+pub async fn[T : @json.FromJson] D1DatabaseSession::query_as(
+  self : D1DatabaseSession,
+  q : SqlQuery,
+) -> Array[T] raise Error {
+  q.validate()
+  self.query(q).rows_as()
+}
+
+///|
+/// Execute a `SqlQuery` on a `D1DatabaseSession` and decode the first row into a typed MoonBit value.
+pub async fn[T : @json.FromJson] D1DatabaseSession::first_as(
+  self : D1DatabaseSession,
+  q : SqlQuery,
+) -> T? raise Error {
+  q.validate()
+  self.prepare_query(q).first_as()
+}
+
+///|
+/// Prepare, bind, and execute a mutating `SqlQuery` on a `D1DatabaseSession` (`run()`).
+pub async fn D1DatabaseSession::run_query(
+  self : D1DatabaseSession,
   q : SqlQuery,
 ) -> D1Result raise CfError {
   q.validate()

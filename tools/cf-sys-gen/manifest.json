@@ -69,6 +69,15 @@
     "SubtleCrypto.wrapKey.wrapAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
     "SubtleCrypto.unwrapKey.unwrapAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
     "SubtleCrypto.unwrapKey.unwrappedKeyAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+    "SubtleCrypto.encrypt.plainText": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.decrypt.cipherText": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.sign.data": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.verify.signature": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.verify.data": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.digest.data": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.importKey.keyData": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.timingSafeEqual.a": { "trait": "BufferSource", "method": "to_js_buffer" },
+    "SubtleCrypto.timingSafeEqual.b": { "trait": "BufferSource", "method": "to_js_buffer" },
     "Span.setAttributes.attributes": { "trait": "JsInput", "method": "to_js_input" },
     "Span.recordException.exception": { "trait": "JsInput", "method": "to_js_input" },
     "BrowserRun.quickAction.options": { "trait": "JsInput", "method": "to_js_input" },
@@ -362,6 +371,21 @@
     "FlagshipEvaluationDetails",
     "RealtimeKitParticipant",
     "K2ProduceResult"
+  ],
+  "jsonDataStructs": [
+    "R2UploadedPart",
+    "RealtimeKitParticipant",
+    "ArtifactsCreateRepoResult",
+    "ArtifactsCreateTokenResult",
+    "ArtifactsGitHeadRef",
+    "ArtifactsGitRefEntry",
+    "ArtifactsListRefsResult",
+    "ArtifactsRepoInfo",
+    "ArtifactsTokenInfo",
+    "ArtifactsTokenListResult",
+    "ArtifactsTreeEntry",
+    "ArtifactsTreeListing",
+    "ArtifactsTreePathEntry"
   ],
   "partialDataStructs": [
     "IncomingRequestCfProperties"

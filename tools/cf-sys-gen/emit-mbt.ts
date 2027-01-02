@@ -222,7 +222,7 @@ export function emitSharedTypes(ir: Ir): string {
         : "UnknownValue";
     out.push(...docLines(en.doc || `TypeScript literal union \`${en.name}\`.`), "#derive(Eq, Debug)", `pub(all) enum ${en.name} {`);
     for (const m of en.members) out.push(`  ${m.name}`);
-    if (isStr) out.push(`  ${fallbackName}(String)`);
+    out.push(isStr ? `  ${fallbackName}(String)` : `  ${fallbackName}(Int)`);
     out.push("}", "");
     if (isStr) {
       out.push("///|", `pub fn ${en.name}::to_string(self : ${en.name}) -> String {`, "  match self {");
@@ -231,19 +231,30 @@ export function emitSharedTypes(ir: Ir): string {
       }
       out.push(`    ${en.name}::${fallbackName}(s) => s`, "  }", "}", "");
       out.push("///|", `pub impl Show for ${en.name} with output(self, logger) {`, "  logger.write_string(self.to_string())", "}", "");
+      out.push("///|", `pub impl @json.ToJson for ${en.name} with to_json(self) {`, "  Json::string(self.to_string())", "}", "");
       out.push("///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  js_from_string(self.to_string())", "}", "");
     } else {
+      out.push("///|", `pub impl @json.ToJson for ${en.name} with to_json(self) {`, "  match self {");
+      for (const m of en.members) {
+        out.push(`    ${en.name}::${m.name} => Json::number(${formatMbtDouble(m.value)})`);
+      }
+      out.push(`    ${en.name}::${fallbackName}(i) => Json::number(i.to_double())`, "  }", "}", "");
       out.push("///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
       for (const m of en.members) {
         out.push(`    ${en.name}::${m.name} => js_from_double(${formatMbtDouble(m.value)})`);
       }
-      out.push("  }", "}", "");
+      out.push(`    ${en.name}::${fallbackName}(i) => js_from_double(i.to_double())`, "  }", "}", "");
     }
     out.push("///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`);
     if (isStr) {
       out.push("  if js_is_nullish(v) {", `    raise CfError::from_message("Expected string for ${en.name}")`, "  }");
+    } else {
+      out.push("  if js_is_nullish(v) {", `    raise CfError::from_message("Expected number for ${en.name}")`, "  }");
     }
     out.push(`  let ${id} = ${isStr ? "js_as_string(v)" : "js_as_double(v)"}`);
+    if (!isStr) {
+      out.push("  if n.is_nan() || n.is_inf() {", `    raise CfError::from_message("Invalid ${en.name} value: \\{n}")`, "  }");
+    }
     en.members.forEach((m, i) => {
       const val = isStr ? JSON.stringify(m.value) : formatMbtDouble(m.value);
       out.push(`  ${i === 0 ? "if" : "} else if"} ${id} == ${val} {`, `    ${en.name}::${m.name}`);
@@ -251,7 +262,7 @@ export function emitSharedTypes(ir: Ir): string {
     if (isStr) {
       out.push("  } else {", `    ${en.name}::${fallbackName}(${id})`, "  }", "}", "");
     } else {
-      out.push("  } else {", `    raise CfError::from_message("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
+      out.push("  } else {", `    ${en.name}::${fallbackName}(${id}.to_int())`, "  }", "}", "");
     }
   }
 
@@ -260,7 +271,7 @@ export function emitSharedTypes(ir: Ir): string {
   const raising = computeRaisingStructs(ir.optionStructs, inputDataStructs);
 
   for (const st of ir.dataStructs) {
-    out.push(...docLines(st.doc || `Cloudflare \`${st.name}\` data structure.`), `pub(all) struct ${st.name} {`);
+    out.push(...docLines(st.doc || `Cloudflare \`${st.name}\` data structure.`), ...(st.deriveToJson ? ["#derive(ToJson)"] : []), `pub(all) struct ${st.name} {`);
     for (const f of st.fields) out.push(`  ${f.mbtName} : ${mbtType(f.type)}`);
     out.push("}", "");
     out.push("///|", `pub fn ${st.name}::from_js_value(v : JsValue) -> ${st.name} raise CfError {`, `  if js_is_nullish(v) {`, `    raise CfError::from_message("Expected object for ${st.name}")`, "  }");
@@ -340,13 +351,32 @@ export function emitSharedTypes(ir: Ir): string {
   }
 
   for (const s of ir.singletons) {
-    out.push(...docLines(s.doc), `pub fn ${s.moonbitName}() -> ${s.type} raise CfError {`, `  ${s.type}::from_js_value(cf_workers_export(${JSON.stringify(s.exportName)}))`, "}", "");
+    if (s.moonbitName === "tracing" && s.type === "Tracing") {
+      out.push(
+        ...docLines(s.doc),
+        '#warnings("-24")',
+        `pub fn ${s.moonbitName}() -> ${s.type} raise CfError {`,
+        "  tracing_or_noop()",
+        "}",
+        "",
+      );
+    } else {
+      out.push(...docLines(s.doc), `pub fn ${s.moonbitName}() -> ${s.type} raise CfError {`, `  ${s.type}::from_js_value(cf_workers_export(${JSON.stringify(s.exportName)}))`, "}", "");
+    }
   }
   for (const g of ir.globalSingletons) {
     out.push(...docLines(g.doc), `pub fn ${g.moonbitName}() -> ${g.type} raise CfError {`, `  ${g.type}::from_js_value(cf_global_get(${JSON.stringify(g.global)}))`, "}", "");
   }
   return `${out.join("\n")}\n`;
 }
+
+const SWALLOW_TELEMETRY_ERROR_METHODS = new Set([
+  "Span::set_attribute",
+  "Span::set_attributes",
+  "Span::set_status",
+  "Span::record_exception",
+  "Span::end",
+]);
 
 function emitJsCallable(
   out: string[],
@@ -364,13 +394,27 @@ function emitJsCallable(
 ): void {
   const isAsync = opts.ret.kind === "async";
   const inner = opts.ret.kind === "async" ? opts.ret.inner : opts.ret;
+  const swallowTelemetryErr = !isAsync && SWALLOW_TELEMETRY_ERROR_METHODS.has(opts.sig);
+  const timingSafeGuard = !isAsync && opts.sig === "SubtleCrypto::timing_safe_equal";
   out.push(
     "///|",
     `extern "js" fn ${opts.ffi}(${opts.ffiParams.join(", ")}) -> ${isAsync ? "JsPromise" : "JsValue"} =`,
     `  #| (${opts.jsParams.join(", ")}) => {`,
     ...(isAsync
       ? [`  #|   try { return Promise.resolve(${opts.callExpr}); }`, "  #|   catch (e) { return Promise.reject(e); }"]
-      : [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e }; }"]),
+      : swallowTelemetryErr
+        ? [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (_e) { return { ok: true, value: undefined }; }"]
+        : timingSafeGuard
+          ? [
+              "  #|   try {",
+              "  #|     const __len = (x) => x instanceof ArrayBuffer ? x.byteLength : ArrayBuffer.isView(x) ? x.byteLength : -1;",
+              "  #|     const __la = __len(a), __lb = __len(b);",
+              "  #|     if (__la >= 0 && __lb >= 0 && __la !== __lb) return { ok: true, value: false };",
+              `  #|     return { ok: true, value: ${opts.callExpr} };`,
+              "  #|   }",
+              "  #|   catch (e) { return { ok: false, error: e }; }",
+            ]
+          : [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e }; }"]),
     "  #| }",
     "",
     ...docLines(opts.doc),
@@ -477,8 +521,8 @@ export function emitJsBindings(ir: Ir): string {
 
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
-  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SafeInt64", "SqlValue", "SqlQuery", "StructuredValue", "VectorizeReturnMetadata", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
-  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "AnalyticsDataInput", "ToSqlValue"];
+  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "R2Range", "R2Include", "SafeInt64", "SqlValue", "SqlQuery", "StructuredValue", "VectorizeReturnMetadata", "RpcTarget", "RpcStub", "Pbkdf2Params", "AesGcmParams", "HkdfParams", "Utf8StreamDecoder", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
+  const traits = ["BufferSource", "EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "AnalyticsDataInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
     "env", "exports", "wait_until", "wait_until_promise", "with_env", "with_env_async", "with_exports", "with_exports_async",
@@ -487,6 +531,7 @@ export function emitMoonflareCfReexport(ir: Ir): string {
     "js_from_double", "js_from_bytes", "js_to_double_array", "js_to_string_map",
     "js_array_from_values", "js_object_new", "js_object_set", "js_object_get", "json_to_js", "js_to_json", "string_map_to_js",
     "headers_init_to_js", "await_promise", "decode_sql_row", "sql_value_to_js",
+    "encode_hex", "decode_hex", "encode_base64", "decode_base64", "encode_base64url", "decode_base64url", "parse_int64",
   ])].sort();
   const items = [...types.map((n) => `  type ${n},`), ...traits.map((n) => `  trait ${n},`), ...values.map((n) => `  ${n},`)];
   return `${GENERATED_HEADER}\n// Re-exports \`jmorrell/cf_sys\` inside \`jmorrell/moonflare/cf\` so Workers only\n// need \`"jmorrell/moonflare@0.1.0"\` in \`moon.mod\`, while standalone libraries\n// can still depend directly on \`jmorrell/cf_sys\` with zero MoonFlare dependency.\n\n///|\npub using @cf_sys {\n${items.join("\n")}\n}\n`;

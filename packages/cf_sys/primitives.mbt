@@ -153,3 +153,231 @@ pub fn run_js_promise(
 pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
   run_async(async fn() noraise { let _ = f() catch { _ => () } })
 }
+
+///|
+extern "js" fn js_encode_hex(b : Bytes) -> String =
+  #| (b) => {
+  #|   const u = b instanceof Uint8Array ? b : new Uint8Array(b);
+  #|   let out = "";
+  #|   for (let i = 0; i < u.length; i++) {
+  #|     out += u[i].toString(16).padStart(2, "0");
+  #|   }
+  #|   return out;
+  #| }
+
+///|
+/// Encode `Bytes` as lowercase hexadecimal string.
+pub fn encode_hex(bytes : Bytes) -> String {
+  if bytes.length() == 0 {
+    return ""
+  }
+  js_encode_hex(bytes)
+}
+
+///|
+fn hex_nibble(code : Int) -> Int? {
+  if code >= '0'.to_int() && code <= '9'.to_int() {
+    Some(code - '0'.to_int())
+  } else if code >= 'a'.to_int() && code <= 'f'.to_int() {
+    Some(code - 'a'.to_int() + 10)
+  } else if code >= 'A'.to_int() && code <= 'F'.to_int() {
+    Some(code - 'A'.to_int() + 10)
+  } else {
+    None
+  }
+}
+
+///|
+/// Decode a hexadecimal string (upper or lower case) into `Bytes`.
+/// Returns `None` if the length is odd or any character is not valid hex.
+pub fn decode_hex(hex : String) -> Bytes? {
+  let len = hex.length()
+  if len % 2 != 0 {
+    return None
+  }
+  if len == 0 {
+    return Some(b"")
+  }
+  let out = FixedArray::make(len / 2, b'\x00')
+  let mut i = 0
+  while i < len {
+    let hi = match hex_nibble(hex[i].to_int()) {
+      Some(v) => v
+      None => return None
+    }
+    let lo = match hex_nibble(hex[i + 1].to_int()) {
+      Some(v) => v
+      None => return None
+    }
+    out[i / 2] = ((hi << 4) | lo).to_byte()
+    i = i + 2
+  }
+  Some(Bytes::from_array(out))
+}
+
+///|
+extern "js" fn js_encode_base64(b : Bytes) -> String =
+  #| (b) => {
+  #|   const u = b instanceof Uint8Array ? b : new Uint8Array(b);
+  #|   const CHUNK = 0x8000;
+  #|   let bin = "";
+  #|   for (let i = 0; i < u.length; i += CHUNK) {
+  #|     bin += String.fromCharCode.apply(null, u.subarray(i, i + CHUNK));
+  #|   }
+  #|   return btoa(bin);
+  #| }
+
+///|
+extern "js" fn js_decode_base64_try(s : String) -> JsValue =
+  #| (s) => {
+  #|   try {
+  #|     const bin = atob(s);
+  #|     const out = new Uint8Array(bin.length);
+  #|     for (let i = 0; i < bin.length; i++) {
+  #|       out[i] = bin.charCodeAt(i);
+  #|     }
+  #|     return { ok: true, value: out };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e };
+  #|   }
+  #| }
+
+///|
+/// Encode `Bytes` as standard Base64 (RFC 4648 with `=` padding).
+pub fn encode_base64(bytes : Bytes) -> String {
+  if bytes.length() == 0 {
+    return ""
+  }
+  js_encode_base64(bytes)
+}
+
+///|
+/// Decode a standard Base64 string into `Bytes`.
+pub fn decode_base64(b64 : String) -> Bytes raise CfError {
+  if b64.length() == 0 {
+    return b""
+  }
+  js_as_bytes(unwrap_sync_envelope(js_decode_base64_try(b64)))
+}
+
+///|
+/// Encode `Bytes` as URL-safe Base64url (RFC 4648 §5, without `=` padding).
+pub fn encode_base64url(bytes : Bytes) -> String {
+  if bytes.length() == 0 {
+    return ""
+  }
+  let std = js_encode_base64(bytes)
+  let buf = StringBuilder()
+  for i = 0; i < std.length(); i = i + 1 {
+    let ch = std[i]
+    if ch == '+' {
+      buf.write_char('-')
+    } else if ch == '/' {
+      buf.write_char('_')
+    } else if ch == '=' {
+      break
+    } else {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int()))
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Decode a URL-safe Base64url string (with or without `=` padding) into `Bytes`.
+pub fn decode_base64url(b64 : String) -> Bytes raise CfError {
+  if b64.length() == 0 {
+    return b""
+  }
+  let buf = StringBuilder()
+  let mut unpadded_len = 0
+  for i = 0; i < b64.length(); i = i + 1 {
+    let ch = b64[i]
+    if ch == '-' {
+      buf.write_char('+')
+      unpadded_len = unpadded_len + 1
+    } else if ch == '_' {
+      buf.write_char('/')
+      unpadded_len = unpadded_len + 1
+    } else if ch == '=' {
+      ()
+    } else if ch == '+' || ch == '/' {
+      raise CfError::from_message(
+        "Invalid Base64url character (found '+' or '/')",
+      )
+    } else {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int()))
+      unpadded_len = unpadded_len + 1
+    }
+  }
+  let rem = unpadded_len % 4
+  if rem == 1 {
+    raise CfError::from_message("Invalid Base64url length")
+  }
+  if rem == 2 {
+    buf.write_string("==")
+  } else if rem == 3 {
+    buf.write_char('=')
+  }
+  decode_base64(buf.to_string())
+}
+
+///|
+/// Parse a base-10 signed `Int64` string (trimming surrounding whitespace),
+/// delegating to `@string.parse_int64`.
+pub fn parse_int64(s : String) -> Int64? {
+  let trimmed = s.trim()
+  if trimmed.length() == 0 {
+    return None
+  }
+  Some(@string.parse_int64(trimmed, radix=10)) catch {
+    _ => None
+  }
+}
+
+///|
+/// Streaming UTF-8 decoder wrapping JS `new TextDecoder("utf-8", { fatal: false })`
+/// so multi-byte code points split across chunk boundaries decode cleanly.
+#external
+pub type Utf8StreamDecoder
+
+///|
+extern "js" fn js_utf8_stream_decoder_new() -> Utf8StreamDecoder =
+  #| () => new TextDecoder("utf-8", { fatal: false })
+
+///|
+extern "js" fn js_utf8_stream_decoder_decode(
+  self : Utf8StreamDecoder,
+  chunk : Bytes,
+) -> String =
+  #| (self, chunk) => self.decode(chunk, { stream: true })
+
+///|
+extern "js" fn js_utf8_stream_decoder_flush(
+  self : Utf8StreamDecoder,
+) -> String =
+  #| (self) => self.decode(undefined, { stream: false })
+
+///|
+/// Create a new streaming UTF-8 decoder (`fatal: false`).
+pub fn Utf8StreamDecoder::new() -> Utf8StreamDecoder {
+  js_utf8_stream_decoder_new()
+}
+
+///|
+/// Decode the next chunk of UTF-8 bytes with `{ stream: true }`.
+pub fn Utf8StreamDecoder::decode(
+  self : Utf8StreamDecoder,
+  chunk : Bytes,
+) -> String {
+  if chunk.length() == 0 {
+    return ""
+  }
+  js_utf8_stream_decoder_decode(self, chunk)
+}
+
+///|
+/// Flush any trailing buffered bytes with `{ stream: false }`.
+pub fn Utf8StreamDecoder::flush(self : Utf8StreamDecoder) -> String {
+  js_utf8_stream_decoder_flush(self)
+}

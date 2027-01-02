@@ -281,3 +281,207 @@ pub fn StructuredValue::from_js_value(
     None => out
   }
 }
+
+///|
+/// Look up a field on a `StructuredValue::Object` by key.
+pub fn StructuredValue::get(
+  self : StructuredValue,
+  key : String,
+) -> StructuredValue? {
+  match self {
+    Object(map) => map.get(key)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `String` if this value is `StructuredValue::String`.
+pub fn StructuredValue::as_string(self : StructuredValue) -> String? {
+  match self {
+    String(s) => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `Double` if this value is `StructuredValue::Number`.
+pub fn StructuredValue::as_number(self : StructuredValue) -> Double? {
+  match self {
+    Number(n) => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `Bool` if this value is `StructuredValue::Bool`.
+pub fn StructuredValue::as_bool(self : StructuredValue) -> Bool? {
+  match self {
+    Bool(b) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Extract `Bytes` if this value is `StructuredValue::Bytes`.
+pub fn StructuredValue::as_bytes(self : StructuredValue) -> Bytes? {
+  match self {
+    Bytes(b) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Extract the element array if this value is `StructuredValue::Array`.
+pub fn StructuredValue::as_array(
+  self : StructuredValue,
+) -> Array[StructuredValue]? {
+  match self {
+    Array(arr) => Some(arr)
+    _ => None
+  }
+}
+
+///|
+/// Extract the field map if this value is `StructuredValue::Object`.
+pub fn StructuredValue::as_object(
+  self : StructuredValue,
+) -> Map[String, StructuredValue]? {
+  match self {
+    Object(map) => Some(map)
+    _ => None
+  }
+}
+
+///|
+/// Look up a `String` field on a `StructuredValue::Object`.
+pub fn StructuredValue::get_string(
+  self : StructuredValue,
+  key : String,
+) -> String? {
+  match self.get(key) {
+    Some(String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Look up a `Double` field on a `StructuredValue::Object`.
+pub fn StructuredValue::get_number(
+  self : StructuredValue,
+  key : String,
+) -> Double? {
+  match self.get(key) {
+    Some(Number(n)) => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// Look up an `Int64` field on a `StructuredValue::Object`.
+/// Accepts `BigInt` (within signed 64-bit range), `Date` (epoch ms), or an
+/// exact safe-integer `Number` (`±(2^53 - 1)`).
+pub fn StructuredValue::get_int64(
+  self : StructuredValue,
+  key : String,
+) -> Int64? {
+  match self.get(key) {
+    Some(BigInt(n)) => parse_int64(n.to_string())
+    Some(Date(ms)) => Some(ms)
+    Some(Number(d)) =>
+      if is_safe_exact_int(d) {
+        Some(d.to_int64())
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Look up a `Bool` field on a `StructuredValue::Object`.
+pub fn StructuredValue::get_bool(self : StructuredValue, key : String) -> Bool? {
+  match self.get(key) {
+    Some(Bool(b)) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Look up a `Date` epoch-millisecond timestamp on a `StructuredValue::Object`.
+pub fn StructuredValue::get_date(
+  self : StructuredValue,
+  key : String,
+) -> Int64? {
+  match self.get(key) {
+    Some(Date(ms)) => Some(ms)
+    _ => None
+  }
+}
+
+///|
+/// Look up a `Bytes` field on a `StructuredValue::Object`.
+pub fn StructuredValue::get_bytes(
+  self : StructuredValue,
+  key : String,
+) -> Bytes? {
+  match self.get(key) {
+    Some(Bytes(b)) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Project a `StructuredValue` into a `Json` value:
+/// - `Null` -> `Json::null()`
+/// - `Bool(b)` -> `Json::boolean(b)`
+/// - `BigInt(n)` -> decimal `Json::string`
+/// - `Number(d)` -> `Json::number(d)` when finite, otherwise `Json::null()`
+/// - `String(s)` -> `Json::string(s)`
+/// - `Bytes(b)` -> `Json::array` of byte integers (`0..255`)
+/// - `Date(ms)` -> ISO-8601 `Json::string`
+/// - `Array(items)` / `Set(items)` -> `Json::array`
+/// - `Object(map)` -> `Json::object`
+/// - `Map(entries)` -> `Json::array` of `[key, value]` pairs
+pub fn StructuredValue::to_json(self : StructuredValue) -> @json.Json {
+  match self {
+    Null => Json::null()
+    Bool(b) => Json::boolean(b)
+    BigInt(n) => Json::string(n.to_string())
+    Number(d) =>
+      if d.is_nan() || d.is_inf() {
+        Json::null()
+      } else {
+        Json::number(d)
+      }
+    String(s) => Json::string(s)
+    Bytes(b) => {
+      let arr : Array[Json] = Array(capacity=b.length())
+      for i = 0; i < b.length(); i = i + 1 {
+        arr.push(Json::number(b[i].to_int().to_double()))
+      }
+      Json::array(arr)
+    }
+    Date(ms) => Json::string(JsDate::from_epoch_ms(ms.to_double()).to_iso_string())
+    Array(items) | Set(items) => {
+      let arr : Array[Json] = Array(capacity=items.length())
+      for item in items {
+        arr.push(item.to_json())
+      }
+      Json::array(arr)
+    }
+    Object(map) => {
+      let obj : Map[String, Json] = Map([])
+      for k, v in map {
+        obj.set(k, v.to_json())
+      }
+      Json::object(obj)
+    }
+    Map(entries) => {
+      let arr : Array[Json] = Array(capacity=entries.length())
+      for pair in entries {
+        arr.push(Json::array([pair.0.to_json(), pair.1.to_json()]))
+      }
+      Json::array(arr)
+    }
+  }
+}
