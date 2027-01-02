@@ -65,14 +65,107 @@ fn matches_at(sql : String, pos : Int32, target : String) -> Bool {
 }
 
 ///|
+/// Try to skip a single SQL literal, quoted identifier, comment, or
+/// dollar-quoted string starting at `start`. Returns `Some(next_index)` if a
+/// token was skipped, or `None` otherwise.
+fn skip_quoted_or_comment(sql : String, start : Int32) -> Int32? {
+  let len = sql.length()
+  let ch = sql[start]
+  if (ch == 'E' || ch == 'e') &&
+    start + 1 < len &&
+    sql[start + 1] == '\'' &&
+    (start == 0 || !is_ident_char(sql[start - 1])) {
+    let mut i = start + 2
+    while i < len {
+      let c = sql[i]
+      if c == '\\' && i + 1 < len {
+        i = i + 2
+      } else if c == '\'' {
+        if i + 1 < len && sql[i + 1] == '\'' {
+          i = i + 2
+        } else {
+          return Some(i + 1)
+        }
+      } else {
+        i = i + 1
+      }
+    }
+    return Some(i)
+  }
+  if ch == '\'' {
+    let mut i = start + 1
+    while i < len {
+      if sql[i] == '\'' {
+        if i + 1 < len && sql[i + 1] == '\'' {
+          i = i + 2
+        } else {
+          return Some(i + 1)
+        }
+      } else {
+        i = i + 1
+      }
+    }
+    return Some(i)
+  }
+  if ch == '"' {
+    let mut i = start + 1
+    while i < len {
+      if sql[i] == '"' {
+        if i + 1 < len && sql[i + 1] == '"' {
+          i = i + 2
+        } else {
+          return Some(i + 1)
+        }
+      } else {
+        i = i + 1
+      }
+    }
+    return Some(i)
+  }
+  if ch == '-' && start + 1 < len && sql[start + 1] == '-' {
+    let mut i = start + 2
+    while i < len && sql[i] != '\n' {
+      i = i + 1
+    }
+    return Some(i)
+  }
+  if ch == '/' && start + 1 < len && sql[start + 1] == '*' {
+    let mut i = start + 2
+    let mut depth = 1
+    while i < len && depth > 0 {
+      if sql[i] == '/' && i + 1 < len && sql[i + 1] == '*' {
+        depth = depth + 1
+        i = i + 2
+      } else if sql[i] == '*' && i + 1 < len && sql[i + 1] == '/' {
+        depth = depth - 1
+        i = i + 2
+      } else {
+        i = i + 1
+      }
+    }
+    return Some(i)
+  }
+  if ch == '$' {
+    let tag_end = match_dollar_quote_tag(sql, start)
+    if tag_end > start {
+      let tag = sql[start:tag_end].to_owned()
+      let mut i = tag_end
+      while i < len {
+        if sql[i] == '$' && matches_at(sql, i, tag) {
+          return Some(i + tag.length())
+        }
+        i = i + 1
+      }
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
 /// Rewrite SQLite-style `?` placeholders into PostgreSQL `$1, $2, ...`
-/// positional parameters while safely skipping:
-/// - Single-quoted string literals `'...'` (with `''` escapes) and PostgreSQL
-///   escape strings `E'...'` (with `\'` and `\\` escapes)
-/// - Double-quoted identifiers `"..."` (with `""` escapes)
-/// - Line comments `-- ...\n`
-/// - Nested block comments `/* ... /* ... */ ... */`
-/// - PostgreSQL dollar-quoted strings `$$...$$` and `$tag$...$tag$`
+/// positional parameters while safely skipping string literals, escape strings,
+/// double-quoted identifiers, comments, and dollar-quoted strings.
 ///
 /// Also rewrites `SqlQuery::write_in([])`'s empty-set subquery
 /// `SELECT NULL WHERE 0` (when bounded by `(...)`) to PostgreSQL-valid
@@ -87,106 +180,15 @@ fn rewrite_sql_placeholders(sql : String) -> (String, Int32) {
   let marker_len = empty_in_marker.length()
 
   while i < len {
-    let ch = sql[i]
-    // 1. Escape string literal E'...' or e'...'
-    if (ch == 'E' || ch == 'e') &&
-      i + 1 < len &&
-      sql[i + 1] == '\'' &&
-      (i == 0 || !is_ident_char(sql[i - 1])) {
-      i = i + 2
-      while i < len {
-        let c = sql[i]
-        if c == '\\' && i + 1 < len {
-          i = i + 2
-        } else if c == '\'' {
-          if i + 1 < len && sql[i + 1] == '\'' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    // 2. Single-quoted string literal '...'
-    if ch == '\'' {
-      i = i + 1
-      while i < len {
-        if sql[i] == '\'' {
-          if i + 1 < len && sql[i + 1] == '\'' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    // 3. Double-quoted identifier "..."
-    if ch == '"' {
-      i = i + 1
-      while i < len {
-        if sql[i] == '"' {
-          if i + 1 < len && sql[i + 1] == '"' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    // 4. Line comment -- ...
-    if ch == '-' && i + 1 < len && sql[i + 1] == '-' {
-      i = i + 2
-      while i < len && sql[i] != '\n' {
-        i = i + 1
-      }
-      continue
-    }
-    // 5. Block comment /* ... */ (supports PostgreSQL nesting)
-    if ch == '/' && i + 1 < len && sql[i + 1] == '*' {
-      i = i + 2
-      let mut depth = 1
-      while i < len && depth > 0 {
-        if sql[i] == '/' && i + 1 < len && sql[i + 1] == '*' {
-          depth = depth + 1
-          i = i + 2
-        } else if sql[i] == '*' && i + 1 < len && sql[i + 1] == '/' {
-          depth = depth - 1
-          i = i + 2
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    // 6. Dollar-quoted string $$...$$ or $tag$...$tag$
-    if ch == '$' {
-      let tag_end = match_dollar_quote_tag(sql, i)
-      if tag_end > i {
-        let tag = sql[i:tag_end].to_owned()
-        i = tag_end
-        while i < len {
-          if sql[i] == '$' && matches_at(sql, i, tag) {
-            i = i + tag.length()
-            break
-          }
-          i = i + 1
-        }
+    match skip_quoted_or_comment(sql, i) {
+      Some(next) => {
+        i = next
         continue
       }
+      None => ()
     }
-    // 7. Empty write_in([]) subquery: (SELECT NULL WHERE 0) -> (SELECT NULL WHERE FALSE)
+    let ch = sql[i]
+    // Empty write_in([]) subquery: (SELECT NULL WHERE 0) -> (SELECT NULL WHERE FALSE)
     if ch == 'S' &&
       matches_at(sql, i, empty_in_marker) &&
       (i == 0 || sql[i - 1] == '(' || is_sql_whitespace(sql[i - 1])) &&
@@ -199,7 +201,7 @@ fn rewrite_sql_placeholders(sql : String) -> (String, Int32) {
       seg_start = i
       continue
     }
-    // 8. Unquoted ? placeholder -> $1, $2, ...
+    // Unquoted ? placeholder -> $1, $2, ...
     if ch == '?' {
       if i > seg_start {
         buf.write_stringview(sql[seg_start:i])
@@ -231,101 +233,15 @@ fn has_pg_positional_param(sql : String) -> Bool {
   let len = sql.length()
   let mut i = 0
   while i < len {
-    let ch = sql[i]
-    if (ch == 'E' || ch == 'e') &&
-      i + 1 < len &&
-      sql[i + 1] == '\'' &&
-      (i == 0 || !is_ident_char(sql[i - 1])) {
-      i = i + 2
-      while i < len {
-        let c = sql[i]
-        if c == '\\' && i + 1 < len {
-          i = i + 2
-        } else if c == '\'' {
-          if i + 1 < len && sql[i + 1] == '\'' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    if ch == '\'' {
-      i = i + 1
-      while i < len {
-        if sql[i] == '\'' {
-          if i + 1 < len && sql[i + 1] == '\'' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    if ch == '"' {
-      i = i + 1
-      while i < len {
-        if sql[i] == '"' {
-          if i + 1 < len && sql[i + 1] == '"' {
-            i = i + 2
-          } else {
-            i = i + 1
-            break
-          }
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    if ch == '-' && i + 1 < len && sql[i + 1] == '-' {
-      i = i + 2
-      while i < len && sql[i] != '\n' {
-        i = i + 1
-      }
-      continue
-    }
-    if ch == '/' && i + 1 < len && sql[i + 1] == '*' {
-      i = i + 2
-      let mut depth = 1
-      while i < len && depth > 0 {
-        if sql[i] == '/' && i + 1 < len && sql[i + 1] == '*' {
-          depth = depth + 1
-          i = i + 2
-        } else if sql[i] == '*' && i + 1 < len && sql[i + 1] == '/' {
-          depth = depth - 1
-          i = i + 2
-        } else {
-          i = i + 1
-        }
-      }
-      continue
-    }
-    if ch == '$' {
-      let tag_end = match_dollar_quote_tag(sql, i)
-      if tag_end > i {
-        let tag = sql[i:tag_end].to_owned()
-        i = tag_end
-        while i < len {
-          if sql[i] == '$' && matches_at(sql, i, tag) {
-            i = i + tag.length()
-            break
-          }
-          i = i + 1
-        }
+    match skip_quoted_or_comment(sql, i) {
+      Some(next) => {
+        i = next
         continue
       }
-      if i + 1 < len && sql[i + 1] >= '1' && sql[i + 1] <= '9' {
-        return true
-      }
+      None => ()
+    }
+    if sql[i] == '$' && i + 1 < len && sql[i + 1] >= '1' && sql[i + 1] <= '9' {
+      return true
     }
     i = i + 1
   }
@@ -333,42 +249,30 @@ fn has_pg_positional_param(sql : String) -> Bool {
 }
 
 ///|
-/// Extract the leading SQL operation verb (uppercased, e.g. `"SELECT"`,
-/// `"INSERT"`, `"UPDATE"`, `"DELETE"`, `"WITH"`, `"BEGIN"`, `"COMMIT"`,
-/// `"ROLLBACK"`) after skipping leading whitespace and SQL comments.
-fn extract_sql_operation(sql : String) -> String {
+fn skip_ws_and_comments(sql : String, start : Int32) -> Int32 {
   let len = sql.length()
-  let mut i = 0
+  let mut i = start
   while i < len {
     let ch = sql[i]
     if is_sql_whitespace(ch) {
       i = i + 1
-    } else if ch == '-' && i + 1 < len && sql[i + 1] == '-' {
-      i = i + 2
-      while i < len && sql[i] != '\n' {
-        i = i + 1
-      }
-    } else if ch == '/' && i + 1 < len && sql[i + 1] == '*' {
-      i = i + 2
-      let mut depth = 1
-      while i < len && depth > 0 {
-        if sql[i] == '/' && i + 1 < len && sql[i + 1] == '*' {
-          depth = depth + 1
-          i = i + 2
-        } else if sql[i] == '*' && i + 1 < len && sql[i + 1] == '/' {
-          depth = depth - 1
-          i = i + 2
-        } else {
-          i = i + 1
-        }
+    } else if (ch == '-' && i + 1 < len && sql[i + 1] == '-') ||
+      (ch == '/' && i + 1 < len && sql[i + 1] == '*') {
+      match skip_quoted_or_comment(sql, i) {
+        Some(next) => i = next
+        None => break
       }
     } else {
       break
     }
   }
-  if i >= len {
-    return "QUERY"
-  }
+  i
+}
+
+///|
+fn read_upper_word(sql : String, start : Int32) -> (String, Int32) {
+  let len = sql.length()
+  let mut i = start
   let buf = StringBuilder()
   while i < len {
     let ch = sql[i]
@@ -382,11 +286,219 @@ fn extract_sql_operation(sql : String) -> String {
       break
     }
   }
-  let op = buf.to_string()
+  (buf.to_string(), i)
+}
+
+///|
+/// Extract the leading SQL operation verb (uppercased, e.g. `"SELECT"`,
+/// `"INSERT"`, `"UPDATE"`, `"DELETE"`, `"WITH"`, `"BEGIN"`, `"COMMIT"`,
+/// `"ROLLBACK"`) after skipping leading whitespace and SQL comments.
+fn extract_sql_operation(sql : String) -> String {
+  let i = skip_ws_and_comments(sql, 0)
+  if i >= sql.length() {
+    return "QUERY"
+  }
+  let (op, _) = read_upper_word(sql, i)
   if op.length() == 0 {
     "QUERY"
   } else {
     op
+  }
+}
+
+///|
+fn read_sql_ident_segment(sql : String, start : Int32) -> (String, Int32)? {
+  let len = sql.length()
+  let i0 = skip_ws_and_comments(sql, start)
+  if i0 >= len {
+    return None
+  }
+  let ch = sql[i0]
+  if ch == '(' || ch == ')' || ch == ',' || ch == ';' || ch == '.' {
+    return None
+  }
+  if ch == '"' {
+    let mut i = i0 + 1
+    let mut has_esc = false
+    while i < len {
+      if sql[i] == '"' {
+        if i + 1 < len && sql[i + 1] == '"' {
+          has_esc = true
+          i = i + 2
+        } else {
+          if i == i0 + 1 {
+            return None
+          }
+          if !has_esc {
+            return Some((sql[i0 + 1:i].to_owned(), i + 1))
+          }
+          let mut out = ""
+          let mut j = i0 + 1
+          let mut seg = j
+          while j < i {
+            if sql[j] == '"' && j + 1 < i && sql[j + 1] == '"' {
+              out = out + sql[seg:j + 1].to_owned()
+              j = j + 2
+              seg = j
+            } else {
+              j = j + 1
+            }
+          }
+          if seg < i {
+            out = out + sql[seg:i].to_owned()
+          }
+          return Some((out, i + 1))
+        }
+      } else {
+        i = i + 1
+      }
+    }
+    return None
+  }
+  let mut i = i0
+  while i < len {
+    let c = sql[i]
+    if is_sql_whitespace(c) ||
+      c == ',' ||
+      c == '(' ||
+      c == ')' ||
+      c == ';' ||
+      c == '.' ||
+      (c == '-' && i + 1 < len && sql[i + 1] == '-') ||
+      (c == '/' && i + 1 < len && sql[i + 1] == '*') {
+      break
+    }
+    i = i + 1
+  }
+  if i == i0 {
+    None
+  } else {
+    Some((sql[i0:i].to_owned(), i))
+  }
+}
+
+///|
+fn read_sql_table_name(sql : String, start : Int32) -> String? {
+  let len = sql.length()
+  let (first, first_end) = match read_sql_ident_segment(sql, start) {
+    Some(pair) => pair
+    None => return None
+  }
+  let mut name = first
+  let mut pos = first_end
+  while true {
+    let next = skip_ws_and_comments(sql, pos)
+    if next < len && sql[next] == '.' {
+      match read_sql_ident_segment(sql, next + 1) {
+        Some((part, after)) => {
+          name = name + "." + part
+          pos = after
+        }
+        None => return None
+      }
+    } else {
+      break
+    }
+  }
+  Some(name)
+}
+
+///|
+fn match_keyword(sql : String, start : Int32, keyword : String) -> Int32? {
+  let pos = skip_ws_and_comments(sql, start)
+  let (word, end) = read_upper_word(sql, pos)
+  if word == keyword && (end >= sql.length() || !is_ident_char(sql[end])) {
+    Some(end)
+  } else {
+    None
+  }
+}
+
+///|
+/// Extract the primary target table/collection name for `db.collection.name`
+/// telemetry from standard DML/DDL SQL statements (`SELECT ... FROM`,
+/// `INSERT INTO`, `UPDATE`, `DELETE FROM`, `TRUNCATE [TABLE]`).
+///
+/// Preserves schema qualification (e.g. `public.bookmarks`), strips double
+/// quotes (`"bookmarks"` -> `bookmarks`), handles leading/inline SQL comments
+/// and `ONLY`, stops at whitespace/`,`/`(`/`;`/`)`, and returns `None` when not
+/// cleanly extractable (`SELECT 1`, subquery `FROM (`, `BEGIN`, CTEs, etc.).
+fn extract_sql_collection(sql : String) -> String? {
+  let len = sql.length()
+  let start = skip_ws_and_comments(sql, 0)
+  if start >= len {
+    return None
+  }
+  let (op, after_op) = read_upper_word(sql, start)
+  if op.length() == 0 || (after_op < len && is_ident_char(sql[after_op])) {
+    return None
+  }
+  let read_after_only = fn(p : Int32) -> String? {
+    read_sql_table_name(sql, match_keyword(sql, p, "ONLY").unwrap_or(p))
+  }
+  match op {
+    "INSERT" =>
+      match match_keyword(sql, after_op, "INTO") {
+        Some(p) => read_sql_table_name(sql, p)
+        None => None
+      }
+    "UPDATE" => read_after_only(after_op)
+    "DELETE" =>
+      match match_keyword(sql, after_op, "FROM") {
+        Some(p) => read_after_only(p)
+        None => None
+      }
+    "TRUNCATE" =>
+      read_after_only(match_keyword(sql, after_op, "TABLE").unwrap_or(after_op))
+    "SELECT" => {
+      let mut i = after_op
+      let mut depth = 0
+      let mut prev_was_as = false
+      while i < len {
+        match skip_quoted_or_comment(sql, i) {
+          Some(next) => {
+            i = next
+            continue
+          }
+          None => ()
+        }
+        let ch = sql[i]
+        if ch == '(' {
+          depth = depth + 1
+          prev_was_as = false
+          i = i + 1
+        } else if ch == ')' {
+          if depth == 0 {
+            return None
+          }
+          depth = depth - 1
+          prev_was_as = false
+          i = i + 1
+        } else if ch == ';' && depth == 0 {
+          return None
+        } else if is_ident_char(ch) &&
+          !(ch >= '0' && ch <= '9') &&
+          (i == 0 || !is_ident_char(sql[i - 1])) {
+          let (word, end) = read_upper_word(sql, i)
+          if depth == 0 && (end >= len || !is_ident_char(sql[end])) {
+            if word == "FROM" && !prev_was_as {
+              return read_after_only(end)
+            }
+            prev_was_as = word == "AS"
+          } else {
+            prev_was_as = false
+          }
+          i = end
+        } else {
+          if !is_sql_whitespace(ch) {
+            prev_was_as = false
+          }
+          i = i + 1
+        }
+      }
+      None
+    }
+    _ => None
   }
 }
 

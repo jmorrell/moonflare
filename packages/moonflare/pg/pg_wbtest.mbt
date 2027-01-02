@@ -105,6 +105,117 @@ test "extract_sql_operation handles comments, whitespace, CTEs, and empty string
 }
 
 ///|
+test "extract_sql_collection extracts primary table across DML/DDL, quotes, schemas, comments, and ONLY" {
+  // SELECT
+  assert_eq(
+    extract_sql_collection("SELECT * FROM bookmarks"),
+    Some("bookmarks"),
+  )
+  assert_eq(
+    extract_sql_collection(
+      "  -- lead\n  /* nested /* c */ */ select id, 'from fake' from public.bookmarks where id = $1",
+    ),
+    Some("public.bookmarks"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT * FROM \"bookmarks\" WHERE id = $1"),
+    Some("bookmarks"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT * FROM \"public\".\"my\"\"tbl\", other"),
+    Some("public.my\"tbl"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT * FROM ONLY public.items;"),
+    Some("public.items"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT (SELECT count(*) FROM inner_t) FROM outer_t"),
+    Some("outer_t"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT a AS from FROM real_tbl"),
+    Some("real_tbl"),
+  )
+  assert_eq(
+    extract_sql_collection("SELECT * FROM only_table"),
+    Some("only_table"),
+  )
+  // INSERT
+  assert_eq(
+    extract_sql_collection("INSERT INTO jobs(id, payload) VALUES ($1, $2)"),
+    Some("jobs"),
+  )
+  assert_eq(
+    extract_sql_collection(
+      "/* c */ insert into \"public\".\"jobs\" values ($1)",
+    ),
+    Some("public.jobs"),
+  )
+  // UPDATE
+  assert_eq(
+    extract_sql_collection("UPDATE users SET active = true WHERE id = $1"),
+    Some("users"),
+  )
+  assert_eq(
+    extract_sql_collection("UPDATE ONLY \"public\".sessions SET seen = now()"),
+    Some("public.sessions"),
+  )
+  // DELETE
+  assert_eq(
+    extract_sql_collection("DELETE FROM sessions WHERE id = $1"),
+    Some("sessions"),
+  )
+  assert_eq(
+    extract_sql_collection("DELETE FROM ONLY \"audit\".\"events\""),
+    Some("audit.events"),
+  )
+  // TRUNCATE
+  assert_eq(extract_sql_collection("TRUNCATE logs"), Some("logs"))
+  assert_eq(
+    extract_sql_collection("TRUNCATE TABLE public.logs"),
+    Some("public.logs"),
+  )
+  assert_eq(
+    extract_sql_collection("TRUNCATE TABLE ONLY \"public\".\"logs\";"),
+    Some("public.logs"),
+  )
+  // Non-extractable cases -> None
+  assert_eq(extract_sql_collection("SELECT 1"), None)
+  assert_eq(extract_sql_collection("SELECT * FROM (SELECT 1) sub"), None)
+  assert_eq(extract_sql_collection("SELECT * FROM ONLY (SELECT 1) sub"), None)
+  assert_eq(extract_sql_collection("BEGIN"), None)
+  assert_eq(extract_sql_collection("COMMIT"), None)
+  assert_eq(
+    extract_sql_collection("WITH recent AS (SELECT 1) SELECT * FROM recent"),
+    None,
+  )
+  assert_eq(extract_sql_collection("   -- comment only"), None)
+  assert_eq(extract_sql_collection("SELECT * FROM )"), None)
+}
+
+///|
+test "build_query_summary and build_span_name follow stable OTel DB semconv" {
+  assert_eq(
+    build_query_summary("SELECT", Some("bookmarks")),
+    Some("SELECT bookmarks"),
+  )
+  assert_eq(build_query_summary("BEGIN", None), Some("BEGIN"))
+  assert_eq(build_query_summary("COMMIT", None), Some("COMMIT"))
+  assert_eq(build_query_summary("QUERY", Some("bookmarks")), None)
+  assert_eq(build_query_summary("QUERY", None), None)
+  assert_eq(build_query_summary("", None), None)
+
+  assert_eq(
+    build_span_name(Some("SELECT bookmarks"), "SELECT", "appdb"),
+    "SELECT bookmarks",
+  )
+  assert_eq(build_span_name(None, "TRANSACTION", "appdb"), "TRANSACTION appdb")
+  assert_eq(build_span_name(None, "TRANSACTION", ""), "TRANSACTION")
+  assert_eq(build_span_name(None, "", "appdb"), "postgresql")
+}
+
+///|
 test "truncate_sql caps long strings without splitting UTF-16 surrogate pairs" {
   let s = "abc🔥def" // 'a'(0) 'b'(1) 'c'(2) high(3) low(4) 'd'(5) 'e'(6) 'f'(7)
   assert_eq(truncate_sql(s, 4), "abc")
@@ -756,18 +867,30 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
   match spans {
     Array(arr) => {
       assert_eq(arr.length(), 3)
-      // Span 0: SELECT
+      // Span 0: SELECT users
       match arr[0] {
         Object(s0) => {
-          assert_eq(s0.get("name"), Some(Json::string("postgresql SELECT")))
+          assert_eq(s0.get("name"), Some(Json::string("SELECT users")))
           assert_eq(s0.get("ended"), Some(Json::boolean(true)))
           match s0.get("attrs") {
             Some(Object(a)) => {
-              assert_eq(a.get("db.system"), Some(Json::string("postgresql")))
+              assert_eq(a.get("db.system"), None)
+              assert_eq(
+                a.get("db.system.name"),
+                Some(Json::string("postgresql")),
+              )
               assert_eq(a.get("db.namespace"), Some(Json::string("prod_db")))
               assert_eq(
                 a.get("db.operation.name"),
                 Some(Json::string("SELECT")),
+              )
+              assert_eq(
+                a.get("db.collection.name"),
+                Some(Json::string("users")),
+              )
+              assert_eq(
+                a.get("db.query.summary"),
+                Some(Json::string("SELECT users")),
               )
               assert_eq(
                 a.get("db.query.text"),
@@ -790,16 +913,31 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
         }
         _ => fail("expected span object")
       }
-      // Span 1: failed INSERT with SQLSTATE 23505
+      // Span 1: failed INSERT users with SQLSTATE 23505
       match arr[1] {
         Object(s1) => {
-          assert_eq(s1.get("name"), Some(Json::string("postgresql INSERT")))
+          assert_eq(s1.get("name"), Some(Json::string("INSERT users")))
           match s1.get("attrs") {
-            Some(Object(a)) =>
+            Some(Object(a)) => {
+              assert_eq(a.get("db.system"), None)
+              assert_eq(
+                a.get("db.system.name"),
+                Some(Json::string("postgresql")),
+              )
+              assert_eq(
+                a.get("db.collection.name"),
+                Some(Json::string("users")),
+              )
+              assert_eq(
+                a.get("db.query.summary"),
+                Some(Json::string("INSERT users")),
+              )
               assert_eq(
                 a.get("db.response.status_code"),
                 Some(Json::string("23505")),
               )
+              assert_eq(a.get("error.type"), Some(Json::string("23505")))
+            }
             _ => fail("expected attrs")
           }
           match s1.get("exceptions") {
@@ -813,16 +951,30 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
         }
         _ => fail("expected span object")
       }
-      // Span 2: UPDATE returning row_count 3
+      // Span 2: UPDATE users returning row_count 3
       match arr[2] {
         Object(s2) => {
-          assert_eq(s2.get("name"), Some(Json::string("postgresql UPDATE")))
+          assert_eq(s2.get("name"), Some(Json::string("UPDATE users")))
           match s2.get("attrs") {
-            Some(Object(a)) =>
+            Some(Object(a)) => {
+              assert_eq(a.get("db.system"), None)
+              assert_eq(
+                a.get("db.system.name"),
+                Some(Json::string("postgresql")),
+              )
+              assert_eq(
+                a.get("db.collection.name"),
+                Some(Json::string("users")),
+              )
+              assert_eq(
+                a.get("db.query.summary"),
+                Some(Json::string("UPDATE users")),
+              )
               assert_eq(
                 a.get("db.response.returned_rows"),
                 Some(Json::number(3.0)),
               )
+            }
             _ => fail("expected attrs")
           }
         }
@@ -832,7 +984,7 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
     _ => fail("expected spans array")
   }
 
-  // Part 2: transaction() records parent TRANSACTION span + child BEGIN/INSERT/COMMIT spans
+  // Part 2: transaction() records parent "TRANSACTION orders" span + child BEGIN/INSERT orders/COMMIT spans
   clear_mock_pg_tracing()
   install_mock_pg_tracing()
   let tx_handshake_done : Ref[Bool] = { val: false, }
@@ -887,10 +1039,113 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
         }
       })
       assert_eq(names, [
-        "postgresql TRANSACTION", "postgresql BEGIN", "postgresql INSERT", "postgresql COMMIT",
+        "TRANSACTION orders", "BEGIN", "INSERT orders", "COMMIT",
       ])
+      match arr[0] {
+        Object(s0) =>
+          match s0.get("attrs") {
+            Some(Object(a)) => {
+              assert_eq(a.get("db.system"), None)
+              assert_eq(
+                a.get("db.system.name"),
+                Some(Json::string("postgresql")),
+              )
+              assert_eq(a.get("db.query.summary"), None)
+              assert_eq(a.get("db.collection.name"), None)
+              assert_eq(
+                a.get("db.operation.name"),
+                Some(Json::string("TRANSACTION")),
+              )
+              assert_eq(a.get("db.namespace"), Some(Json::string("orders")))
+            }
+            _ => fail("expected attrs")
+          }
+        _ => fail("expected span object")
+      }
+      match arr[1] {
+        Object(s1) =>
+          match s1.get("attrs") {
+            Some(Object(a)) => {
+              assert_eq(a.get("db.collection.name"), None)
+              assert_eq(a.get("db.query.summary"), Some(Json::string("BEGIN")))
+            }
+            _ => fail("expected attrs")
+          }
+        _ => fail("expected span object")
+      }
     }
     _ => fail("expected tx spans array")
+  }
+
+  // Part 3: error.type fallback for PgError without SQLSTATE, CfError, and generic Error
+  clear_mock_pg_tracing()
+  install_mock_pg_tracing()
+  let _ = with_pg_span(
+    true,
+    "db.edge",
+    5432,
+    "orders",
+    "SELECT",
+    Some("SELECT 1"),
+    fn(_s, _r : Unit) { () },
+    () => {
+      raise PgError(
+        message="no code",
+        code="",
+        severity="ERROR",
+        detail=None,
+        hint=None,
+        constraint=None,
+      )
+    },
+  ) catch {
+    _ => ()
+  }
+  let _ = with_pg_span(
+    true,
+    "db.edge",
+    5432,
+    "orders",
+    "SELECT",
+    Some("SELECT 1"),
+    fn(_s, _r : Unit) { () },
+    () => raise @cf_sys.CfError::from_message("socket closed"),
+  ) catch {
+    _ => ()
+  }
+  let _ = with_pg_span(
+    true,
+    "db.edge",
+    5432,
+    "orders",
+    "SELECT",
+    Some("SELECT 1"),
+    fn(_s, _r : Unit) { () },
+    () => fail("boom"),
+  ) catch {
+    _ => ()
+  }
+  let err_spans_raw = read_mock_pg_trace_spans_json()
+  clear_mock_pg_tracing()
+  match @json.parse(err_spans_raw) {
+    Array(arr) => {
+      assert_eq(arr.length(), 3)
+      let get_err_type = fn(idx : Int32) -> (Json?, Json?) {
+        match arr[idx] {
+          Object(s) =>
+            match s.get("attrs") {
+              Some(Object(a)) =>
+                (a.get("error.type"), a.get("db.response.status_code"))
+              _ => (None, None)
+            }
+          _ => (None, None)
+        }
+      }
+      assert_eq(get_err_type(0), (Some(Json::string("PgError")), None))
+      assert_eq(get_err_type(1), (Some(Json::string("CfError")), None))
+      assert_eq(get_err_type(2), (Some(Json::string("Error")), None))
+    }
+    _ => fail("expected err spans array")
   }
 }
 

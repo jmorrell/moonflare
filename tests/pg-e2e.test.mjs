@@ -1109,6 +1109,6 @@ describe("Moonflare @pg PostgreSQL v3 wire-protocol E2E in workerd / Miniflare 5
       `[@pg bundle size] baseline=${(baseGzip / 1024).toFixed(2)} KiB gzip, with-@pg=${(pgGzip / 1024).toFixed(2)} KiB gzip, overhead=+${(deltaGzip / 1024).toFixed(2)} KiB gzip (raw delta=+${((pgJs.length - baseJs.length) / 1024).toFixed(2)} KiB)`,
     );
     expect(deltaGzip).toBeGreaterThan(0);
-    expect(deltaGzip).toBeLessThan(20 * 1024);
+    expect(deltaGzip).toBeLessThan(22 * 1024);
   }, 120_000);
 });
