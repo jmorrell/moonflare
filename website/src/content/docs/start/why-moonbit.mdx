@@ -100,7 +100,7 @@ doc <+ "<h1>\{title}</h1><a href=\"\{@http.Html::safe_url(url)}\">Open</a>"
 ## 3. Tiny bundles & fast feedback loops
 
 - **Small output:** Whole-program dead-code elimination strips unused abstractions and standard library code. A minimal Worker compiles to `4.38 KiB` gzipped, and the full 8-workload benchmark Worker is `14.15 KiB` gzipped — see [Benchmarks](/moonflare/benchmarks/) for local and live numbers.
-- **Fast checks & actionable lints:** Incremental type checks run quickly, and `moonflare()` runs five static lint checks by default (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) with concrete fixes.
+- **Fast checks & actionable lints:** Incremental type checks run quickly, and `moonflare()` runs nine static lint checks by default (`sql-quote-interpolation`, `unknown-binding`, `no-alarm-in-init`, `no-delete-all-in-tx`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`, `no-wait-until-in-do`, `no-side-effects-outside-workflow-step`) with concrete fixes.
 - **Direct debugging:** `.mbt` → `.js` → Worker source maps are enabled by default, so stack traces point back to your MoonBit source.
 
 ## 4. Easy to read and review

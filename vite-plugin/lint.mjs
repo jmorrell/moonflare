@@ -1,12 +1,16 @@
 /**
  * Build-time static lint checks for Moonflare Workers (`moonflare/vite`).
  *
- * Five high-signal rules over non-test, non-generated `.mbt` source files:
- *  1. `sql-quote-interpolation` (error) — `\{...}` inside SQL single quotes in `<+`
- *  2. `no-unwrap-panic`          (warn)  — `.unwrap()` and `panic()` calls
- *  3. `unknown-binding`          (error) — string-literal binding/var lookups absent from config
- *  4. `router-in-fetch`          (warn)  — `@router.Router::new()` / `@router.new()` inside `fetch`
- *  5. `unsafe-html-href`         (warn)  — `href="\{...}"` / `src="\{...}"` without `safe_url(...)`
+ * Nine high-signal rules over non-test, non-generated `.mbt` source files:
+ *  1. `sql-quote-interpolation`             (error) — `\{...}` inside SQL single quotes in `<+`
+ *  2. `no-unwrap-panic`                     (warn)  — `.unwrap()` and `panic()` calls
+ *  3. `unknown-binding`                     (error) — string-literal binding/var lookups absent from config
+ *  4. `router-in-fetch`                     (warn)  — `@router.Router::new()` / `@router.new()` inside `fetch`
+ *  5. `unsafe-html-href`                    (warn)  — `href="\{...}"` / `src="\{...}"` without `safe_url(...)`
+ *  6. `no-alarm-in-init`                    (error) — `.set_alarm()` / `.delete_alarm()` inside DO `::init()`
+ *  7. `no-wait-until-in-do`                 (warn)  — `.wait_until()` inside a Durable Object method/impl
+ *  8. `no-delete-all-in-tx`                 (error) — `.delete_all()` inside `.transaction_sync(...)`
+ *  9. `no-side-effects-outside-workflow-step` (warn) — side effects outside `step.do_step*(...)` / `step.do*(...)` in Workflow `run()`
  *
  * Supports inline suppression comments on the same line or preceding line:
  *   `// moonflare-lint-ignore`
@@ -30,6 +34,10 @@ export const RULE_DEFAULT_SEVERITY = {
   "unknown-binding": "error",
   "router-in-fetch": "warn",
   "unsafe-html-href": "warn",
+  "no-alarm-in-init": "error",
+  "no-wait-until-in-do": "warn",
+  "no-delete-all-in-tx": "error",
+  "no-side-effects-outside-workflow-step": "warn",
 };
 
 const KNOWN_RULES = new Set(Object.keys(RULE_DEFAULT_SEVERITY));
@@ -447,6 +455,45 @@ function findBuilderVars(masked) {
 }
 
 /**
+ * Locate the balanced `{ ... }` function body starting after `closeParen`
+ * (skipping return/raise annotations). Returns `{ bodyStart, bodyEnd, body }`
+ * or `null` if no body is found.
+ */
+function findBodyAfterParen(masked, closeParen) {
+  let i = closeParen + 1;
+  let openBrace = -1;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  while (i < masked.length) {
+    const ch = masked[i];
+    if (ch === "(") parenDepth++;
+    else if (ch === ")" && parenDepth > 0) parenDepth--;
+    else if (ch === "[") bracketDepth++;
+    else if (ch === "]" && bracketDepth > 0) bracketDepth--;
+    else if (ch === "{" && parenDepth === 0 && bracketDepth === 0) {
+      openBrace = i;
+      break;
+    } else if (
+      ch === "\n" &&
+      parenDepth === 0 &&
+      bracketDepth === 0 &&
+      masked
+        .slice(i + 1)
+        .match(/^(?:\/\/\/\||(?:pub|priv|fn|let|struct|enum|impl|trait)\b)/)
+    ) {
+      break;
+    }
+    i++;
+  }
+  if (openBrace < 0) return null;
+
+  const body = extractBalancedBlock(masked, openBrace, "{", "}");
+  if (body === null) return null;
+  const bodyStart = openBrace + 1;
+  return { bodyStart, bodyEnd: bodyStart + body.length, body };
+}
+
+/**
  * Extract the range `[bodyStart, bodyEnd]` for top-level function definitions
  * in `masked`. Returns an array of `{ name, isPub, bodyStart, bodyEnd, body }`.
  */
@@ -460,46 +507,82 @@ function findTopLevelFunctions(masked) {
     const closeParen = scanBalancedParens(masked, openParen);
     if (closeParen < 0) continue;
 
-    // Locate the opening `{` of the function body (skip return/raise annotations).
-    let i = closeParen + 1;
-    let openBrace = -1;
-    let parenDepth = 0;
-    let bracketDepth = 0;
-    while (i < masked.length) {
-      const ch = masked[i];
-      if (ch === "(") parenDepth++;
-      else if (ch === ")" && parenDepth > 0) parenDepth--;
-      else if (ch === "[") bracketDepth++;
-      else if (ch === "]" && bracketDepth > 0) bracketDepth--;
-      else if (ch === "{" && parenDepth === 0 && bracketDepth === 0) {
-        openBrace = i;
-        break;
-      } else if (
-        ch === "\n" &&
-        parenDepth === 0 &&
-        bracketDepth === 0 &&
-        masked.slice(i + 1).match(/^(?:\/\/\/\||(?:pub|priv|fn|let|struct|enum|impl|trait)\b)/)
-      ) {
-        break;
-      }
-      i++;
-    }
-    if (openBrace < 0) continue;
-
-    const body = extractBalancedBlock(masked, openBrace, "{", "}");
-    if (body === null) continue;
-    const bodyStart = openBrace + 1;
-    const bodyEnd = bodyStart + body.length;
+    const found = findBodyAfterParen(masked, closeParen);
+    if (!found) continue;
 
     fns.push({
       name: m[2],
       isPub: Boolean(m[1]),
-      bodyStart,
-      bodyEnd,
-      body,
+      ...found,
     });
   }
   return fns;
+}
+
+/**
+ * Discover Durable Object and WorkflowEntrypoint class names declared via
+ * `impl [@pkg.]DurableObject for <Cls>` / `impl [@pkg.]WorkflowEntrypoint for <Cls>`.
+ */
+function discoverEntrypointClasses(masked) {
+  const durableObjectNames = new Set();
+  const workflowNames = new Set();
+  const implRe =
+    /\bimpl\s+(?:@[A-Za-z_][A-Za-z0-9_]*\.)?(DurableObject|WorkflowEntrypoint)\s+for\s+([A-Za-z_][A-Za-z0-9_]*)\b/g;
+  let m;
+  while ((m = implRe.exec(masked)) !== null) {
+    if (m[1] === "DurableObject") durableObjectNames.add(m[2]);
+    else workflowNames.add(m[2]);
+  }
+  return { durableObjectNames, workflowNames };
+}
+
+/**
+ * Extract inherent methods (`fn Cls::method(...) { ... }`) and trait impl
+ * methods (`impl [@pkg.]DurableObject|WorkflowEntrypoint for Cls with [fn] method(...) { ... }`).
+ */
+function findClassMethods(masked, source) {
+  const methods = [];
+
+  // 1. Inherent methods: `[pub] [async] fn [T] Cls::method(...) { ... }`
+  const inherentRe =
+    /^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn(?:\[[^\]]*\])?\s+([A-Za-z_][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
+  let m;
+  while ((m = inherentRe.exec(masked)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(masked, openParen);
+    if (closeParen < 0) continue;
+    const found = findBodyAfterParen(masked, closeParen);
+    if (!found) continue;
+    methods.push({
+      kind: "inherent",
+      traitName: null,
+      className: m[1],
+      methodName: m[2],
+      rawParams: source.slice(openParen + 1, closeParen),
+      ...found,
+    });
+  }
+
+  // 2. Trait impl methods: `[pub] impl [@pkg.](DurableObject|WorkflowEntrypoint) for Cls with [async] [fn] method(...) { ... }`
+  const traitMethodRe =
+    /^(?:pub(?:\([^)]*\))?\s+)?impl\s+(?:@[A-Za-z_][A-Za-z0-9_]*\.)?(DurableObject|WorkflowEntrypoint)\s+for\s+([A-Za-z_][A-Za-z0-9_]*)\s+with\s+(?:async\s+)?(?:fn\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
+  while ((m = traitMethodRe.exec(masked)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(masked, openParen);
+    if (closeParen < 0) continue;
+    const found = findBodyAfterParen(masked, closeParen);
+    if (!found) continue;
+    methods.push({
+      kind: "trait",
+      traitName: m[1],
+      className: m[2],
+      methodName: m[3],
+      rawParams: source.slice(openParen + 1, closeParen),
+      ...found,
+    });
+  }
+
+  return methods;
 }
 
 /**
@@ -1013,15 +1096,255 @@ function checkUnsafeHtmlHref({
 }
 
 /**
+ * Rule 6: `no-alarm-in-init` (default: error)
+ * Detect `.set_alarm(` or `.delete_alarm(` inside a Durable Object's `::init()` body.
+ */
+function checkNoAlarmInInit({
+  relFile,
+  classMethods,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (doNames.size === 0) return diagnostics;
+  const alarmRe = /\.(set_alarm|delete_alarm)\s*\(/g;
+
+  for (const method of classMethods) {
+    if (method.kind !== "inherent" || method.methodName !== "init") continue;
+    if (!doNames.has(method.className)) continue;
+
+    alarmRe.lastIndex = 0;
+    let m;
+    while ((m = alarmRe.exec(method.body)) !== null) {
+      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+      if (isIgnored("no-alarm-in-init", line)) continue;
+      diagnostics.push({
+        rule: "no-alarm-in-init",
+        severity: RULE_DEFAULT_SEVERITY["no-alarm-in-init"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.${m[1]}()\` inside \`${method.className}::init()\` runs on every cold wake and eviction, ` +
+          `silently resetting or canceling the alarm so it may never fire. ` +
+          `Fix: schedule alarms from an RPC or \`fetch\` handler instead, ` +
+          `or suppress with \`// moonflare-lint-ignore no-alarm-in-init\` if guarded intentionally.`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Rule 7: `no-wait-until-in-do` (default: warn)
+ * Detect `.wait_until(` inside any method/impl belonging to a discovered Durable Object class.
+ */
+function checkNoWaitUntilInDo({
+  relFile,
+  classMethods,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (doNames.size === 0) return diagnostics;
+  const waitUntilRe = /\.wait_until\s*\(/g;
+
+  for (const method of classMethods) {
+    if (!doNames.has(method.className)) continue;
+
+    waitUntilRe.lastIndex = 0;
+    let m;
+    while ((m = waitUntilRe.exec(method.body)) !== null) {
+      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+      if (isIgnored("no-wait-until-in-do", line)) continue;
+      diagnostics.push({
+        rule: "no-wait-until-in-do",
+        severity: RULE_DEFAULT_SEVERITY["no-wait-until-in-do"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.wait_until()\` inside Durable Object \`${method.className}\` does not make background work durable across eviction or isolate reset. ` +
+          `Fix: persist work in SQLite/KV and drive it via \`ctx.storage.set_alarm(...)\`, ` +
+          `or suppress with \`// moonflare-lint-ignore no-wait-until-in-do\` for best-effort telemetry.`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Rule 8: `no-delete-all-in-tx` (default: error)
+ * Detect `.delete_all(` inside a `.transaction_sync(...)` callback body.
+ */
+function checkNoDeleteAllInTx({ relFile, masked, lineStarts, isIgnored }) {
+  const diagnostics = [];
+  const seenOffsets = new Set();
+  const txRe = /\.transaction_sync\s*\(/g;
+  const deleteAllRe = /\.delete_all\s*\(/g;
+  let m;
+
+  while ((m = txRe.exec(masked)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(masked, openParen);
+    if (closeParen < 0) continue;
+
+    const txStart = openParen + 1;
+    const txSlice = masked.slice(txStart, closeParen);
+    deleteAllRe.lastIndex = 0;
+    let dm;
+    while ((dm = deleteAllRe.exec(txSlice)) !== null) {
+      const absOffset = txStart + dm.index;
+      if (seenOffsets.has(absOffset)) continue;
+      seenOffsets.add(absOffset);
+      const line = offsetToLine(lineStarts, absOffset);
+      if (isIgnored("no-delete-all-in-tx", line)) continue;
+      diagnostics.push({
+        rule: "no-delete-all-in-tx",
+        severity: RULE_DEFAULT_SEVERITY["no-delete-all-in-tx"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.delete_all()\` inside \`transaction_sync(...)\` is forbidden by Cloudflare Durable Object storage and throws at runtime. ` +
+          `Fix: call \`ctx.storage.delete_all()\` outside \`transaction_sync(...)\`.`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function findWorkflowStepParam(rawParams) {
+  const parts = splitCallArgs(rawParams);
+  for (const part of parts) {
+    const m = part.match(
+      /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:@[A-Za-z_][A-Za-z0-9_]*\.)?WorkflowStep\b/,
+    );
+    if (m) return m[1];
+  }
+  if (parts.length >= 3) {
+    const m = parts[2].match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+    if (m) return m[1];
+  }
+  return "step";
+}
+
+function maskRangePreservingNewlines(text, start, end) {
+  let blank = "";
+  for (let i = start; i < end; i++) {
+    blank += text[i] === "\n" ? "\n" : " ";
+  }
+  return text.slice(0, start) + blank + text.slice(end);
+}
+
+/**
+ * Replace the argument spans of `<stepParam>.do_step*(...)` and `<stepParam>.do*(...)`
+ * calls with spaces/newlines so calls inside step closures are ignored while
+ * preserving exact source offsets.
+ */
+function maskWorkflowStepCalls(body, stepParam) {
+  const stepCallRe = new RegExp(
+    `(?<![A-Za-z0-9_.])${escapeRegExp(stepParam)}\\.(?:do_step_structured|do_step_js|do_step_as|do_step|do_value|do_json|do)\\s*\\(`,
+    "g",
+  );
+  let out = body;
+  let m;
+  while ((m = stepCallRe.exec(out)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(out, openParen);
+    if (closeParen < 0) continue;
+    out = maskRangePreservingNewlines(out, openParen + 1, closeParen);
+    stepCallRe.lastIndex = closeParen + 1;
+  }
+  return out;
+}
+
+/**
+ * Rule 9: `no-side-effects-outside-workflow-step` (default: warn)
+ * Detect non-deterministic or side-effecting calls outside `step.do*(` / `step.do_step*(`
+ * inside a WorkflowEntrypoint's `run()` method.
+ */
+function checkNoSideEffectsOutsideWorkflowStep({
+  relFile,
+  classMethods,
+  workflowNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (workflowNames.size === 0) return diagnostics;
+
+  for (const method of classMethods) {
+    if (method.methodName !== "run") continue;
+    if (!workflowNames.has(method.className)) continue;
+
+    const stepParam = findWorkflowStepParam(method.rawParams);
+    const outsideBody = maskWorkflowStepCalls(method.body, stepParam);
+
+    const hits = [];
+    let m;
+
+    const printlnRe = /(?<![A-Za-z0-9_.])println\s*\(/g;
+    while ((m = printlnRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: "println()" });
+    }
+
+    const fetchRe = /@(http|cf)\.fetch\s*\(/g;
+    while ((m = fetchRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: `@${m[1]}.fetch()` });
+    }
+
+    const methodRe =
+      /\.(put|delete|send|send_value|send_batch|send_batch_values)\s*\(/g;
+    while ((m = methodRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: `.${m[1]}()` });
+    }
+
+    hits.sort((a, b) => a.offset - b.offset);
+
+    for (const hit of hits) {
+      const line = offsetToLine(lineStarts, method.bodyStart + hit.offset);
+      if (isIgnored("no-side-effects-outside-workflow-step", line)) continue;
+      diagnostics.push({
+        rule: "no-side-effects-outside-workflow-step",
+        severity: RULE_DEFAULT_SEVERITY["no-side-effects-outside-workflow-step"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Side-effecting or non-deterministic call \`${hit.call}\` outside a \`${stepParam}.do_step(...)\` callback in Workflow \`${method.className}::run()\`. ` +
+          `Cloudflare Workflows replay \`run()\` from the top on every resume, so side effects outside a step will execute repeatedly. ` +
+          `Fix: wrap the operation in \`${stepParam}.do_step("step-name", async fn(_ctx) { ... })\` (or suppress with \`// moonflare-lint-ignore no-side-effects-outside-workflow-step\`).`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
  * Lint a single MoonBit source string.
  *
  * @param {object} params
  * @param {string} params.source
  * @param {string} params.file
  * @param {Set<string> | null} [params.declaredBindings]
+ * @param {Iterable<string> | null} [params.durableObjectNames]
+ * @param {Iterable<string> | null} [params.workflowNames]
  * @returns {Array<{ rule: string, severity: "error" | "warn", file: string, line: number, message: string }>}
  */
-export function lintMoonbitSource({ source, file, declaredBindings = null }) {
+export function lintMoonbitSource({
+  source,
+  file,
+  declaredBindings = null,
+  durableObjectNames = null,
+  workflowNames = null,
+}) {
   const relFile = file;
   const masked = maskMoonbitLiteralsAndComments(source, { preserveOffsets: true });
   const lineStarts = buildLineStarts(source);
@@ -1029,6 +1352,17 @@ export function lintMoonbitSource({ source, file, declaredBindings = null }) {
   const templates = findAppendTemplates(source, masked, lineStarts);
   const { sqlVars, htmlVars } = findBuilderVars(masked);
   const fns = findTopLevelFunctions(masked);
+  const classMethods = findClassMethods(masked, source);
+  const discovered = discoverEntrypointClasses(masked);
+
+  const doNames = new Set(discovered.durableObjectNames);
+  if (durableObjectNames) {
+    for (const name of durableObjectNames) doNames.add(name);
+  }
+  const wfNames = new Set(discovered.workflowNames);
+  if (workflowNames) {
+    for (const name of workflowNames) wfNames.add(name);
+  }
 
   const diagnostics = [
     ...checkSqlQuoteInterpolation({
@@ -1055,6 +1389,33 @@ export function lintMoonbitSource({ source, file, declaredBindings = null }) {
       sqlVars,
       htmlVars,
       fns,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoAlarmInInit({
+      relFile,
+      classMethods,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoWaitUntilInDo({
+      relFile,
+      classMethods,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoDeleteAllInTx({
+      relFile,
+      masked,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoSideEffectsOutsideWorkflowStep({
+      relFile,
+      classMethods,
+      workflowNames: wfNames,
       lineStarts,
       isIgnored,
     }),
@@ -1108,7 +1469,7 @@ export function collectWorkerSourceFiles({
 }
 
 /**
- * Run all 5 lint rules across a Worker's source package(s), applying the
+ * Run all 9 lint rules across a Worker's source package(s), applying the
  * configured `mode` (`"default" | "warn" | "error" | "off"`).
  *
  * @param {object} params
@@ -1116,6 +1477,8 @@ export function collectWorkerSourceFiles({
  * @param {string | null} [params.moduleRoot]
  * @param {string[]} [params.watchFiles]
  * @param {object | null} [params.workerConfig]
+ * @param {Iterable<string> | null} [params.durableObjectNames]
+ * @param {Iterable<string> | null} [params.workflowNames]
  * @param {"default" | "warn" | "error" | "off"} [params.mode]
  * @param {(msg: string) => void} [params.warn]
  * @returns {{
@@ -1129,6 +1492,8 @@ export function runBuildLints({
   moduleRoot = null,
   watchFiles = [],
   workerConfig = null,
+  durableObjectNames = null,
+  workflowNames = null,
   mode = "default",
   warn = null,
 }) {
@@ -1141,14 +1506,29 @@ export function runBuildLints({
   const files = collectWorkerSourceFiles({ pkgDir, moduleRoot, watchFiles });
   const displayBase = moduleRoot ? path.resolve(moduleRoot) : path.resolve(pkgDir);
 
-  const diagnostics = [];
-  for (const absFile of files) {
+  const loaded = files.map((absFile) => {
     const source = fs.readFileSync(absFile, "utf8");
     const rel = path.relative(displayBase, absFile).split(path.sep).join("/");
+    const masked = maskMoonbitLiteralsAndComments(source, { preserveOffsets: true });
+    return { absFile, rel: rel || path.basename(absFile), source, masked };
+  });
+
+  const doNames = new Set(durableObjectNames || []);
+  const wfNames = new Set(workflowNames || []);
+  for (const entry of loaded) {
+    const found = discoverEntrypointClasses(entry.masked);
+    for (const name of found.durableObjectNames) doNames.add(name);
+    for (const name of found.workflowNames) wfNames.add(name);
+  }
+
+  const diagnostics = [];
+  for (const entry of loaded) {
     const fileDiags = lintMoonbitSource({
-      source,
-      file: rel || path.basename(absFile),
+      source: entry.source,
+      file: entry.rel,
       declaredBindings,
+      durableObjectNames: doNames,
+      workflowNames: wfNames,
     });
     for (const d of fileDiags) {
       const effectiveSeverity =

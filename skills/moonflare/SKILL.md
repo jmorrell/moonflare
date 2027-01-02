@@ -147,15 +147,19 @@ pub async fn fetch(
 
 `moonflare()` enables full `.mbt` → `.js` → bundled Worker source maps by default (`sourcemap: true`, passing `--no-strip` on release builds and chaining MoonBit's `.js.map` into the final Worker `.js.map`). Pass `sourcemap: false` or set `build.sourcemap: false` to opt out. `cf` uploads emitted source maps from the Build Output manifest automatically (`upload_source_maps: true` is a Wrangler-only field and is rejected by `cf/config`).
 
-`moonflare()` runs 5 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
+`moonflare()` runs 9 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
 
 | Rule | Default | Fix |
 | --- | --- | --- |
 | `sql-quote-interpolation` | `error` | Build `let pattern = "%\{term}%"` outside quotes and bind `LIKE \{pattern}` |
 | `unknown-binding` | `error` | Declare in `cloudflare.config.ts` and use `AppEnv` |
+| `no-alarm-in-init` | `error` | Schedule/delete alarms from an RPC or `fetch` handler, not DO `::init()` |
+| `no-delete-all-in-tx` | `error` | Call `ctx.storage.delete_all()` outside `transaction_sync(...)` |
 | `no-unwrap-panic` | `warn` | Replace `.unwrap()` / `panic()` with `.unwrap_or(...)`, `match`, or `raise` |
 | `router-in-fetch` | `warn` | Hoist `@router.Router::new()` to module scope |
 | `unsafe-html-href` | `warn` | Wrap dynamic `href` / `src` with `@http.Html::safe_url(...)` |
+| `no-wait-until-in-do` | `warn` | Persist DO background work in SQLite/KV and drive it with `set_alarm(...)` |
+| `no-side-effects-outside-workflow-step` | `warn` | Wrap side effects / fetches / `println()` in `step.do_step("step-name", async fn(_ctx) { ... })` |
 
 Suppress intentional exceptions with `// moonflare-lint-ignore <rule-id> -- reason` (same line or preceding line).
 

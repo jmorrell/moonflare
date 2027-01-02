@@ -24,7 +24,7 @@ See the [Package & Namespace Reference](/moonflare/reference/packages/) for the 
 
 - **Reads `cloudflare.config.ts`** via `@cloudflare/config` and generates `src/moonflare.generated.mbt` with `AppEnv`, `AppExports`, and typed RPC stubs/clients.
 - **Discovers exports automatically** by scanning `.mbti` interfaces (cross-checked against `.mbt`) for handlers, Durable Objects, Entrypoints, Workflows, and Pipelines.
-- **Runs build-time lint checks** (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) and validates configured exports.
+- **Runs build-time lint checks** (`sql-quote-interpolation`, `unknown-binding`, `no-alarm-in-init`, `no-delete-all-in-tx`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`, `no-wait-until-in-do`, `no-side-effects-outside-workflow-step`) and validates configured exports.
 - **Compiles with `--target js`**, emitting only the `cloudflare:*` imports you use and chaining `.mbt` → `.js` → Worker `.js.map` sourcemaps.
 
 ## Next steps

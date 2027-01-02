@@ -408,9 +408,13 @@ export default {
 | :--- | :--- | :--- |
 | `sql-quote-interpolation` | `error` | `\{...}` inside SQL single quotes in `<+` templates |
 | `unknown-binding` | `error` | String-literal binding or var names missing from `cloudflare.config.ts` |
+| `no-alarm-in-init` | `error` | `.set_alarm()` / `.delete_alarm()` inside a Durable Object's `::init()` |
+| `no-delete-all-in-tx` | `error` | `.delete_all()` inside `.transaction_sync(...)` |
 | `no-unwrap-panic` | `warn` | `.unwrap()` and `panic()` calls that bypass `catch` and `@router.on_error` |
 | `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` constructed inside `fetch` |
 | `unsafe-html-href` | `warn` | `href="\{...}"` or `src="\{...}"` without `@http.Html::safe_url(...)` |
+| `no-wait-until-in-do` | `warn` | `.wait_until()` inside a Durable Object method or trait impl |
+| `no-side-effects-outside-workflow-step` | `warn` | Non-deterministic or side-effecting calls outside `step.do_step*(...)` / `step.do*(...)` in a Workflow's `run()` |
 
 Suppress a line or the immediately following line with:
 

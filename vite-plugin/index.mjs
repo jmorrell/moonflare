@@ -211,6 +211,8 @@ export function moonflare(options = {}) {
         moduleRoot: result.moduleRoot,
         watchFiles: result.watchFiles,
         workerConfig,
+        durableObjectNames: allDoNames,
+        workflowNames: allWorkflowNames,
         mode: lintMode,
         warn: (msg) => {
           if (typeof this.warn === "function") this.warn(msg);

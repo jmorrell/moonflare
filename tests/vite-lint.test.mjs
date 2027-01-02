@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  KNOWN_RULES,
   collectDeclaredBindings,
   collectWorkerSourceFiles,
   lintMoonbitSource,
@@ -28,6 +29,8 @@ function lint(source, opts = {}) {
     source,
     file: opts.file ?? "src/worker.mbt",
     declaredBindings: opts.declaredBindings ?? null,
+    durableObjectNames: opts.durableObjectNames ?? null,
+    workflowNames: opts.workflowNames ?? null,
   });
 }
 
@@ -373,6 +376,383 @@ describe("vite-plugin/lint.mjs", () => {
       const diags = lint(src);
       expect(diags).toHaveLength(1);
       expect(diags[0]).toMatchObject({ rule: "unsafe-html-href", line: 7 });
+    });
+  });
+
+  describe("rule: no-alarm-in-init", () => {
+    it("flags .set_alarm() and .delete_alarm() inside a discovered Durable Object's ::init()", () => {
+      const src = [
+        "pub struct Ticker {",
+        "  ctx : @workers.DurableObjectContext",
+        "}",
+        "pub impl @workers.DurableObject for Ticker",
+        "pub async fn Ticker::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> Ticker {",
+        "  ctx.storage.set_alarm(1_000L)",
+        "  if true {",
+        "    ctx.storage.delete_alarm()",
+        "  }",
+        "  { ctx }",
+        "}",
+      ].join("\n");
+
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-alarm-in-init", "error", 6],
+        ["no-alarm-in-init", "error", 8],
+      ]);
+      expect(diags[0].message).toContain("cold wake");
+      expect(diags[0].message).toContain("Fix:");
+      expect(diags[0].message).toContain("no-alarm-in-init");
+    });
+
+    it("detects ::init() when DurableObject class name is supplied externally (cross-file)", () => {
+      const src = [
+        "pub async fn CrossFileDo::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> CrossFileDo {",
+        "  ctx.storage.set_alarm(1_000L)",
+        "  { ctx }",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+      const diags = lint(src, { durableObjectNames: ["CrossFileDo"] });
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-alarm-in-init", "error", 2],
+      ]);
+    });
+
+    it("does not flag alarms in DO RPC/fetch/alarm handlers or non-DO ::init()", () => {
+      const src = [
+        "pub struct Ticker {",
+        "  ctx : @workers.DurableObjectContext",
+        "}",
+        "pub impl @workers.DurableObject for Ticker with fn alarm(self) {",
+        "  self.ctx.storage.delete_alarm()",
+        "}",
+        "pub async fn Ticker::schedule(self : Ticker, at : Int64) -> Unit {",
+        "  self.ctx.storage.set_alarm(at)",
+        "}",
+        "pub struct PlainHelper {",
+        "  ctx : @workers.DurableObjectContext",
+        "}",
+        "pub async fn PlainHelper::init(ctx : @workers.DurableObjectContext) -> PlainHelper {",
+        "  ctx.storage.set_alarm(1_000L)",
+        "  { ctx }",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+
+    it("supports inline suppression with // moonflare-lint-ignore no-alarm-in-init", () => {
+      const src = [
+        "pub impl @workers.DurableObject for Ticker",
+        "pub async fn Ticker::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> Ticker {",
+        "  // moonflare-lint-ignore no-alarm-in-init -- guarded by schema version",
+        "  ctx.storage.set_alarm(1_000L)",
+        "  ctx.storage.delete_alarm() // moonflare-lint-ignore no-alarm-in-init",
+        "  { ctx }",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+  });
+
+  describe("rule: no-wait-until-in-do", () => {
+    it("flags .wait_until() inside DO inherent methods and trait impls (with or without fn)", () => {
+      const src = [
+        "pub struct Counter {",
+        "  ctx : @workers.DurableObjectContext",
+        "}",
+        "pub fn Counter::bump(self : Counter) -> Unit {",
+        "  self.ctx.wait_until(async fn() noraise { () })",
+        "}",
+        "pub impl @workers.DurableObject for Counter with fn fetch(self, _req) {",
+        "  self.ctx.wait_until(async fn() noraise { () })",
+        '  @http.Response::text("ok")',
+        "}",
+        "pub impl @workers.DurableObject for Counter with alarm(self) {",
+        "  @workers.wait_until(async fn() noraise { () })",
+        "}",
+      ].join("\n");
+
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-wait-until-in-do", "warn", 5],
+        ["no-wait-until-in-do", "warn", 8],
+        ["no-wait-until-in-do", "warn", 12],
+      ]);
+      expect(diags[0].message).toContain("eviction");
+      expect(diags[0].message).toContain("set_alarm");
+      expect(diags[0].message).toContain("Fix:");
+    });
+
+    it("does not flag .wait_until() in top-level handlers or WorkerEntrypoint", () => {
+      const src = [
+        "pub async fn fetch(_req : @http.Request, _env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        '  @http.Response::text("ok")',
+        "}",
+        "pub fn queue(_batch : @workers.MessageBatch, _env : AppEnv, ctx : @workers.ExecutionContext) -> Unit {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        "}",
+        "pub fn scheduled(_ev : @workers.ScheduledEvent, _env : AppEnv, ctx : @workers.ExecutionContext) -> Unit {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        "}",
+        "pub fn email(_msg : @workers.EmailMessage, _env : AppEnv, ctx : @workers.ExecutionContext) -> Unit {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        "}",
+        "pub fn tail(_events : Array[@workers.TailEvent], _env : AppEnv, ctx : @workers.ExecutionContext) -> Unit {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        "}",
+        "pub struct MySvc {",
+        "  ctx : @workers.ExecutionContext",
+        "}",
+        "pub impl @workers.WorkerEntrypoint for MySvc",
+        "pub fn MySvc::ping(self : MySvc) -> Unit {",
+        "  self.ctx.wait_until(async fn() noraise { () })",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+
+    it("supports inline suppression with // moonflare-lint-ignore no-wait-until-in-do", () => {
+      const src = [
+        "pub impl @workers.DurableObject for Counter",
+        "pub fn Counter::bump(self : Counter) -> Unit {",
+        "  // moonflare-lint-ignore no-wait-until-in-do -- best-effort telemetry",
+        "  self.ctx.wait_until(async fn() noraise { () })",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+  });
+
+  describe("rule: no-delete-all-in-tx", () => {
+    it("flags .delete_all() inside .transaction_sync(...) including nested calls once", () => {
+      const src = [
+        "pub async fn reset(self : MyDo) -> Unit {",
+        "  self.ctx.storage.transaction_sync(() => {",
+        "    if true {",
+        "      self.ctx.storage.delete_all()",
+        "    }",
+        "    self.ctx.storage.transaction_sync(() => {",
+        "      self.ctx.storage.delete_all()",
+        "    })",
+        "  })",
+        "  let _ = self.ctx.storage.transaction_sync(fn() { self.ctx.storage.delete_all() })",
+        "}",
+      ].join("\n");
+
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-delete-all-in-tx", "error", 4],
+        ["no-delete-all-in-tx", "error", 7],
+        ["no-delete-all-in-tx", "error", 10],
+      ]);
+      expect(diags[0].message).toContain("transaction_sync");
+      expect(diags[0].message).toContain("Fix:");
+    });
+
+    it("allows .delete_all() outside .transaction_sync(...) and ignores strings/comments", () => {
+      const src = [
+        "pub async fn reset(self : MyDo) -> Unit {",
+        "  self.ctx.storage.transaction_sync(() => {",
+        "    // self.ctx.storage.delete_all()",
+        '    let _ = "self.ctx.storage.delete_all()"',
+        "    self.ctx.storage.kv.delete(\"temp\")",
+        "  })",
+        "  self.ctx.storage.delete_all()",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+
+    it("supports inline suppression with // moonflare-lint-ignore no-delete-all-in-tx", () => {
+      const src = [
+        "pub async fn reset(self : MyDo) -> Unit {",
+        "  self.ctx.storage.transaction_sync(() => {",
+        "    // moonflare-lint-ignore no-delete-all-in-tx",
+        "    self.ctx.storage.delete_all()",
+        "  })",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+  });
+
+  describe("rule: no-side-effects-outside-workflow-step", () => {
+    it("flags side-effecting calls outside step.do_step*(...) / step.do*(...) in Workflow run()", () => {
+      const src = [
+        "pub impl @workers.WorkflowEntrypoint for OrderWf",
+        "pub async fn OrderWf::run(",
+        "  self : OrderWf,",
+        "  _event : @workers.WorkflowEvent,",
+        "  step : @workers.WorkflowStep,",
+        ") -> Json raise Error {",
+        '  println("starting")',
+        '  let _ = @http.fetch("https://example.com")',
+        '  let _ = @cf.fetch("https://example.com")',
+        '  self.env.kv().put("k", "v")',
+        '  self.env.kv().delete("k")',
+        '  self.env.q().send("msg")',
+        '  self.env.q().send_value("msg")',
+        '  self.env.q().send_batch(["a"])',
+        '  self.env.q().send_batch_values(["a"])',
+        '  step.do_step("ok", fn(_ctx) { { "ok": true } })',
+        "}",
+      ].join("\n");
+
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-side-effects-outside-workflow-step", "warn", 7],
+        ["no-side-effects-outside-workflow-step", "warn", 8],
+        ["no-side-effects-outside-workflow-step", "warn", 9],
+        ["no-side-effects-outside-workflow-step", "warn", 10],
+        ["no-side-effects-outside-workflow-step", "warn", 11],
+        ["no-side-effects-outside-workflow-step", "warn", 12],
+        ["no-side-effects-outside-workflow-step", "warn", 13],
+        ["no-side-effects-outside-workflow-step", "warn", 14],
+        ["no-side-effects-outside-workflow-step", "warn", 15],
+      ]);
+      expect(diags[0].message).toContain("replay");
+      expect(diags[0].message).toContain("Fix:");
+    });
+
+    it("works with trait impl `with fn run(...)` and custom WorkflowStep parameter name", () => {
+      const src = [
+        "pub impl @workers.WorkflowEntrypoint for JobWf with fn run(self, _ev, s) {",
+        '  println("outside")',
+        '  s.do("inside", async fn() {',
+        '    println("ok inside step.do")',
+        '    let _ = @http.fetch("https://example.com")',
+        "  })",
+        '  s.do_value("inside-val", async fn() {',
+        '    self.env.kv().put("k", "v")',
+        "  })",
+        '  s.do_json("inside-json", async fn() {',
+        '    self.env.q().send("m")',
+        "  })",
+        "}",
+      ].join("\n");
+
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-side-effects-outside-workflow-step", "warn", 2],
+      ]);
+    });
+
+    it("does not flag calls inside step.do_step / do_step_as / do_step_js / do_step_structured or outside Workflows", () => {
+      const src = [
+        "pub impl @workers.WorkflowEntrypoint for SafeWf",
+        "pub async fn SafeWf::run(",
+        "  self : SafeWf,",
+        "  _event : @workers.WorkflowEvent,",
+        "  step : @workers.WorkflowStep,",
+        ") -> Json raise Error {",
+        '  let _ = step.do_step("s1", async fn(_ctx) {',
+        '    println("ok")',
+        '    let _ = @http.fetch("https://example.com")',
+        '    self.env.kv().put("a", "b")',
+        "    Json::null()",
+        "  })",
+        '  let _ = step.do_step_as("s2", async fn(_ctx) {',
+        '    self.env.q().send("ok")',
+        "    1",
+        "  })",
+        '  let _ = step.do_step_js("s3", async fn(_ctx) {',
+        '    self.env.kv().delete("a")',
+        "    @cf.js_null()",
+        "  })",
+        '  let _ = step.do_step_structured("s4", async fn(_ctx) {',
+        '    let _ = @cf.fetch("https://example.com")',
+        "    @cf.StructuredValue::Null",
+        "  })",
+        "  Json::null()",
+        "}",
+        "pub struct RegularStruct {}",
+        "pub async fn RegularStruct::run() -> Unit {",
+        '  println("not a workflow")',
+        '  let _ = @http.fetch("https://example.com")',
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+
+    it("supports inline suppression with // moonflare-lint-ignore no-side-effects-outside-workflow-step", () => {
+      const src = [
+        "pub impl @workers.WorkflowEntrypoint for OrderWf",
+        "pub async fn OrderWf::run(self : OrderWf, _e : @workers.WorkflowEvent, _step : @workers.WorkflowStep) -> Json raise Error {",
+        "  // moonflare-lint-ignore no-side-effects-outside-workflow-step -- idempotent debug log",
+        '  println("starting")',
+        "  Json::null()",
+        "}",
+      ].join("\n");
+
+      expect(lint(src)).toEqual([]);
+    });
+  });
+
+  describe("cross-file class discovery in runBuildLints", () => {
+    it("discovers DO classes in one file and flags violations in another file in the same package", () => {
+      const dir = makeTempDir();
+      try {
+        const srcDir = path.join(dir, "src");
+        fs.mkdirSync(srcDir);
+        fs.writeFileSync(
+          path.join(srcDir, "types.mbt"),
+          [
+            "pub struct SplitDo { ctx : @workers.DurableObjectContext }",
+            "pub impl @workers.DurableObject for SplitDo",
+          ].join("\n"),
+        );
+        fs.writeFileSync(
+          path.join(srcDir, "handlers.mbt"),
+          [
+            "pub async fn SplitDo::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> SplitDo {",
+            "  ctx.storage.set_alarm(1_000L)",
+            "  { ctx }",
+            "}",
+            "pub fn SplitDo::work(self : SplitDo) -> Unit {",
+            "  self.ctx.wait_until(async fn() noraise { () })",
+            "}",
+          ].join("\n"),
+        );
+
+        const warnSpy = vi.fn();
+        expect(() =>
+          runBuildLints({
+            pkgDir: srcDir,
+            moduleRoot: dir,
+            mode: "default",
+            warn: warnSpy,
+          }),
+        ).toThrow(/no-alarm-in-init/);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy.mock.calls[0][0]).toContain("no-wait-until-in-do");
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe("skill drift check", () => {
+    it("documents every lint rule from vite-plugin/lint.mjs in skills/moonflare/SKILL.md", () => {
+      const skill = fs.readFileSync(
+        path.join(ROOT, "skills/moonflare/SKILL.md"),
+        "utf8",
+      );
+      expect(KNOWN_RULES.size).toBe(9);
+      for (const rule of KNOWN_RULES) {
+        expect(skill, `SKILL.md missing lint rule ${rule}`).toContain(
+          `\`${rule}\``,
+        );
+      }
     });
   });
 
