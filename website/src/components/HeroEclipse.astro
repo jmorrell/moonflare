@@ -69,7 +69,7 @@
 
       <div class="mf-tuner-section mf-tuner-toggles">
         <label class="mf-tuner-check">
-          <input type="checkbox" data-param-toggle="fxGlyphRamp" checked />
+          <input type="checkbox" data-param-toggle="fxGlyphRamp" />
           <span>1. Multi-glyph ramp (. : + &#x2726;)</span>
         </label>
         <label class="mf-tuner-check">
@@ -105,14 +105,14 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Grid spacing</span>
-            <output data-param-out="gridSpacing">13px</output>
+            <output data-param-out="gridSpacing">12px</output>
           </span>
           <input
             type="range"
             min="10"
             max="18"
             step="1"
-            value="13"
+            value="12"
             data-param-range="gridSpacing"
           />
         </label>
@@ -120,29 +120,44 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Ring thickness</span>
-            <output data-param-out="ringThickness">1.00</output>
+            <output data-param-out="ringThickness">1.35</output>
           </span>
           <input
             type="range"
             min="0.5"
             max="1.8"
             step="0.05"
-            value="1.0"
+            value="1.35"
             data-param-range="ringThickness"
           />
         </label>
 
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
+            <span>Glyph weight</span>
+            <output data-param-out="glyphWeight">1.15</output>
+          </span>
+          <input
+            type="range"
+            min="0.5"
+            max="2.2"
+            step="0.05"
+            value="1.15"
+            data-param-range="glyphWeight"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
             <span>Flare breath amp</span>
-            <output data-param-out="flareBreathAmp">0.75</output>
+            <output data-param-out="flareBreathAmp">0.90</output>
           </span>
           <input
             type="range"
             min="0"
             max="1.5"
             step="0.05"
-            value="0.75"
+            value="0.9"
             data-param-range="flareBreathAmp"
           />
         </label>
@@ -150,14 +165,14 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Streak length</span>
-            <output data-param-out="streakLength">1.00</output>
+            <output data-param-out="streakLength">1.45</output>
           </span>
           <input
             type="range"
             min="0.3"
             max="2.0"
             step="0.05"
-            value="1.0"
+            value="1.45"
             data-param-range="streakLength"
           />
         </label>
@@ -165,14 +180,14 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Ripple strength</span>
-            <output data-param-out="rippleStrength">0.70</output>
+            <output data-param-out="rippleStrength">0.40</output>
           </span>
           <input
             type="range"
             min="0"
             max="1.5"
             step="0.05"
-            value="0.7"
+            value="0.4"
             data-param-range="rippleStrength"
           />
         </label>
@@ -180,14 +195,14 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Glow intensity</span>
-            <output data-param-out="glowIntensity">0.65</output>
+            <output data-param-out="glowIntensity">1.30</output>
           </span>
           <input
             type="range"
             min="0"
             max="1.5"
             step="0.05"
-            value="0.65"
+            value="1.3"
             data-param-range="glowIntensity"
           />
         </label>
@@ -195,14 +210,14 @@
         <label class="mf-tuner-slider">
           <span class="mf-tuner-slider-head">
             <span>Cursor wake</span>
-            <output data-param-out="cursorWakeStrength">0.80</output>
+            <output data-param-out="cursorWakeStrength">0.70</output>
           </span>
           <input
             type="range"
             min="0"
             max="1.5"
             step="0.05"
-            value="0.8"
+            value="0.7"
             data-param-range="cursorWakeStrength"
           />
         </label>
@@ -251,6 +266,7 @@
       speed: number;
       gridSpacing: number;
       ringThickness: number;
+      glyphWeight: number;
       flareBreathAmp: number;
       flareBreathSpeed: number;
       streakLength: number;
@@ -263,22 +279,23 @@
     }
 
     const DEFAULT_PARAMS: HeroParams = {
-      fxGlyphRamp: true,
+      fxGlyphRamp: false,
       fxBreathingFlare: true,
       fxSolarWind: true,
       fxCursorWake: true,
-      speed: 1.0,
-      gridSpacing: 13,
-      ringThickness: 1.0,
-      flareBreathAmp: 0.75,
+      speed: 1,
+      gridSpacing: 12,
+      ringThickness: 1.35,
+      glyphWeight: 1.15,
+      flareBreathAmp: 0.9,
       flareBreathSpeed: 1.15, // ~5.5s full breath cycle
-      streakLength: 1.0,
+      streakLength: 1.45,
       rippleSpeed: 1.0,
-      rippleStrength: 0.7,
+      rippleStrength: 0.4,
       prominenceStrength: 0.75,
-      glowIntensity: 0.65,
+      glowIntensity: 1.3,
       cursorWakeRadius: 88,
-      cursorWakeStrength: 0.8,
+      cursorWakeStrength: 0.7,
     };
 
     const params: HeroParams = { ...DEFAULT_PARAMS };
@@ -539,17 +556,7 @@
       );
       const glowMult = clamp(params.glowIntensity / 0.65, 0, 2.35);
 
-      // Pure negative-space clip path: everything optical stops razor-clean at R_inner
-      // (zero solid black sticker pasted on top of the moon disc)
-      const outsideMoon = new Path2D();
-      outsideMoon.rect(0, 0, w, h);
-      outsideMoon.moveTo(cx + RInner, cy);
-      outsideMoon.arc(cx, cy, RInner, 0, Math.PI * 2, true);
-
-      // Optical halos, bloom & thin horizontal anamorphic streak clipped strictly outside R_inner
-      ctx.save();
-      ctx.clip(outsideMoon, "evenodd");
-
+      // Optical halos, bloom & diffraction cross streaks sit cleanly IN FRONT of the dark moon rim
       if (glowMult > 0.01) {
         // Subtle wide warm halo behind the 10 o'clock flare peak
         const haloR = RInner * (0.95 + 0.24 * (flarePulse - 1));
@@ -592,10 +599,10 @@
         ctx.fill();
       }
 
-      // Thin horizontal anamorphic flare line strictly through the flare row
+      // Thin horizontal anamorphic flare line cutting cleanly across the flare row (and into the moon)
       const lineY = Math.round(fy) + 0.5;
       const streakLeftDist = RInner * 1.48 * streakScale;
-      const streakRightDist = RInner * 0.94 * streakScale;
+      const streakRightDist = RInner * 1.08 * streakScale;
       const streakLeft = fx - streakLeftDist;
       const streakRight = fx + streakRightDist;
       const streakGrad = ctx.createLinearGradient(streakLeft, lineY, streakRight, lineY);
@@ -628,7 +635,34 @@
       ctx.fillStyle = streakGrad;
       ctx.fillRect(streakLeft, lineY - 0.65, streakRight - streakLeft, 1.3);
 
-      ctx.restore();
+      // Thin vertical diffraction spike through the flare column (~60% of horizontal reach)
+      const lineX = Math.round(fx) + 0.5;
+      const streakVertDist = RInner * 0.78 * streakScale;
+      const streakTop = fy - streakVertDist;
+      const streakBottom = fy + streakVertDist;
+      const vStreakGrad = ctx.createLinearGradient(lineX, streakTop, lineX, streakBottom);
+      vStreakGrad.addColorStop(
+        0,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      vStreakGrad.addColorStop(
+        0.28,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.34 * flarePulse * streakAlphaBoost, 0, 0.82).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        0.5,
+        `rgba(${PALETTE.streakCore[0]},${PALETTE.streakCore[1]},${PALETTE.streakCore[2]},${clamp(0.82 * flarePulse * streakAlphaBoost, 0, 1).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        0.72,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.34 * flarePulse * streakAlphaBoost, 0, 0.82).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        1,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      ctx.fillStyle = vStreakGrad;
+      ctx.fillRect(lineX - 0.65, streakTop, 1.3, streakBottom - streakTop);
 
       // Effect 3: Precompute solar-wind radial waves & 3 slow-drifting rim prominences
       const rippleActive = params.fxSolarWind && params.rippleStrength > 0.005;
@@ -688,122 +722,142 @@
       ctx.lineCap = "butt";
 
       const useRamp = params.fxGlyphRamp;
+      const gw = clamp(params.glyphWeight, 0.5, 2.2);
+      const armWeight = lerp(0.84, 1.18, (gw - 0.5) / 1.7);
+      const dotWeight = lerp(0.76, 1.24, (gw - 0.5) / 1.7);
       const streakLeftFalloff = Math.max(18, RInner * 1.1 * streakScale);
-      const streakRightFalloff = Math.max(14, RInner * 0.72 * streakScale);
+      const streakRightFalloff = Math.max(14, RInner * 0.86 * streakScale);
+      const streakVertFalloff = Math.max(12, RInner * 0.62 * streakScale);
       const flareSigmaSq = 2 * Math.pow(RInner * 0.145, 2);
 
       for (let row = 0; row < rows; row++) {
         const gy = oy + row * pitch;
         const dy = gy - cy;
+        const dyF = gy - fy;
         const isFlareRow = row === fRow;
         const rowInWake = wakeActive && gy >= wakeMinY && gy <= wakeMaxY;
 
         for (let col = 0; col < cols; col++) {
           const gx = ox + col * pitch;
           const dx = gx - cx;
-          const r = Math.hypot(dx, dy);
-
-          // Pure negative-space lunar disc: glyphs vanish cleanly inside R_inner
-          if (r < RInner) continue;
-
-          const ang = Math.atan2(dy, dx);
-          const h01 = cellHash(col, row);
-          const drOut = r - RInner;
-
-          // Slow calm base breathing waves around the circumference
-          const ringWave =
-            Math.sin(t * 0.24 + ang * 2.0) * 0.036 +
-            Math.sin(t * 0.34 - ang * 3.0 + 1.1) * 0.022 +
-            Math.sin(t * 0.19 + ang * 1.0 - 0.6) * 0.018;
-
-          // Annular ring intensity: sharp inner edge, bold ring band, smooth outer fade
-          const effectiveBand = ringBand * (1 + ringWave * 1.8);
-          const effectiveTail = coronaTail * (1 + ringWave * 1.2);
-          let ring = 0;
-          if (drOut < effectiveBand) {
-            const bandPos = drOut / effectiveBand;
-            ring = 0.96 - bandPos * 0.28;
-          } else {
-            const beyond = drOut - effectiveBand;
-            ring = 0.68 * Math.exp(-Math.pow(beyond / effectiveTail, 1.38));
-          }
-
-          // Subtle gentle shimmer on individual cells
-          const shimmer =
-            0.94 + 0.06 * Math.sin(t * (0.32 + h01 * 0.14) + h01 * 6.283);
-          ring *= shimmer;
-
-          // Effect 2 contribution: 10 o'clock flare hotspot & horizontal streak row
           const dxF = gx - fx;
-          const dFlareSq = dxF * dxF + (gy - fy) * (gy - fy);
+          const r = Math.hypot(dx, dy);
+          const insideMoon = r < RInner;
+          const isFlareCol = col === fCol;
+
+          // Effect 2 contribution: 10 o'clock flare hotspot & horizontal + vertical diffraction cross
+          const dFlareSq = dxF * dxF + dyF * dyF;
           const flareSpot =
             dFlareSq < flareSigmaSq * 8
               ? Math.exp(-dFlareSq / flareSigmaSq) * flarePulse
               : 0;
 
-          const flareStreak = isFlareRow
+          const flareHorizStreak = isFlareRow
             ? dxF < 0
               ? Math.exp(-Math.pow(Math.abs(dxF) / streakLeftFalloff, 1.28)) *
                 flarePulse
-              : Math.exp(-Math.pow(dxF / streakRightFalloff, 1.38)) *
+              : Math.exp(-Math.pow(dxF / streakRightFalloff, 1.32)) *
                 flarePulse
             : 0;
 
-          // Effect 3a: Solar-wind radial ripples expanding outward from inner rim
+          const flareVertStreak = isFlareCol
+            ? Math.exp(-Math.pow(Math.abs(dyF) / streakVertFalloff, 1.32)) *
+              flarePulse
+            : 0;
+
+          const flareStreak = Math.max(flareHorizStreak, flareVertStreak);
+          const flareEnergy = Math.max(flareSpot * 1.24, flareStreak * 1.02);
+
+          // Pure negative-space lunar disc, except where the flare diffraction cross cuts cleanly in front
+          if (insideMoon && flareEnergy < 0.095) continue;
+
+          const ang = Math.atan2(dy, dx);
+          const h01 = cellHash(col, row);
+          const drOut = r - RInner;
+
+          let ring = 0;
           let rippleBoost = 0;
-          if (rippleActive && drOut < maxWaveTravel + waveWidth * 1.6) {
-            const d1 = drOut - waveCenter1;
-            const d2 = drOut - waveCenter2;
-            const w1 = Math.exp(-d1 * d1 * invTwoWaveSq) * waveEnv1;
-            const w2 = Math.exp(-d2 * d2 * invTwoWaveSq) * waveEnv2;
-            // Subtle angular modulation so waves feel organic, not robotic circles
-            const mod = 0.8 + 0.2 * Math.sin(ang * 3.0 + t * 0.45);
-            rippleBoost = (w1 + w2) * mod * 0.4 * params.rippleStrength;
-          }
-
-          // Effect 3b: Drifting Baily's bead rim prominences
           let beadBoost = 0;
-          if (beadsActive && drOut < ringBand * 1.65) {
-            const radFade = Math.exp(-Math.pow(drOut / Math.max(8, ringBand * 0.72), 1.8));
-            if (radFade > 0.04) {
-              for (let b = 0; b < beads.length; b++) {
-                const bd = beads[b];
-                const da = wrapAngle(ang - bd.ang);
-                const val =
-                  Math.exp(-(da * da) / (2 * bd.w * bd.w)) * bd.str * radFade;
-                if (val > beadBoost) beadBoost = val;
-              }
-              beadBoost *= 0.56 * beadScale;
-            }
-          }
-
-          // Effect 4: Interactive cursor wake trail
           let wakeBoost = 0;
-          if (rowInWake && gx >= wakeMinX && gx <= wakeMaxX) {
-            let best = 0;
-            for (let i = 0; i < wakePoints.length; i++) {
-              const wp = wakePoints[i];
-              const wdx = gx - wp.x;
-              const wdy = gy - wp.y;
-              const dSq = wdx * wdx + wdy * wdy;
-              if (dSq < wakeRadiusSq) {
-                const falloff = 1 - dSq / wakeRadiusSq;
-                const s = falloff * falloff * wp.power;
-                if (s > best) best = s;
+
+          if (!insideMoon) {
+            // Slow calm base breathing waves around the circumference
+            const ringWave =
+              Math.sin(t * 0.24 + ang * 2.0) * 0.036 +
+              Math.sin(t * 0.34 - ang * 3.0 + 1.1) * 0.022 +
+              Math.sin(t * 0.19 + ang * 1.0 - 0.6) * 0.018;
+
+            // Annular ring intensity: sharp inner edge, bold ring band, smooth outer fade
+            const effectiveBand = ringBand * (1 + ringWave * 1.8);
+            const effectiveTail = coronaTail * (1 + ringWave * 1.2);
+            if (drOut < effectiveBand) {
+              const bandPos = drOut / effectiveBand;
+              ring = 0.96 - bandPos * 0.28;
+            } else {
+              const beyond = drOut - effectiveBand;
+              ring = 0.68 * Math.exp(-Math.pow(beyond / effectiveTail, 1.38));
+            }
+
+            // Subtle gentle shimmer on individual cells
+            const shimmer =
+              0.94 + 0.06 * Math.sin(t * (0.32 + h01 * 0.14) + h01 * 6.283);
+            ring *= shimmer;
+
+            // Effect 3a: Solar-wind radial ripples expanding outward from inner rim
+            if (rippleActive && drOut < maxWaveTravel + waveWidth * 1.6) {
+              const d1 = drOut - waveCenter1;
+              const d2 = drOut - waveCenter2;
+              const w1 = Math.exp(-d1 * d1 * invTwoWaveSq) * waveEnv1;
+              const w2 = Math.exp(-d2 * d2 * invTwoWaveSq) * waveEnv2;
+              // Subtle angular modulation so waves feel organic, not robotic circles
+              const mod = 0.8 + 0.2 * Math.sin(ang * 3.0 + t * 0.45);
+              rippleBoost = (w1 + w2) * mod * 0.4 * params.rippleStrength;
+            }
+
+            // Effect 3b: Drifting Baily's bead rim prominences
+            if (beadsActive && drOut < ringBand * 1.65) {
+              const radFade = Math.exp(-Math.pow(drOut / Math.max(8, ringBand * 0.72), 1.8));
+              if (radFade > 0.04) {
+                for (let b = 0; b < beads.length; b++) {
+                  const bd = beads[b];
+                  const da = wrapAngle(ang - bd.ang);
+                  const val =
+                    Math.exp(-(da * da) / (2 * bd.w * bd.w)) * bd.str * radFade;
+                  if (val > beadBoost) beadBoost = val;
+                }
+                beadBoost *= 0.56 * beadScale;
               }
             }
-            wakeBoost = best * params.cursorWakeStrength;
+
+            // Effect 4: Interactive cursor wake trail
+            if (rowInWake && gx >= wakeMinX && gx <= wakeMaxX) {
+              let best = 0;
+              for (let i = 0; i < wakePoints.length; i++) {
+                const wp = wakePoints[i];
+                const wdx = gx - wp.x;
+                const wdy = gy - wp.y;
+                const dSq = wdx * wdx + wdy * wdy;
+                if (dSq < wakeRadiusSq) {
+                  const falloff = 1 - dSq / wakeRadiusSq;
+                  const s = falloff * falloff * wp.power;
+                  if (s > best) best = s;
+                }
+              }
+              wakeBoost = best * params.cursorWakeStrength;
+            }
           }
 
           // Combined live cell energy E
-          const baseEnergy = Math.max(ring, flareSpot * 1.24, flareStreak * 1.02);
+          const baseEnergy = insideMoon
+            ? flareEnergy
+            : Math.max(ring, flareEnergy);
           const energy = clamp(
             baseEnergy + rippleBoost + beadBoost + wakeBoost * 0.78,
             0,
             1.35,
           );
 
-          // Tier 0 — Ambient / very low background dot
+          // Tier 0 — Ambient / very low background dot (never drawn inside the moon disc)
           if (energy < 0.095) {
             const textQuiet = isMobile
               ? smoothstep(262, 232, gy) * 0.48 + 0.52
@@ -812,7 +866,7 @@
               textQuiet > 0.99
                 ? dotBaseStyle
                 : `rgba(${dr},${dg},${db},${(PALETTE.dotAlpha * textQuiet).toFixed(3)})`;
-            drawDot(ctx, gx, gy, isMobile ? 0.85 : 0.95);
+            drawDot(ctx, gx, gy, (isMobile ? 0.85 : 0.95) * dotWeight);
             continue;
           }
 
@@ -856,9 +910,16 @@
           ctx.strokeStyle = rgba;
 
           if (!useRamp) {
-            // Simple fallback mode for A/B comparison: `.` + `+` only
-            const arm = lerp(1.45, pitch * 0.345, smoothstep(0.09, 0.92, energy));
-            const sw = lerp(0.95, 1.85, smoothstep(0.16, 0.92, energy));
+            // Crisp `+`-only field (default look): scales cleanly with glyphWeight
+            const arm = Math.min(
+              pitch * 0.44,
+              lerp(1.45, pitch * 0.345, smoothstep(0.09, 0.92, energy)) * armWeight,
+            );
+            const sw = clamp(
+              lerp(0.95, 1.85, smoothstep(0.16, 0.92, energy)) * gw,
+              0.55,
+              3.4,
+            );
             drawPlus(ctx, gx, gy, arm, sw);
             continue;
           }
@@ -866,56 +927,70 @@
           // Effect 1: 5-tier crisp hand-drawn technical glyph ramp (· / : / - / + / ✦)
           if (energy < 0.2) {
             // Outer corona tiny dot (·)
-            drawDot(ctx, gx, gy, lerp(1.05, 1.38, smoothstep(0.095, 0.2, energy)));
+            drawDot(ctx, gx, gy, lerp(1.05, 1.38, smoothstep(0.095, 0.2, energy)) * dotWeight);
           } else if (energy < 0.32) {
             // Outer corona vertical colon pair (:)
             const colOffset = clamp(pitch * 0.16, 1.8, 2.75);
-            const colR = lerp(0.88, 1.12, smoothstep(0.2, 0.32, energy));
+            const colR = lerp(0.88, 1.12, smoothstep(0.2, 0.32, energy)) * dotWeight;
             drawColon(ctx, gx, gy, colOffset, colR);
           } else if (energy < 0.44) {
             // Mid-outer horizontal dash (-)
-            const halfLen = lerp(
-              Math.max(1.8, pitch * 0.15),
-              pitch * 0.25,
-              smoothstep(0.32, 0.44, energy),
+            const halfLen = Math.min(
+              pitch * 0.36,
+              lerp(
+                Math.max(1.8, pitch * 0.15),
+                pitch * 0.25,
+                smoothstep(0.32, 0.44, energy),
+              ) * armWeight,
             );
-            drawDash(ctx, gx, gy, halfLen, 1.18);
+            drawDash(ctx, gx, gy, halfLen, clamp(1.18 * gw, 0.6, 2.8));
           } else if (energy < 0.56) {
             // Small thin crosshair (+)
-            const arm = lerp(
-              Math.max(2.1, pitch * 0.17),
-              pitch * 0.245,
-              smoothstep(0.44, 0.56, energy),
+            const arm = Math.min(
+              pitch * 0.38,
+              lerp(
+                Math.max(2.1, pitch * 0.17),
+                pitch * 0.245,
+                smoothstep(0.44, 0.56, energy),
+              ) * armWeight,
             );
-            drawPlus(ctx, gx, gy, arm, 1.15);
+            drawPlus(ctx, gx, gy, arm, clamp(1.15 * gw, 0.6, 2.8));
           } else if (energy < 0.89) {
             // Bright corona bold crosshair (+)
-            const arm = lerp(
-              pitch * 0.245,
-              pitch * 0.355,
-              smoothstep(0.56, 0.89, energy),
+            const arm = Math.min(
+              pitch * 0.44,
+              lerp(
+                pitch * 0.245,
+                pitch * 0.355,
+                smoothstep(0.56, 0.89, energy),
+              ) * armWeight,
             );
-            const sw = lerp(1.38, 1.88, smoothstep(0.56, 0.89, energy));
+            const sw = clamp(
+              lerp(1.38, 1.88, smoothstep(0.56, 0.89, energy)) * gw,
+              0.7,
+              3.4,
+            );
             drawPlus(ctx, gx, gy, arm, sw);
           } else {
             // Hot inner rim / flare crest / wave peak / wake peak: 4-point ✦ diamond star
-            const outer = lerp(
-              pitch * 0.3,
-              pitch * 0.45,
-              smoothstep(0.89, 1.18, energy),
+            const outer = Math.min(
+              pitch * 0.52,
+              lerp(
+                pitch * 0.3,
+                pitch * 0.45,
+                smoothstep(0.89, 1.18, energy),
+              ) * armWeight,
             );
             drawDiamondStar(ctx, gx, gy, outer, outer * 0.28);
           }
         }
       }
 
-      // Draw crisp optical diamond-ring glint at 10 o'clock flare cell (clipped strictly outside R_inner)
+      // Draw crisp optical diamond-ring glint at 10 o'clock flare cell IN FRONT of the moon rim
       const starOuter =
         RInner * (isMobile ? 0.14 : 0.12) * lerp(0.82, 1.32, clamp((flarePulse - 0.55) / 0.9, 0, 1.25));
       const starInner = starOuter * 0.22;
 
-      ctx.save();
-      ctx.clip(outsideMoon, "evenodd");
       if (glowMult > 0.05) {
         ctx.fillStyle = `rgba(${PALETTE.flareMid[0]},${PALETTE.flareMid[1]},${PALETTE.flareMid[2]},${clamp(0.54 * flarePulse * Math.min(glowMult, 1.35), 0, 0.9).toFixed(3)})`;
         drawDiamondStar(ctx, fx, fy, starOuter * 1.2, starInner * 1.22);
@@ -924,7 +999,6 @@
       drawDiamondStar(ctx, fx, fy, starOuter * 0.92, starInner * 0.9);
       ctx.fillStyle = `rgba(${PALETTE.flareCore[0]},${PALETTE.flareCore[1]},${PALETTE.flareCore[2]},1)`;
       drawDot(ctx, fx, fy, clamp(2.6 * (0.85 + 0.22 * flarePulse), 2.0, 4.4));
-      ctx.restore();
     }
 
     function tick(now: number) {
@@ -1077,6 +1151,7 @@
           speed: Number(params.speed.toFixed(2)),
           gridSpacing: Math.round(params.gridSpacing),
           ringThickness: Number(params.ringThickness.toFixed(2)),
+          glyphWeight: Number(params.glyphWeight.toFixed(2)),
           flareBreathAmp: Number(params.flareBreathAmp.toFixed(2)),
           streakLength: Number(params.streakLength.toFixed(2)),
           rippleStrength: Number(params.rippleStrength.toFixed(2)),
