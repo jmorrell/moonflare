@@ -17,7 +17,7 @@ pub(all) enum SqlValue {
 
 ///|
 /// Construct a `SqlValue::Int` from a 32-bit `Int`.
-pub fn SqlValue::from_int(value : Int) -> SqlValue {
+pub fn SqlValue::from_int(value : Int32) -> SqlValue {
   SqlValue::Int(value.to_int64())
 }
 
@@ -421,6 +421,59 @@ pub async fn R2Bucket::put_stream(
 }
 
 ///|
+/// Normalize an HTTP ETag string for Cloudflare R2 `R2Conditional`: strips
+/// surrounding whitespace, any leading weak indicator (`W/` or `w/`), and a
+/// matching pair of outer double quotes (`"..."`), while leaving `"*"` intact.
+fn normalize_r2_etag(etag : String) -> String {
+  let mut s = etag.trim()
+  if s == "*" {
+    return "*"
+  }
+  if s.has_prefix("W/") || s.has_prefix("w/") {
+    s = s[2:]
+  }
+  if s.length() >= 2 && s.has_prefix("\"") && s.has_suffix("\"") {
+    s = s[1:s.length() - 1]
+  }
+  s.to_owned()
+}
+
+///|
+/// Parse an HTTP `If-None-Match` header into an `R2Conditional` with
+/// `etag_does_not_match` normalized for R2 (weak `W/` prefix and outer quotes
+/// stripped, `*` preserved).
+///
+/// Returns `None` if the header is empty/whitespace or contains multiple
+/// comma-separated ETags (since `R2Conditional.etagDoesNotMatch` only accepts
+/// a single ETag value).
+pub fn R2Conditional::from_if_none_match(header : String) -> R2Conditional? {
+  let trimmed = header.trim().to_owned()
+  if trimmed.length() == 0 {
+    return None
+  }
+  let mut in_quotes = false
+  let mut escaped = false
+  for i = 0; i < trimmed.length(); i = i + 1 {
+    let ch = trimmed[i]
+    if escaped {
+      escaped = false
+    } else if ch == '\\' && in_quotes {
+      escaped = true
+    } else if ch == '"' {
+      in_quotes = !in_quotes
+    } else if ch == ',' && !in_quotes {
+      return None
+    }
+  }
+  let normalized = normalize_r2_etag(trimmed)
+  if normalized.length() == 0 {
+    None
+  } else {
+    Some(R2Conditional::new(etag_does_not_match=normalized))
+  }
+}
+
+///|
 /// Outcome of a conditional R2 `get` (`onlyIf` precondition):
 /// - `Found(R2ObjectBody)`: object exists and precondition succeeded
 /// - `PreconditionFailed(R2Object)`: object exists (metadata available) but
@@ -461,10 +514,7 @@ pub async fn R2Bucket::get_object(
   key : String,
   options? : R2GetOptions,
 ) -> R2ObjectBody? raise CfError {
-  let raw = self.get(
-    key,
-    options?=options.map(fn(o) { o.to_js_value() }),
-  )
+  let raw = self.get(key, options?=options.map(fn(o) { o.to_js_value() }))
   if js_is_nullish(raw) || js_is_nullish(js_object_get(raw, "body")) {
     None
   } else {
@@ -846,9 +896,7 @@ pub fn[T : @json.FromJson] InstanceStatus::output_as(
 
 ///|
 /// Decode `InstanceStatus.error` as `Json`, if present.
-pub fn InstanceStatus::error_json(
-  self : InstanceStatus,
-) -> Json? raise CfError {
+pub fn InstanceStatus::error_json(self : InstanceStatus) -> Json? raise CfError {
   match self.error {
     Some(v) => Some(js_to_json(v))
     None => None

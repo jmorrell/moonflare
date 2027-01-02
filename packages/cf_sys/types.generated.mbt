@@ -3470,8 +3470,8 @@ pub fn R2UploadedPart::to_js_value(self : R2UploadedPart) -> JsValue {
 pub(all) struct VectorizeIndexInfo {
   vector_count : Double
   dimensions : Int
-  processed_up_to_datetime : Double
-  processed_up_to_mutation : Double
+  processed_up_to_datetime : String?
+  processed_up_to_mutation : String?
 }
 
 ///|
@@ -3489,15 +3489,13 @@ pub fn VectorizeIndexInfo::from_js_value(v : JsValue) -> VectorizeIndexInfo rais
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'dimensions' on VectorizeIndexInfo") }
     js_as_int(__f)
   }
-  let processed_up_to_datetime : Double = {
+  let processed_up_to_datetime : String? = {
     let __f = js_object_get(v, "processedUpToDatetime")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'processedUpToDatetime' on VectorizeIndexInfo") }
-    js_as_double(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let processed_up_to_mutation : Double = {
+  let processed_up_to_mutation : String? = {
     let __f = js_object_get(v, "processedUpToMutation")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'processedUpToMutation' on VectorizeIndexInfo") }
-    js_as_double(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
   { vector_count, dimensions, processed_up_to_datetime, processed_up_to_mutation, }
 }
@@ -6918,11 +6916,11 @@ pub fn R2Conditional::new(
 pub fn R2Conditional::to_js_value(self : R2Conditional) -> JsValue {
   let obj = js_object_new()
   match self.etag_matches {
-    Some(v) => js_object_set(obj, "etagMatches", js_from_string(v))
+    Some(v) => js_object_set(obj, "etagMatches", js_from_string(normalize_r2_etag(v)))
     None => ()
   }
   match self.etag_does_not_match {
-    Some(v) => js_object_set(obj, "etagDoesNotMatch", js_from_string(v))
+    Some(v) => js_object_set(obj, "etagDoesNotMatch", js_from_string(normalize_r2_etag(v)))
     None => ()
   }
   match self.uploaded_before {

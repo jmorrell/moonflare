@@ -145,6 +145,8 @@
     "KVNamespaceListKey.expiration": "int64",
     "R2UploadedPart.partNumber": "int",
     "VectorizeIndexInfo.dimensions": "int",
+    "VectorizeIndexInfo.processedUpToDatetime": "string?",
+    "VectorizeIndexInfo.processedUpToMutation": "string?",
     "VectorizeMatches.count": "int",
     "BrowserRunLimits.maxConcurrentSessions": "int",
     "BrowserRunLimits.allowedBrowserAcquisitions": "int",

@@ -156,28 +156,39 @@ pub async fn serve_r2_asset_conditional(
   r2_key : String,
 ) -> @http.Response raise Error {
   match req.header("if-none-match") {
-    Some(if_none_match) => {
-      let opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
-      )
-      match bucket.get_conditional(r2_key, opts) {
-        Found(body) =>
-          @http.Response::stream(
-            body.body(),
-            content_type="application/octet-stream",
-            headers={
-              "etag": body.http_etag(),
-              "cache-control": "private, max-age=86400",
-            },
-          )
-        PreconditionFailed(meta) =>
-          @http.Response::new(b"", status=304, headers={
-            "etag": meta.http_etag(),
-            "cache-control": "private, max-age=86400",
-          })
-        Missing => @http.Response::not_found()
+    Some(if_none_match) =>
+      match @cf.R2Conditional::from_if_none_match(if_none_match) {
+        Some(cond) => {
+          let opts = @cf.R2GetOptions::new(only_if=cond)
+          match bucket.get_conditional(r2_key, opts) {
+            Found(body) =>
+              @http.Response::stream(
+                body.body(),
+                content_type="application/octet-stream",
+                headers={
+                  "etag": body.http_etag(),
+                  "cache-control": "private, max-age=86400",
+                },
+              )
+            PreconditionFailed(meta) =>
+              @http.Response::new(b"", status=304, headers={
+                "etag": meta.http_etag(),
+                "cache-control": "private, max-age=86400",
+              })
+            Missing => @http.Response::not_found()
+          }
+        }
+        None =>
+          match bucket.get_object(r2_key) {
+            Some(body) =>
+              @http.Response::stream(
+                body.body(),
+                content_type="application/octet-stream",
+                headers={ "etag": body.http_etag() },
+              )
+            None => @http.Response::not_found()
+          }
       }
-    }
     None =>
       match bucket.get_object(r2_key) {
         Some(body) =>
@@ -267,10 +278,10 @@ pub async fn serve_cached_public_page(
       ctx.wait_until(async fn() noraise {
         cache.put_url(url, cf_resp) catch {
           err =>
-            @workers.log_warn(
-              "cache.put_failed",
-              data={ "url": url, "error": err.message() },
-            )
+            @workers.log_warn("cache.put_failed", data={
+              "url": url,
+              "error": err.message(),
+            })
         }
       })
       resp.with_header("x-cache", "MISS")
@@ -293,7 +304,7 @@ pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
 /// Read Hyperdrive connection parameters safely (never log or return secrets).
 pub fn inspect_hyperdrive_target(
   env : AppEnv,
-) -> (String, Int, String) raise @cf.CfError {
+) -> (String, Int32, String) raise @cf.CfError {
   let hd = env.hyperdrive()
   (hd.host(), hd.port(), hd.database())
 }

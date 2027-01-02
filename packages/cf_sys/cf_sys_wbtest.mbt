@@ -56,9 +56,9 @@ test "JsDate roundtrip and type guard" {
   assert_eq(d.to_iso_string(), "2025-01-02T03:04:05.000Z")
   let back = JsDate::from_js_value(d.as_js_value())
   assert_eq(back.to_iso_string(), "2025-01-02T03:04:05.000Z")
-  let not_date : Result[JsDate, CfError] = try Ok(
-      JsDate::from_js_value(js_from_string("2025-01-02")),
-    ) catch {
+  let not_date : Result[JsDate, CfError] = Ok(
+    JsDate::from_js_value(js_from_string("2025-01-02")),
+  ) catch {
     e => Err(e)
   }
   assert_true(not_date is Err(_))
@@ -69,9 +69,9 @@ test "js_to_double_array handles Float32Array, Float64Array, and Array" {
   assert_eq(js_to_double_array(test_make_float32_array()), [1.5, 2.5, -3.0])
   assert_eq(js_to_double_array(test_make_float64_array()), [0.125, 42.75])
   assert_eq(js_to_double_array(test_make_number_array()), [10.0, 20.5, 30.0])
-  let bad : Result[Array[Double], CfError] = try Ok(
-      js_to_double_array(js_from_string("not an array")),
-    ) catch {
+  let bad : Result[Array[Double], CfError] = Ok(
+    js_to_double_array(js_from_string("not an array")),
+  ) catch {
     e => Err(e)
   }
   assert_true(bad is Err(_))
@@ -88,16 +88,17 @@ test "Int64 JS conversion handles safe numbers, bigint, and rejects invalid" {
   let min_js = js_from_int64(-9223372036854775808L)
   assert_eq(test_js_typeof(min_js), "bigint")
   assert_eq(js_to_int64(min_js), -9223372036854775808L)
-  assert_eq(js_to_int64(test_make_bigint("1234567890123456789")), 1234567890123456789L)
-  let bad_float : Result[Int64, CfError] = try Ok(
-      js_to_int64(js_from_double(1.5)),
-    ) catch {
+  assert_eq(
+    js_to_int64(test_make_bigint("1234567890123456789")),
+    1234567890123456789L,
+  )
+  let bad_float : Result[Int64, CfError] = Ok(js_to_int64(js_from_double(1.5))) catch {
     e => Err(e)
   }
   assert_true(bad_float is Err(_))
-  let bad_overflow : Result[Int64, CfError] = try Ok(
-      js_to_int64(test_make_bigint("9223372036854775808")),
-    ) catch {
+  let bad_overflow : Result[Int64, CfError] = Ok(
+    js_to_int64(test_make_bigint("9223372036854775808")),
+  ) catch {
     e => Err(e)
   }
   assert_true(bad_overflow is Err(_))
@@ -129,7 +130,10 @@ test "dataStruct from_js_value decodes D1Result, VectorizeVector, and R2Objects 
   assert_eq(r2.delimited_prefixes, ["dir/"])
   assert_eq(r2.objects.length(), 1)
   assert_eq(r2.objects[0].key(), "hello.txt")
-  assert_eq(r2.objects[0].uploaded().to_iso_string(), "2025-06-01T00:00:00.000Z")
+  assert_eq(
+    r2.objects[0].uploaded().to_iso_string(),
+    "2025-06-01T00:00:00.000Z",
+  )
 }
 
 ///|
@@ -227,7 +231,10 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
   assert_eq(cf.colo, Some("YVR"))
   assert_eq(cf.country, Some("CA"))
   assert_eq(cf.continent, Some(ContinentCode::NA))
-  assert_eq(cf.edge_request_keep_alive_status, Some(IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1))
+  assert_eq(
+    cf.edge_request_keep_alive_status,
+    Some(IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1),
+  )
 
   let cf_init = RequestInitCfProperties::new(
     cache_everything=true,
@@ -239,7 +246,9 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
   assert_eq(js_as_string(js_object_get(cf_init, "polish")), "lossless")
 
   test_install_mock_cf_email()
-  let msg = EmailMessage::new("a@example.com", "b@example.com", "Subject: Hi\r\n\r\nHello")
+  let msg = EmailMessage::new(
+    "a@example.com", "b@example.com", "Subject: Hi\r\n\r\nHello",
+  )
   assert_eq(msg.from(), "a@example.com")
   assert_eq(msg.to(), "b@example.com")
 }
@@ -249,7 +258,10 @@ extern "js" fn test_make_abort_controller() -> JsValue =
   #| () => new AbortController()
 
 ///|
-extern "js" fn test_abort_controller_abort(ctrl : JsValue, reason : String) -> Unit =
+extern "js" fn test_abort_controller_abort(
+  ctrl : JsValue,
+  reason : String,
+) -> Unit =
   #| (ctrl, reason) => ctrl.abort(reason)
 
 ///|
@@ -268,24 +280,65 @@ extern "js" fn test_make_mock_worker_loader() -> JsValue =
 extern "js" fn test_make_mock_tracing() -> JsValue =
   #| () => {
   #|   const events = [];
+  #|   const spans = [];
+  #|   const returnedPromises = [];
   #|   let active = undefined;
-  #|   const mkSpan = (name) => ({
-  #|     name,
-  #|     ended: false,
-  #|     end() { this.ended = true; },
-  #|   });
-  #|   const runNamed = (tag, name, cb) => {
+  #|   const mkSpan = (name) => {
+  #|     const s = {
+  #|       name,
+  #|       ended: false,
+  #|       endCount: 0,
+  #|       attrs: {},
+  #|       setAttribute(k, v) { this.attrs[k] = v; return this; },
+  #|       end() {
+  #|         this.ended = true;
+  #|         this.endCount += 1;
+  #|         events.push(`end:${name}`);
+  #|       },
+  #|     };
+  #|     spans.push(s);
+  #|     return s;
+  #|   };
+  #|   const runEnter = (name, cb) => {
   #|     const span = mkSpan(name);
   #|     const prev = active;
   #|     active = span;
-  #|     events.push(`${tag}:${name}`);
-  #|     try { return cb(span); }
-  #|     finally { active = prev; span.end(); }
+  #|     events.push(`enter:${name}`);
+  #|     const res = (() => {
+  #|       try { return cb(span); }
+  #|       catch (e) { active = prev; span.end(); throw e; }
+  #|     })();
+  #|     if (res && typeof res.then === "function") {
+  #|       returnedPromises.push(`enter:${name}`);
+  #|       return res.finally(() => { active = prev; span.end(); });
+  #|     }
+  #|     active = prev;
+  #|     span.end();
+  #|     return res;
+  #|   };
+  #|   // Matches real workerd semantics: startActiveSpan does NOT auto-end the span.
+  #|   const runStartActive = (name, cb) => {
+  #|     const span = mkSpan(name);
+  #|     const prev = active;
+  #|     active = span;
+  #|     events.push(`startActive:${name}`);
+  #|     const res = (() => {
+  #|       try { return cb(span); }
+  #|       catch (e) { active = prev; throw e; }
+  #|     })();
+  #|     if (res && typeof res.then === "function") {
+  #|       returnedPromises.push(`startActive:${name}`);
+  #|       return res.finally(() => { active = prev; });
+  #|     }
+  #|     active = prev;
+  #|     return res;
   #|   };
   #|   return {
   #|     events,
-  #|     enterSpan(name, cb) { return runNamed("enter", name, cb); },
-  #|     startActiveSpan(name, cb) { return runNamed("startActive", name, cb); },
+  #|     spans,
+  #|     returnedPromises,
+  #|     enterSpan(name, cb) { return runEnter(name, cb); },
+  #|     startActiveSpan(name, cb) { return runStartActive(name, cb); },
   #|     startSpan(name) { return mkSpan(name); },
   #|     getActiveSpan() { return active; },
   #|     withActiveSpan(span, cb) {
@@ -326,7 +379,7 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
   // AbortSignal::add_event_listener + remove_event_listener preserve JS closure identity
   let ctrl1 = test_make_abort_controller()
   let sig1 = AbortSignal::from_js_value(js_object_get(ctrl1, "signal"))
-  let fired1 : Ref[Int] = { val: 0 }
+  let fired1 : Ref[Int32] = { val: 0, }
   let on_abort1 = fn(_ev : JsValue) { fired1.val = fired1.val + 1 }
   sig1.add_event_listener("abort", on_abort1)
   sig1.remove_event_listener("abort", on_abort1)
@@ -335,7 +388,7 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
 
   let ctrl2 = test_make_abort_controller()
   let sig2 = AbortSignal::from_js_value(js_object_get(ctrl2, "signal"))
-  let fired2 : Ref[Int] = { val: 0 }
+  let fired2 : Ref[Int32] = { val: 0, }
   sig2.add_event_listener("abort", fn(_ev : JsValue) {
     fired2.val = fired2.val + 1
   })
@@ -345,7 +398,9 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
   // WorkerLoader::get with None (passes null) and callback
   let loader = WorkerLoader::from_js_value(test_make_mock_worker_loader())
   let stub = loader.get(None, fn() { js_from_string("worker-code") })
-  assert_true(js_is_nullish(js_object_get(stub.as_js_value(), "__capturedName")))
+  assert_true(
+    js_is_nullish(js_object_get(stub.as_js_value(), "__capturedName")),
+  )
   assert_eq(
     js_as_string(js_object_get(stub.as_js_value(), "__capturedCode")),
     "worker-code",
@@ -354,8 +409,11 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
   // Tracing::start_active_span + enter_span + with_active_span
   let tr_raw = test_make_mock_tracing()
   let tr = Tracing::from_js_value(tr_raw)
-  let v1 = tr.start_active_span("op.start", (span) => {
-    assert_eq(js_as_string(js_object_get(span.as_js_value(), "name")), "op.start")
+  let v1 = tr.start_active_span("op.start", span => {
+    assert_eq(
+      js_as_string(js_object_get(span.as_js_value(), "name")),
+      "op.start",
+    )
     42
   })
   assert_eq(v1, 42)
@@ -365,23 +423,29 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
   let v3 = tr.with_active_span(manual, fn() { true })
   assert_eq(v3, true)
   let events_js = js_object_get(tr_raw, "events")
-  assert_eq(js_array_length(events_js), 3)
+  assert_eq(js_array_length(events_js), 5)
   assert_eq(js_as_string(js_array_get(events_js, 0)), "startActive:op.start")
-  assert_eq(js_as_string(js_array_get(events_js, 1)), "enter:op.enter")
-  assert_eq(js_as_string(js_array_get(events_js, 2)), "with:op.manual")
+  assert_eq(js_as_string(js_array_get(events_js, 1)), "end:op.start")
+  assert_eq(js_as_string(js_array_get(events_js, 2)), "enter:op.enter")
+  assert_eq(js_as_string(js_array_get(events_js, 3)), "end:op.enter")
+  assert_eq(js_as_string(js_array_get(events_js, 4)), "with:op.manual")
+  let spans_js = js_object_get(tr_raw, "spans")
+  assert_eq(js_as_int(js_object_get(js_array_get(spans_js, 0), "endCount")), 1)
+  assert_eq(js_as_int(js_object_get(js_array_get(spans_js, 1), "endCount")), 1)
+  assert_eq(js_as_int(js_object_get(js_array_get(spans_js, 2), "endCount")), 0)
 }
 
 ///|
 #derive(Eq, Debug, FromJson, ToJson)
 struct TestRecord {
-  id : Int
+  id : Int32
   name : String
 }
 
 ///|
 #derive(Eq, Debug, FromJson, ToJson)
 struct TestNullableRecord {
-  id : Int
+  id : Int32
   name : String
   note : String?
 }
@@ -389,7 +453,7 @@ struct TestNullableRecord {
 ///|
 #derive(Eq, Debug, FromJson, ToJson)
 struct TestMeta {
-  version : Int
+  version : Int32
   tag : String
 }
 
@@ -398,8 +462,8 @@ test "SqlQuery <+ builds parameterized SQL, prevents SQL injection, handles writ
   let injection = "'; DROP TABLE users; --"
   let opt_some : String? = Some("present")
   let opt_none : String? = None
-  let ids : Array[Int] = [10, 20, 30]
-  let empty_ids : Array[Int] = []
+  let ids : Array[Int32] = [10, 20, 30]
+  let empty_ids : Array[Int32] = []
   let blob = b"\x00\x01\xfe\xff"
 
   let q = SqlQuery::new()
@@ -490,17 +554,18 @@ async test "D1 SqlQuery helpers and bind_params bind native types and decode row
   let db = D1Database::from_js_value(raw_db)
 
   let q_select = SqlQuery::new()
-  q_select <+ "SELECT id, name, note FROM users WHERE id IN (\{q => q.write_in([1, 2])})"
+  q_select <+
+    "SELECT id, name, note FROM users WHERE id IN (\{q => q.write_in([1, 2])})"
   let rows : Array[TestNullableRecord] = db.query_as(q_select)
   assert_eq(rows, [
-    { id: 1, name: "alice", note: None },
-    { id: 2, name: "bob", note: Some("ok") },
+    { id: 1, name: "alice", note: None, },
+    { id: 2, name: "bob", note: Some("ok"), },
   ])
 
   let q_first = SqlQuery::new()
   q_first <+ "SELECT id, name FROM users WHERE name = \{"alice"}"
   let first : TestRecord? = db.first_as(q_first)
-  assert_eq(first, Some({ id: 1, name: "alice" }))
+  assert_eq(first, Some({ id: 1, name: "alice", }))
 
   let q_empty = SqlQuery::new()
   q_empty <+ "SELECT id, name FROM EMPTY WHERE id = \{99}"
@@ -509,7 +574,8 @@ async test "D1 SqlQuery helpers and bind_params bind native types and decode row
 
   let q_insert = SqlQuery::new()
   let none_str : String? = None
-  q_insert <+ "INSERT INTO users (name, note, data) VALUES (\{"'; DROP"}, \{none_str}, \{b"\x01\xff"})"
+  q_insert <+
+    "INSERT INTO users (name, note, data) VALUES (\{"'; DROP"}, \{none_str}, \{b"\x01\xff"})"
   let run_res = db.run_query(q_insert)
   assert_eq(run_res.success, true)
   assert_eq(run_res.meta.changes, 1)
@@ -520,7 +586,11 @@ async test "D1 SqlQuery helpers and bind_params bind native types and decode row
     .run()
 
   let summary = test_d1_call_summary(raw_db)
-  assert_true(summary.contains("\"sql\":\"SELECT id, name, note FROM users WHERE id IN (?, ?)\""))
+  assert_true(
+    summary.contains(
+      "\"sql\":\"SELECT id, name, note FROM users WHERE id IN (?, ?)\"",
+    ),
+  )
   assert_true(summary.contains("\"bound\":[1,2]"))
   assert_true(summary.contains("{\"u8\":[1,255]}"))
   assert_true(summary.contains("[\"alice\",42,1,null,{\"u8\":[222,173]}]"))
@@ -640,16 +710,20 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
 
   kv.put_value(
     "rec",
-    ({ id: 7, name: "widget" } : TestRecord),
+    ({ id: 7, name: "widget", } : TestRecord),
     options=KVNamespacePutOptions::new(metadata=json_to_js(meta_json)),
   )
   let (raw_j, raw_m) = kv.get_with_metadata_json("rec")
   assert_eq(raw_j, Some({ "id": 7, "name": "widget" }))
   assert_eq(raw_m, Some(meta_json))
-  let (typed_v, typed_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as("rec")
-  assert_eq(typed_v, Some({ id: 7, name: "widget" }))
-  assert_eq(typed_m, Some({ version: 2, tag: "prod" }))
-  let (miss_v, miss_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as("missing")
+  let (typed_v, typed_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as(
+    "rec",
+  )
+  assert_eq(typed_v, Some({ id: 7, name: "widget", }))
+  assert_eq(typed_m, Some({ version: 2, tag: "prod", }))
+  let (miss_v, miss_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as(
+    "missing",
+  )
   assert_eq(miss_v, None)
   assert_eq(miss_m, None)
 
@@ -657,9 +731,9 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   let r2 = R2Bucket::from_js_value(js_object_get(mocks, "r2"))
   let _ = r2.put_json("cfg.json", { "enabled": true, "n": 3 })
   assert_eq(r2.get_json("cfg.json"), Some({ "enabled": true, "n": 3 }))
-  let _ = r2.put_value("rec.json", ({ id: 9, name: "r2-item" } : TestRecord))
+  let _ = r2.put_value("rec.json", ({ id: 9, name: "r2-item", } : TestRecord))
   let r2_rec : TestRecord? = r2.get_as("rec.json")
-  assert_eq(r2_rec, Some({ id: 9, name: "r2-item" }))
+  assert_eq(r2_rec, Some({ id: 9, name: "r2-item", }))
   assert_eq(r2.get_json("absent.json"), None)
   let r2_miss : TestRecord? = r2.get_as("absent.json")
   assert_eq(r2_miss, None)
@@ -673,7 +747,7 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   )
   let _ = q.send_json({ "event": "signup" })
   let _ = q.send_batch_values(
-    [({ id: 1, name: "a" } : TestRecord), { id: 2, name: "b" }],
+    [({ id: 1, name: "a", } : TestRecord), { id: 2, name: "b", }],
     options=QueueSendBatchOptions::new(delay_seconds=15),
   )
 
@@ -693,27 +767,34 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
 
   // Ai run_json / run_as helpers
   let ai = Ai::from_js_value(js_object_get(mocks, "ai"))
-  let ai_j = ai.run_json(
-    "@cf/meta/echo",
-    inputs={ "prompt": "hi" },
-    options={ "gateway": "gw" },
-  )
-  assert_eq(
-    ai_j,
-    {
-      "model": "@cf/meta/echo",
-      "echo": { "prompt": "hi" },
-      "opts": { "gateway": "gw" },
-    },
-  )
+  let ai_j = ai.run_json("@cf/meta/echo", inputs={ "prompt": "hi" }, options={
+    "gateway": "gw",
+  })
+  assert_eq(ai_j, {
+    "model": "@cf/meta/echo",
+    "echo": { "prompt": "hi" },
+    "opts": { "gateway": "gw" },
+  })
   let ai_rec : TestRecord = ai.run_as("@cf/meta/typed", inputs={ "q": "x" })
-  assert_eq(ai_rec, { id: 7, name: "llama" })
+  assert_eq(ai_rec, { id: 7, name: "llama", })
 
   let log_json = test_mock_bindings_json(mocks)
-  assert_true(log_json.contains("\"body\":\"plain-msg\",\"options\":{\"contentType\":\"text\"}"))
-  assert_true(log_json.contains("\"body\":\"delayed-msg\",\"options\":{\"contentType\":\"text\",\"delaySeconds\":5}"))
+  assert_true(
+    log_json.contains(
+      "\"body\":\"plain-msg\",\"options\":{\"contentType\":\"text\"}",
+    ),
+  )
+  assert_true(
+    log_json.contains(
+      "\"body\":\"delayed-msg\",\"options\":{\"contentType\":\"text\",\"delaySeconds\":5}",
+    ),
+  )
   assert_true(log_json.contains("\"body\":{\"event\":\"signup\"}"))
-  assert_true(log_json.contains("[{\"body\":{\"id\":1,\"name\":\"a\"}},{\"body\":{\"id\":2,\"name\":\"b\"}}]"))
+  assert_true(
+    log_json.contains(
+      "[{\"body\":{\"id\":1,\"name\":\"a\"}},{\"body\":{\"id\":2,\"name\":\"b\"}}]",
+    ),
+  )
   assert_true(log_json.contains("\"delaySeconds\":15"))
   assert_true(log_json.contains("\"op\":\"query\""))
   assert_true(log_json.contains("\"topK\":5"))
@@ -785,7 +866,7 @@ test "H4: sql_value_to_js enforces IEEE-754 safe integer bounds and rejects Int6
 
   // Above 2^53-1 and below -(2^53-1) raise clear CfError mentioning Text
   for bad in [9007199254740992L, -9007199254740992L, 9223372036854775807L] {
-    let err : Ref[String?] = { val: None }
+    let err : Ref[String?] = { val: None, }
     let _ = try {
       let _ = sql_value_to_js(SqlValue::Int(bad))
       ()
@@ -828,10 +909,11 @@ test "SqlQuery::append and ToSqlValue impls for Json, UInt, Float, StringView" {
   base <+ "SELECT * FROM items WHERE active = \{true}"
   let filter = SqlQuery::new()
   let view : StringView = "prefix-alice"[7:]
-  let count : UInt = 42U
+  let count : UInt32 = 42U
   let ratio : Float = 1.5
   let meta : Json = { "k": "v" }
-  filter <+ " AND name = \{view} AND count = \{count} AND ratio = \{ratio} AND meta = \{meta}"
+  filter <+
+    " AND name = \{view} AND count = \{count} AND ratio = \{ratio} AND meta = \{meta}"
   base.append(filter)
   assert_eq(
     base.sql(),
@@ -887,11 +969,7 @@ extern "js" fn test_js_is_error(v : JsValue) -> Bool =
 async test "CfError preserves JS error metadata across sync and async bindings" {
   // 1. Direct CfError::from_js + roundtrip to_js_error identity preservation
   let js_err = test_make_rich_cf_js_error(
-    "Durable Object reset",
-    "DurableObjectError",
-    true,
-    true,
-    "code updated",
+    "Durable Object reset", "DurableObjectError", true, true, "code updated",
   )
   let cf_err = CfError::from_js(js_err)
   assert_eq(cf_err.message(), "Durable Object reset")
@@ -917,7 +995,10 @@ async test "CfError preserves JS error metadata across sync and async bindings" 
   )
   let reconstructed = constructed.to_js_error()
   assert_true(test_js_is_error(reconstructed))
-  assert_eq(js_as_string(js_object_get(reconstructed, "message")), "overloaded shard")
+  assert_eq(
+    js_as_string(js_object_get(reconstructed, "message")),
+    "overloaded shard",
+  )
   assert_eq(js_as_string(js_object_get(reconstructed, "name")), "OverloadError")
   assert_eq(js_as_bool(js_object_get(reconstructed, "retryable")), true)
   assert_eq(js_as_bool(js_object_get(reconstructed, "overloaded")), true)
@@ -925,14 +1006,12 @@ async test "CfError preserves JS error metadata across sync and async bindings" 
 
   // 3. Generated sync binding (Headers::get) preserves metadata from caught JS error
   let sync_err = test_make_rich_cf_js_error(
-    "sync host boom",
-    "TypeError",
-    true,
-    false,
-    "bad header",
+    "sync host boom", "TypeError", true, false, "bad header",
   )
-  let mock_headers = Headers::from_js_value(test_make_throwing_headers_target(sync_err))
-  let caught_sync : Ref[CfError?] = { val: None }
+  let mock_headers = Headers::from_js_value(
+    test_make_throwing_headers_target(sync_err),
+  )
+  let caught_sync : Ref[CfError?] = { val: None, }
   let _ = try {
     let _ = mock_headers.get("x-test")
     ()
@@ -957,14 +1036,10 @@ async test "CfError preserves JS error metadata across sync and async bindings" 
 
   // 4. Generated async binding (KVNamespace::get) preserves metadata from rejected JS error
   let async_err = test_make_rich_cf_js_error(
-    "async overloaded",
-    "Error",
-    true,
-    true,
-    "kv throttle",
+    "async overloaded", "Error", true, true, "kv throttle",
   )
   let mock_kv = KVNamespace::from_js_value(test_make_throwing_kv(async_err))
-  let caught_async : Ref[CfError?] = { val: None }
+  let caught_async : Ref[CfError?] = { val: None, }
   let _ = try {
     let _ = mock_kv.get(js_from_string("k"))
     ()
@@ -1059,7 +1134,7 @@ test "json_to_js_value, js_to_json_lossy, and js_to_json_checked roundtrip and s
   ]
   for pair in cases {
     let (kind, expected_hint) = pair
-    let err_msg : Ref[String?] = { val: None }
+    let err_msg : Ref[String?] = { val: None, }
     let _ = Some(js_to_json_checked(test_non_json_case(kind))) catch {
       err => {
         err_msg.val = Some(err.message())
@@ -1121,7 +1196,7 @@ test "R2PutOptions, R2GetOptions, and R2MultipartOptions accept typed structs, H
     "public, max-age=60",
   )
   let cond_js = js_object_get(put_typed, "onlyIf")
-  assert_eq(js_as_string(js_object_get(cond_js, "etagMatches")), "\"v1\"")
+  assert_eq(js_as_string(js_object_get(cond_js, "etagMatches")), "v1")
 
   let hdrs = Headers::new(
     init=headers_init_to_js([("content-type", "image/webp")]),
@@ -1141,7 +1216,54 @@ test "R2PutOptions, R2GetOptions, and R2MultipartOptions accept typed structs, H
     js_as_string(
       js_object_get(js_object_get(get_typed, "onlyIf"), "etagDoesNotMatch"),
     ),
-    "\"old\"",
+    "old",
+  )
+
+  let get_weak = R2GetOptions::new(
+    only_if=R2Conditional::new(etag_does_not_match="W/\"abc\""),
+  ).to_js_value()
+  assert_eq(
+    js_as_string(
+      js_object_get(js_object_get(get_weak, "onlyIf"), "etagDoesNotMatch"),
+    ),
+    "abc",
+  )
+
+  let get_star = R2GetOptions::new(
+    only_if=R2Conditional::new(etag_does_not_match="*"),
+  ).to_js_value()
+  assert_eq(
+    js_as_string(
+      js_object_get(js_object_get(get_star, "onlyIf"), "etagDoesNotMatch"),
+    ),
+    "*",
+  )
+
+  assert_eq(
+    R2Conditional::from_if_none_match("W/\"abc\"").map(fn(c) {
+      js_as_string(js_object_get(c.to_js_value(), "etagDoesNotMatch"))
+    }),
+    Some("abc"),
+  )
+  assert_eq(
+    R2Conditional::from_if_none_match("  \"old\"  ").map(fn(c) {
+      js_as_string(js_object_get(c.to_js_value(), "etagDoesNotMatch"))
+    }),
+    Some("old"),
+  )
+  assert_eq(
+    R2Conditional::from_if_none_match("*").map(fn(c) {
+      js_as_string(js_object_get(c.to_js_value(), "etagDoesNotMatch"))
+    }),
+    Some("*"),
+  )
+  assert_true(R2Conditional::from_if_none_match("   ") is None)
+  assert_true(R2Conditional::from_if_none_match("\"a\", \"b\"") is None)
+  assert_eq(
+    R2Conditional::from_if_none_match("\"a,b\"").map(fn(c) {
+      js_as_string(js_object_get(c.to_js_value(), "etagDoesNotMatch"))
+    }),
+    Some("a,b"),
   )
 
   let mp_typed = R2MultipartOptions::new(
@@ -1165,7 +1287,10 @@ priv struct WbWorkflowOutput {
 ///|
 test "generated string enums implement to_string() and Show" {
   assert_eq(InstanceStatusStatus::Running.to_string(), "running")
-  assert_eq(InstanceStatusStatus::WaitingForPause.to_string(), "waitingForPause")
+  assert_eq(
+    InstanceStatusStatus::WaitingForPause.to_string(),
+    "waitingForPause",
+  )
   assert_eq(InstanceStatusStatus::Other("custom").to_string(), "custom")
   assert_eq("\{InstanceStatusStatus::Complete}", "complete")
   assert_eq(QueueContentType::Json.to_string(), "json")
@@ -1186,14 +1311,13 @@ test "InstanceStatus output_json, output_as, error_json, and to_json" {
     Some(({ "order_id": "ord-1", "ok": true } : Json)),
   )
   let decoded : WbWorkflowOutput? = ok_status.output_as()
-  assert_eq(decoded, Some({ order_id: "ord-1", ok: true }))
+  assert_eq(decoded, Some({ order_id: "ord-1", ok: true, }))
   assert_eq(ok_status.error_json(), None)
   assert_eq(
     ok_status.to_json(),
-    ({
-      "status": "complete",
-      "output": { "order_id": "ord-1", "ok": true },
-    } : Json),
+    (
+      { "status": "complete", "output": { "order_id": "ord-1", "ok": true } } :
+      Json),
   )
 
   let err_status = InstanceStatus::from_js_value(
@@ -1209,10 +1333,9 @@ test "InstanceStatus output_json, output_as, error_json, and to_json" {
   )
   assert_eq(
     err_status.to_json(),
-    ({
-      "status": "errored",
-      "error": { "name": "Error", "message": "boom" },
-    } : Json),
+    (
+      { "status": "errored", "error": { "name": "Error", "message": "boom" } } :
+      Json),
   )
 }
 
@@ -1229,38 +1352,32 @@ test "HeadersInput, JsInput, VectorizeReturnMetadata, and AnalyticsDataInput opt
   ]
   let resp_init = ResponseInit::new(status=200, headers=dup_pairs)
   let resp = Response::new(body=js_from_string("ok"), init=resp_init)
-  assert_eq(resp.headers().get_set_cookie(), [
-    "a=1; Path=/", "b=2; HttpOnly",
-  ])
+  assert_eq(resp.headers().get_set_cookie(), ["a=1; Path=/", "b=2; HttpOnly"])
 
   let req_init = RequestInit::new(method_="POST", headers={ "x-req": "yes" })
   let req = Request::new(js_from_string("https://example.com/"), init=req_init)
   assert_eq(req.headers().get("x-req"), Some("yes"))
 
   // JsInput + VectorizeReturnMetadata
-  let kv_opts = KVNamespacePutOptions::new(
-    expiration_ttl=60,
-    metadata={ "version": 2 },
-  ).to_js_value()
+  let kv_opts = KVNamespacePutOptions::new(expiration_ttl=60, metadata={
+    "version": 2,
+  }).to_js_value()
   assert_eq(
     js_to_json_lossy(js_object_get(kv_opts, "metadata")),
     ({ "version": 2 } : Json),
   )
 
-  let wf_opts = WorkflowInstanceCreateOptions::new(
-    id="wf-9",
-    params={ "count": 3 },
-  ).to_js_value()
+  let wf_opts = WorkflowInstanceCreateOptions::new(id="wf-9", params={
+    "count": 3,
+  }).to_js_value()
   assert_eq(
     js_to_json_lossy(js_object_get(wf_opts, "params")),
     ({ "count": 3 } : Json),
   )
 
-  let vec_opts = VectorizeQueryOptions::new(
-    top_k=4,
-    return_metadata=All,
-    filter={ "kind": "doc" },
-  ).to_js_value()
+  let vec_opts = VectorizeQueryOptions::new(top_k=4, return_metadata=All, filter={
+    "kind": "doc",
+  }).to_js_value()
   assert_eq(js_as_string(js_object_get(vec_opts, "returnMetadata")), "all")
   assert_eq(
     js_to_json_lossy(js_object_get(vec_opts, "filter")),
@@ -1276,11 +1393,9 @@ test "HeadersInput, JsInput, VectorizeReturnMetadata, and AnalyticsDataInput opt
   let vec_none = VectorizeQueryOptions::new(return_metadata=None).to_js_value()
   assert_eq(js_as_bool(js_object_get(vec_none, "returnMetadata")), false)
 
-  let vec_item = VectorizeVector::new(
-    id="v-1",
-    values=[0.5, 0.5],
-    metadata={ "title": "hi" },
-  ).to_js_value()
+  let vec_item = VectorizeVector::new(id="v-1", values=[0.5, 0.5], metadata={
+    "title": "hi",
+  }).to_js_value()
   assert_eq(
     js_to_json_lossy(js_object_get(vec_item, "metadata")),
     ({ "title": "hi" } : Json),
@@ -1318,17 +1433,14 @@ async test "Workflow::create_value serializes ToJson params without json_to_js" 
   let raw_wf = test_make_mock_workflow_capture()
   let wf = Workflow::from_js_value(raw_wf)
   let inst = wf.create_value(
-    ({ order_id: "ord-7", ok: true } : WbWorkflowOutput),
+    ({ order_id: "ord-7", ok: true, } : WbWorkflowOutput),
     id="wf-ord-7",
   )
   assert_eq(inst.id(), "wf-ord-7")
   let calls = js_object_get(raw_wf, "calls")
   assert_eq(
     js_to_json_lossy(js_array_get(calls, 0)),
-    ({
-      "id": "wf-ord-7",
-      "params": { "order_id": "ord-7", "ok": true },
-    } : Json),
+    ({ "id": "wf-ord-7", "params": { "order_id": "ord-7", "ok": true } } : Json),
   )
 }
 
@@ -1340,7 +1452,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   // 1. Single-quote interpolation fails with clear guidance
   let q_like = SqlQuery::new()
   q_like <+ "SELECT id, name FROM users WHERE title LIKE '%\{term}%'"
-  let like_err : Ref[String?] = { val: None }
+  let like_err : Ref[String?] = { val: None, }
   let _ = try {
     q_like.validate()
     ()
@@ -1358,7 +1470,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
 
   // Same rejection through D1 helpers
   let db = D1Database::from_js_value(test_make_mock_d1())
-  let d1_prep_err : Ref[String?] = { val: None }
+  let d1_prep_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = db.prepare_query(q_like)
     ()
@@ -1367,7 +1479,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   }
   assert_true(d1_prep_err.val.unwrap_or("").contains("single quotes"))
 
-  let d1_query_err : Ref[String?] = { val: None }
+  let d1_query_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = db.query(q_like)
     ()
@@ -1376,7 +1488,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   }
   assert_true(d1_query_err.val.unwrap_or("").contains("single quotes"))
 
-  let d1_query_as_err : Ref[String?] = { val: None }
+  let d1_query_as_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ : Array[TestRecord] = db.query_as(q_like)
     ()
@@ -1385,7 +1497,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   }
   assert_true(d1_query_as_err.val.unwrap_or("").contains("single quotes"))
 
-  let d1_first_as_err : Ref[String?] = { val: None }
+  let d1_first_as_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ : TestRecord? = db.first_as(q_like)
     ()
@@ -1394,7 +1506,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   }
   assert_true(d1_first_as_err.val.unwrap_or("").contains("single quotes"))
 
-  let d1_run_err : Ref[String?] = { val: None }
+  let d1_run_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = db.run_query(q_like)
     ()
@@ -1406,7 +1518,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   // 2. write_in inside single quotes fails (both non-empty and empty)
   let q_in = SqlQuery::new()
   q_in <+ "SELECT id FROM users WHERE id IN ('\{q => q.write_in([1, 2])}')"
-  let in_err : Ref[Bool] = { val: false }
+  let in_err : Ref[Bool] = { val: false, }
   let _ = try {
     q_in.validate()
     ()
@@ -1416,9 +1528,10 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   assert_true(in_err.val)
 
   let q_in_empty = SqlQuery::new()
-  let empty_ids : Array[Int] = []
-  q_in_empty <+ "SELECT id FROM users WHERE id IN ('\{q => q.write_in(empty_ids)}')"
-  let in_empty_err : Ref[Bool] = { val: false }
+  let empty_ids : Array[Int32] = []
+  q_in_empty <+
+    "SELECT id FROM users WHERE id IN ('\{q => q.write_in(empty_ids)}')"
+  let in_empty_err : Ref[Bool] = { val: false, }
   let _ = try {
     q_in_empty.validate()
     ()
@@ -1429,30 +1542,34 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
 
   // 3. Escaped single quotes stay balanced
   let q_escaped = SqlQuery::new()
-  q_escaped <+ "SELECT id, name FROM users WHERE name = 'O''Brien' AND id = \{id}"
+  q_escaped <+
+    "SELECT id, name FROM users WHERE name = 'O''Brien' AND id = \{id}"
   q_escaped.validate()
   let _ = db.prepare_query(q_escaped)
 
   // 4. Apostrophes inside line and block comments do NOT toggle quote state
   let q_line_comment_ok = SqlQuery::new()
-  q_line_comment_ok <+ "SELECT id, name FROM users -- user's rows\nWHERE id = \{id}"
+  q_line_comment_ok <+
+    "SELECT id, name FROM users -- user's rows\nWHERE id = \{id}"
   q_line_comment_ok.validate()
   let _ = db.prepare_query(q_line_comment_ok)
 
   let q_block_comment_ok = SqlQuery::new()
-  q_block_comment_ok <+ "SELECT id, name FROM users /* user's rows */ WHERE id = \{id}"
+  q_block_comment_ok <+
+    "SELECT id, name FROM users /* user's rows */ WHERE id = \{id}"
   q_block_comment_ok.validate()
   let _ = db.prepare_query(q_block_comment_ok)
 
   // 5. Comment delimiters inside single quotes do NOT start comments
   let q_delim_in_str = SqlQuery::new()
-  q_delim_in_str <+ "SELECT id, name FROM users WHERE url = 'https://a--b/*c*/' AND id = \{id}"
+  q_delim_in_str <+
+    "SELECT id, name FROM users WHERE url = 'https://a--b/*c*/' AND id = \{id}"
   q_delim_in_str.validate()
 
   // 6. Interpolation inside line or block comments raises CfError
   let q_in_line_comment = SqlQuery::new()
   q_in_line_comment <+ "SELECT id FROM users -- \{id}"
-  let line_err : Ref[String?] = { val: None }
+  let line_err : Ref[String?] = { val: None, }
   let _ = try {
     q_in_line_comment.validate()
     ()
@@ -1463,7 +1580,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
 
   let q_in_block_comment = SqlQuery::new()
   q_in_block_comment <+ "SELECT id FROM users /* \{id} */"
-  let block_err : Ref[String?] = { val: None }
+  let block_err : Ref[String?] = { val: None, }
   let _ = try {
     q_in_block_comment.validate()
     ()
@@ -1476,7 +1593,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   let q_base = SqlQuery::new()
   q_base <+ "SELECT id FROM users WHERE 1 = 1 "
   q_base.append(q_like)
-  let append_invalid : Ref[Bool] = { val: false }
+  let append_invalid : Ref[Bool] = { val: false, }
   let _ = try {
     q_base.validate()
     ()
@@ -1490,7 +1607,7 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
   let q_part = SqlQuery::new()
   q_part <+ "\{term}"
   q_open_quote.append(q_part)
-  let append_into_quote : Ref[String?] = { val: None }
+  let append_into_quote : Ref[String?] = { val: None, }
   let _ = try {
     q_open_quote.validate()
     ()
@@ -1598,21 +1715,263 @@ async test "CryptoAlgorithm on SubtleCrypto + JsInput methods + positional Media
   assert_eq(out.content_type(), "image/jpeg")
 
   let hd = Hyperdrive::from_js_value(js_object_get(m, "hyperdrive"))
-  let port : Int = hd.port()
+  let port : Int32 = hd.port()
   assert_eq(port, 5432)
 
   let recorded = js_to_json_lossy(js_object_get(m, "calls"))
   assert_eq(
     recorded,
-    ([
-      ["setAttributes", { "http.method": "GET", "env": "prod" }],
-      ["recordException", "timeout"],
-      ["quickAction", "screenshot", { "url": "https://example.com" }],
-      ["readFile", { "ref": "main", "path": "README.md" }],
-      ["send", [{ "event": "click", "page": "home" }]],
-      ["writeDataPoint", { "blobs": ["evt"], "doubles": [1] }],
-      ["media.transform", { "width": 320, "fit": "cover" }],
-      ["media.output", { "mode": "frame", "format": "jpg" }],
-    ] : Json),
+    (
+      [
+        ["setAttributes", { "http.method": "GET", "env": "prod" }],
+        ["recordException", "timeout"],
+        ["quickAction", "screenshot", { "url": "https://example.com" }],
+        ["readFile", { "ref": "main", "path": "README.md" }],
+        ["send", [{ "event": "click", "page": "home" }]],
+        ["writeDataPoint", { "blobs": ["evt"], "doubles": [1] }],
+        ["media.transform", { "width": 320, "fit": "cover" }],
+        ["media.output", { "mode": "frame", "format": "jpg" }],
+      ] : Json),
   )
+}
+
+///|
+#derive(FromJson, Eq, Debug)
+priv struct WbNestedMeta {
+  note : String?
+  flags : Int64
+  active : Bool
+}
+
+///|
+#derive(FromJson, Eq, Debug)
+priv struct WbSqlFullRow {
+  id : Int64
+  count : UInt64
+  enabled : Bool
+  archived : Bool
+  opt_ts : Int64?
+  opt_flag : Bool?
+  opt_text : String?
+  meta : WbNestedMeta
+  tags : Array[String?]
+}
+
+///|
+test "decode_sql_row coerces Int64, UInt64, 0/1 Bool, and strips nested nulls" {
+  let row : Json = {
+    "id": 9007199254740991.0,
+    "count": 42,
+    "enabled": 1,
+    "archived": 0,
+    "opt_ts": 123456,
+    "opt_flag": 1,
+    "opt_text": null,
+    "meta": { "note": null, "flags": 7, "active": 1 },
+    "tags": [["a"], null, ["b"]],
+  }
+  let decoded : WbSqlFullRow = decode_sql_row(row)
+  assert_eq(decoded, {
+    id: 9007199254740991L,
+    count: 42UL,
+    enabled: true,
+    archived: false,
+    opt_ts: Some(123456L),
+    opt_flag: Some(true),
+    opt_text: None,
+    meta: { note: None, flags: 7L, active: true, },
+    tags: [Some("a"), None, Some("b")],
+  })
+
+  // Non-boolean number (2) for Bool must still raise JsonDecodeError
+  let bad_bool : Result[WbSqlFullRow, @json.JsonDecodeError] = Ok(
+    decode_sql_row({
+      "id": 1,
+      "count": 1,
+      "enabled": 2,
+      "archived": 0,
+      "meta": { "flags": 0, "active": 0 },
+      "tags": [],
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_bool is Err(_))
+
+  // Unsafe number (> 2^53 - 1) for Int64 must still raise JsonDecodeError
+  let bad_int64 : Result[WbSqlFullRow, @json.JsonDecodeError] = Ok(
+    decode_sql_row({
+      "id": 9007199254740992.0,
+      "count": 1,
+      "enabled": 1,
+      "archived": 0,
+      "meta": { "flags": 0, "active": 0 },
+      "tags": [],
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_int64 is Err(_))
+
+  // Negative number for UInt64 must still raise JsonDecodeError
+  let bad_uint64 : Result[WbSqlFullRow, @json.JsonDecodeError] = Ok(
+    decode_sql_row({
+      "id": 1,
+      "count": -1,
+      "enabled": 1,
+      "archived": 0,
+      "meta": { "flags": 0, "active": 0 },
+      "tags": [],
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_uint64 is Err(_))
+
+  // Missing required field still raises JsonDecodeError
+  let bad_missing : Result[WbSqlFullRow, @json.JsonDecodeError] = Ok(
+    decode_sql_row({ "id": 1 }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_missing is Err(_))
+}
+
+///|
+test "SafeInt64 JSON and ToSqlValue codecs" {
+  let small : SafeInt64 = @json.from_json((42 : Json))
+  assert_eq(small, SafeInt64(42L))
+  assert_eq(ToJson::to_json(small), (42 : Json))
+  assert_eq(ToSqlValue::to_sql_value(small), SqlValue::Int(42L))
+
+  let from_str : SafeInt64 = @json.from_json(("9223372036854775807" : Json))
+  assert_eq(from_str, SafeInt64(9223372036854775807L))
+  assert_eq(ToJson::to_json(from_str), ("9223372036854775807" : Json))
+
+  let neg_big : SafeInt64 = @json.from_json(("-9007199254740992" : Json))
+  assert_eq(neg_big, SafeInt64(-9007199254740992L))
+  assert_eq(ToJson::to_json(neg_big), ("-9007199254740992" : Json))
+
+  let max_safe : SafeInt64 = @json.from_json((9007199254740991.0 : Json))
+  assert_eq(max_safe, SafeInt64(9007199254740991L))
+  assert_eq(ToJson::to_json(max_safe), (9007199254740991.0 : Json))
+
+  let bad_unsafe : Result[SafeInt64, @json.JsonDecodeError] = Ok(
+    @json.from_json((9007199254740992.0 : Json)),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_unsafe is Err(_))
+
+  let bad_float : Result[SafeInt64, @json.JsonDecodeError] = Ok(
+    @json.from_json((1.5 : Json)),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_float is Err(_))
+}
+
+///|
+test "VectorizeIndexInfo::from_js_value handles null, ISO string, number, and UUID" {
+  let empty = VectorizeIndexInfo::from_js_value(
+    json_to_js_value({
+      "vectorCount": 0,
+      "dimensions": 768,
+      "processedUpToDatetime": null,
+      "processedUpToMutation": null,
+    }),
+  )
+  assert_eq(empty.vector_count, 0.0)
+  assert_eq(empty.dimensions, 768)
+  assert_eq(empty.processed_up_to_datetime, None)
+  assert_eq(empty.processed_up_to_mutation, None)
+
+  let iso = VectorizeIndexInfo::from_js_value(
+    json_to_js_value({
+      "vectorCount": 42,
+      "dimensions": 1536,
+      "processedUpToDatetime": "2026-12-01T12:34:56.789Z",
+      "processedUpToMutation": "550e8400-e29b-41d4-a716-446655440000",
+    }),
+  )
+  assert_eq(iso.vector_count, 42.0)
+  assert_eq(iso.dimensions, 1536)
+  assert_eq(iso.processed_up_to_datetime, Some("2026-12-01T12:34:56.789Z"))
+  assert_eq(
+    iso.processed_up_to_mutation,
+    Some("550e8400-e29b-41d4-a716-446655440000"),
+  )
+
+  let num_ts = VectorizeIndexInfo::from_js_value(
+    json_to_js_value({
+      "vectorCount": 10,
+      "dimensions": 384,
+      "processedUpToDatetime": 1735689600000.0,
+      "processedUpToMutation": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    }),
+  )
+  assert_eq(num_ts.processed_up_to_datetime, Some("1735689600000"))
+  assert_eq(
+    num_ts.processed_up_to_mutation,
+    Some("a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"),
+  )
+}
+
+///|
+extern "js" fn test_resolve_next_tick() -> JsPromise =
+  #| () => new Promise((resolve) => queueMicrotask(() => resolve(undefined)))
+
+///|
+async test "Tracing::start_active_span_async returns Promise and ends span after settle" {
+  let tr_raw = test_make_mock_tracing()
+  let tr = Tracing::from_js_value(tr_raw)
+
+  let val = tr.start_active_span_async("rpc.ok", async fn(span) {
+    span.set_attr("k", "v")
+    assert_eq(js_as_bool(js_object_get(span.as_js_value(), "ended")), false)
+    let _ = await_promise(test_resolve_next_tick())
+    // Still open while async body is executing
+    assert_eq(js_as_bool(js_object_get(span.as_js_value(), "ended")), false)
+    99
+  })
+  assert_eq(val, 99)
+
+  // Error path must still end the span once and preserve original error
+  let err_res : Result[Unit, Error] = Ok(
+    tr.start_active_span_async("rpc.fail", async fn(span) {
+      let _ = await_promise(test_resolve_next_tick())
+      assert_eq(js_as_bool(js_object_get(span.as_js_value(), "ended")), false)
+      raise CfError::from_message("boom")
+    }),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(err_res is Err(_))
+
+  let enter_val = tr.enter_span_async("rpc.enter", async fn(_span) {
+    let _ = await_promise(test_resolve_next_tick())
+    "entered"
+  })
+  assert_eq(enter_val, "entered")
+
+  let promises = js_object_get(tr_raw, "returnedPromises")
+  assert_eq(js_array_length(promises), 3)
+  assert_eq(js_as_string(js_array_get(promises, 0)), "startActive:rpc.ok")
+  assert_eq(js_as_string(js_array_get(promises, 1)), "startActive:rpc.fail")
+  assert_eq(js_as_string(js_array_get(promises, 2)), "enter:rpc.enter")
+
+  let spans = js_object_get(tr_raw, "spans")
+  assert_eq(js_array_length(spans), 3)
+  assert_eq(js_as_bool(js_object_get(js_array_get(spans, 0), "ended")), true)
+  assert_eq(js_as_int(js_object_get(js_array_get(spans, 0), "endCount")), 1)
+  assert_eq(
+    js_as_string(
+      js_object_get(js_object_get(js_array_get(spans, 0), "attrs"), "k"),
+    ),
+    "v",
+  )
+  assert_eq(js_as_bool(js_object_get(js_array_get(spans, 1), "ended")), true)
+  assert_eq(js_as_int(js_object_get(js_array_get(spans, 1), "endCount")), 1)
+  assert_eq(js_as_bool(js_object_get(js_array_get(spans, 2), "ended")), true)
+  assert_eq(js_as_int(js_object_get(js_array_get(spans, 2), "endCount")), 1)
 }

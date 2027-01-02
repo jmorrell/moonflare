@@ -1887,6 +1887,7 @@ pub(all) struct R2Conditional {
   uploaded_after : JsDate?
   seconds_granularity : Bool?
 }
+pub fn R2Conditional::from_if_none_match(String) -> Self?
 pub fn R2Conditional::new(etag_matches? : String, etag_does_not_match? : String, uploaded_before? : JsDate, uploaded_after? : JsDate, seconds_granularity? : Bool) -> Self
 pub fn R2Conditional::to_js_value(Self) -> JsValue
 pub impl R2ConditionalInput for R2Conditional
@@ -2326,6 +2327,12 @@ pub fn RpcTarget::as_js_value(Self) -> JsValue
 pub fn RpcTarget::dispose(Self) -> Unit raise CfError
 pub fn RpcTarget::from_js_value(JsValue) -> Self
 pub fn RpcTarget::is_instance(JsValue) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SafeInt64(Int64)
+pub impl ToSqlValue for SafeInt64
+pub impl @json.FromJson for SafeInt64
+pub impl @json.ToJson for SafeInt64
 
 pub(all) struct ScriptVersion {
   id : String?
@@ -2790,8 +2797,8 @@ pub fn VectorizeAsyncMutation::from_js_value(JsValue) -> Self raise CfError
 pub(all) struct VectorizeIndexInfo {
   vector_count : Double
   dimensions : Int32
-  processed_up_to_datetime : Double
-  processed_up_to_mutation : Double
+  processed_up_to_datetime : String?
+  processed_up_to_mutation : String?
 }
 pub fn VectorizeIndexInfo::from_js_value(JsValue) -> Self raise CfError
 

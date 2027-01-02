@@ -17,6 +17,16 @@ extern "js" fn js_boom_e2e(msg : String) -> Unit =
 
 ///|
 #derive(Eq, Debug, FromJson, ToJson)
+struct TypedSqlRow {
+  id : Int64
+  safe_id : @cf.SafeInt64
+  active : Bool
+  archived : Bool
+  note : String?
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
 struct ItemRow {
   id : Int
   name : String
@@ -167,6 +177,29 @@ pub impl @workers.DurableObject for ErgoDo with fetch(self, req) {
       let decoded_one : ItemRow? = sql.exec_query(q_read).one_as()
       let decoded_all : Array[ItemRow] = sql.exec_query(q_read).rows_as()
 
+      // 2b. P0 #1: DO SQLite rows_as / one_as decode Int64, SafeInt64, and 0/1 Bool
+      let _ = sql.exec(
+        "CREATE TABLE IF NOT EXISTS typed_rows (id INTEGER PRIMARY KEY, safe_id INTEGER NOT NULL, active INTEGER NOT NULL, archived INTEGER NOT NULL, note TEXT)",
+      )
+      let _ = sql.exec("DELETE FROM typed_rows")
+      let q_typed_ins = @workers.SqlQuery::new()
+      q_typed_ins <+ "INSERT INTO typed_rows (id, safe_id, active, archived, note) VALUES (\{9007199254740991L}, \{@cf.SafeInt64(123456L)}, \{true}, \{false}, \{(None : String?)})"
+      let _ = sql.exec_query(q_typed_ins)
+      let q_typed_sel = @workers.SqlQuery::new()
+      q_typed_sel <+ "SELECT id, safe_id, active, archived, note FROM typed_rows WHERE id = \{9007199254740991L}"
+      let typed_one : TypedSqlRow? = sql.exec_query(q_typed_sel).one_as()
+      let typed_all : Array[TypedSqlRow] = sql.exec_query(q_typed_sel).rows_as()
+      let typed_decode_ok = match typed_one {
+        Some(r) =>
+          typed_all.length() == 1 &&
+          r.id == 9007199254740991L &&
+          r.safe_id == @cf.SafeInt64(123456L) &&
+          r.active == true &&
+          r.archived == false &&
+          r.note is None
+        None => false
+      }
+
       // 3. H4: > 2^53 - 1 rejected cleanly on both exec_query and exec_raw
       let q_unsafe = @workers.SqlQuery::new()
       q_unsafe <+ "SELECT \{9007199254740992L}"
@@ -195,6 +228,7 @@ pub impl @workers.DurableObject for ErgoDo with fetch(self, req) {
           None => false
         },
         "all_count": decoded_all.length(),
+        "typed_decode_ok": typed_decode_ok,
         "unsafe_rejected": unsafe_err.val.contains("9007199254740991") &&
           unsafe_err.val.contains("Text"),
         "raw_unsafe_rejected": raw_unsafe_err.val.contains("9007199254740991") &&
@@ -444,11 +478,36 @@ pub async fn fetch(
         @cf.R2GetResult::Missing => true
         _ => false
       }
+      // P0 #2: quoted & weak ETag strings normalize cleanly in real workerd R2
+      let weak_header = "W/\"" + actual_etag + "\""
+      let weak_cond = match @cf.R2Conditional::from_if_none_match(weak_header) {
+        Some(c) => c
+        None => @cf.R2Conditional::new(etag_does_not_match=weak_header)
+      }
+      let weak_not_modified = match
+        r2.get_conditional("cond.txt", @cf.R2GetOptions::new(only_if=weak_cond)) {
+        @cf.R2GetResult::PreconditionFailed(_) => true
+        _ => false
+      }
+      let quoted_ok_text = match
+        r2.get_conditional(
+          "cond.txt",
+          @cf.R2GetOptions::new(
+            only_if=@cf.R2Conditional::new(
+              etag_matches="\"" + actual_etag + "\"",
+            ),
+          ),
+        ) {
+        @cf.R2GetResult::Found(body) => body.text()
+        _ => ""
+      }
       @http.Response::json({
         "cond_fail": cond_fail_info,
         "get_obj_on_fail_is_none": get_obj_on_fail_is_none,
         "cond_ok_text": cond_ok_text,
         "cond_missing": cond_missing,
+        "weak_not_modified": weak_not_modified,
+        "quoted_ok_text": quoted_ok_text,
       })
     }
     "/d1-int64" => {
@@ -465,6 +524,29 @@ pub async fn fetch(
       let read_res = db.query(q_read)
       let read_row = @cf.js_to_json(read_res.results[0])
 
+      // P0 #1: D1 query_as / first_as decode Int64, SafeInt64, and 0/1 Bool
+      let _ = db
+        .prepare("CREATE TABLE IF NOT EXISTS d1_typed_rows (id INTEGER PRIMARY KEY, safe_id INTEGER NOT NULL, active INTEGER NOT NULL, archived INTEGER NOT NULL, note TEXT)")
+        .run()
+      let _ = db.prepare("DELETE FROM d1_typed_rows").run()
+      let q_d1_typed_ins = @cf.SqlQuery::new()
+      q_d1_typed_ins <+ "INSERT INTO d1_typed_rows (id, safe_id, active, archived, note) VALUES (\{9007199254740991L}, \{@cf.SafeInt64(123456L)}, \{true}, \{false}, \{(None : String?)})"
+      let _ = db.run_query(q_d1_typed_ins)
+      let q_d1_typed_sel = @cf.SqlQuery::new()
+      q_d1_typed_sel <+ "SELECT id, safe_id, active, archived, note FROM d1_typed_rows WHERE id = \{9007199254740991L}"
+      let d1_typed_one : TypedSqlRow? = db.first_as(q_d1_typed_sel)
+      let d1_typed_all : Array[TypedSqlRow] = db.query_as(q_d1_typed_sel)
+      let d1_typed_decode_ok = match d1_typed_one {
+        Some(r) =>
+          d1_typed_all.length() == 1 &&
+          r.id == 9007199254740991L &&
+          r.safe_id == @cf.SafeInt64(123456L) &&
+          r.active == true &&
+          r.archived == false &&
+          r.note is None
+        None => false
+      }
+
       let q_unsafe = @cf.SqlQuery::new()
       q_unsafe <+ "SELECT \{9007199254740992L}"
       let unsafe_err : Ref[String] = { val: "" }
@@ -476,6 +558,7 @@ pub async fn fetch(
       }
       @http.Response::json({
         "read_row": read_row,
+        "typed_decode_ok": d1_typed_decode_ok,
         "unsafe_rejected": unsafe_err.val.contains("9007199254740991") &&
           unsafe_err.val.contains("Text"),
       })
@@ -977,6 +1060,8 @@ describe("Moonflare ergonomics E2E (Miniflare 5 / workerd)", () => {
       get_obj_on_fail_is_none: true,
       cond_ok_text: "hello-r2-stream",
       cond_missing: true,
+      weak_not_modified: true,
+      quoted_ok_text: "hello-r2-stream",
     });
   });
 
@@ -1014,6 +1099,7 @@ describe("Moonflare ergonomics E2E (Miniflare 5 / workerd)", () => {
     expect(d1Resp.status, d1Text).toBe(200);
     expect(JSON.parse(d1Text)).toEqual({
       read_row: { id: 9007199254740991, snowflake: "9007199254740993" },
+      typed_decode_ok: true,
       unsafe_rejected: true,
     });
 
@@ -1024,6 +1110,7 @@ describe("Moonflare ergonomics E2E (Miniflare 5 / workerd)", () => {
       safe_int64_ok: true,
       one_null_ok: true,
       all_count: 1,
+      typed_decode_ok: true,
       unsafe_rejected: true,
       raw_unsafe_rejected: true,
     });

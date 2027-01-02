@@ -209,6 +209,7 @@ pub using @cf_sys {
   type ResponseInitEncodeBody,
   type RpcStub,
   type RpcTarget,
+  type SafeInt64,
   type ScriptVersion,
   type SecretsStoreSecret,
   type SendEmail,

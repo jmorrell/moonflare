@@ -102,8 +102,8 @@ SQLite-backed Durable Objects (`storage: "sqlite"`) expose [`ctx.storage.sql`](h
 - Every `\{expr}` emits a `?` placeholder and pushes `expr.to_sql_value()` (`ToSqlValue` supports `String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, and `Option[T]` → `NULL`).
 - `write_in(array)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, eliminating empty `IN ()` syntax errors.
 - Append optional dynamic `WHERE` clauses directly onto `q` with `if status is Some(st) { q <+ " AND status = \{st}" }` (or combine separately-built fragments with `SqlQuery::append(other)`). Never interpolate `\{expr}` inside SQL single quotes (`'%\{term}%'`); both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` catch it.
-- `one_as()` and `rows_as()` use unified SQL `NULL` decoding (`@cf.decode_sql_row`), so SQLite `NULL` columns map cleanly to `None` on `#derive(FromJson)` structs with `Option[T]` fields.
-- `SqlValue::Int(Int64)` validates the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), raising `CfError` rather than silently rounding unsafe 64-bit integers. Store larger 64-bit IDs (such as snowflakes) as `TEXT`.
+- `one_as()` and `rows_as()` use unified row decoding (`@cf.decode_sql_row`), so SQLite `NULL` columns (including nested objects) map cleanly to `None`, exact safe-integer JS numbers decode into `Int64`/`UInt64`, and `0`/`1` integers decode into `Bool`.
+- `SqlValue::Int(Int64)` validates the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), raising `CfError` rather than silently rounding unsafe 64-bit integers. Use `@cf.SafeInt64` for structs that bridge safe JS numbers and string-encoded 64-bit IDs, and store snowflakes exceeding `2^53 - 1` as `TEXT`.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)

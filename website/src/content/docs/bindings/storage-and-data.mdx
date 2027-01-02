@@ -111,8 +111,8 @@ Moonflare shares `@cf.SqlQuery` (`SqlQuery <+`) across both D1 and Durable Objec
 - Every `\{expr}` emits `?` and binds `expr.to_sql_value()` (`String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, `Option[T]`).
 - `write_in(values)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, preventing empty `IN ()` SQL errors.
 - Append optional dynamic `WHERE` clauses directly onto `q` with `if min_words is Some(w) { q <+ " AND word_count >= \{w}" }` (or combine separately-built fragments with `SqlQuery::append(other)`). Never place `\{expr}` inside SQL single quotes; both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` guard against it.
-- `db.query_as(q)` and `db.first_as(q)` decode SQL `NULL` columns cleanly into `Option[T]` struct fields via `@cf.decode_sql_row`.
-- `SqlValue::Int(Int64)` enforces the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), because Cloudflare's JS SQLite bridge rejects JS `BigInt` and would silently round larger numbers. Store 64-bit snowflakes or IDs exceeding `2^53 - 1` as `TEXT`.
+- `db.query_as(q)` and `db.first_as(q)` decode rows via `@cf.decode_sql_row`, which recursively strips SQL `NULL` columns into `Option[T]::None`, coerces exact safe-integer JS numbers for `Int64`/`UInt64`, and coerces SQLite `0`/`1` integers for `Bool`.
+- `SqlValue::Int(Int64)` enforces the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), because Cloudflare's JS SQLite bridge rejects JS `BigInt` and would silently round larger numbers. Use `@cf.SafeInt64` for JSON/SQL structs that carry safe integers or string-encoded 64-bit IDs, and store snowflakes exceeding `2^53 - 1` as `TEXT`.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
@@ -192,7 +192,7 @@ Get a bucket with `env.uploads()` or `@cf.R2Bucket::from_env(env, "R2_BUCKET")`.
 
 ### Streaming objects & conditional `304 Not Modified`
 
-Use `R2Bucket::get_object(key)` for normal streaming reads, `R2Bucket::get_conditional(key, options)` for ETag / `If-None-Match` preconditions (`R2GetResult::Found`, `PreconditionFailed`, `Missing`), and `R2Bucket::put_stream(key, stream)` for unbuffered uploads:
+Use `R2Bucket::get_object(key)` for normal streaming reads, `R2Bucket::get_conditional(key, options)` for ETag / `If-None-Match` preconditions (`R2GetResult::Found`, `PreconditionFailed`, `Missing`), and `R2Bucket::put_stream(key, stream)` for unbuffered uploads. Parse raw HTTP `If-None-Match` headers with `@cf.R2Conditional::from_if_none_match(...)` (and `R2Conditional::to_js_value()` automatically strips weak `W/` prefixes and outer quotes because R2 rejects quoted ETags):
 
 ```moonbit
 pub async fn serve_asset_conditional(
@@ -201,24 +201,35 @@ pub async fn serve_asset_conditional(
   r2_key : String,
 ) -> @http.Response raise Error {
   match req.header("if-none-match") {
-    Some(if_none_match) => {
-      let opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
-      )
-      match bucket.get_conditional(r2_key, opts) {
-        Found(body) =>
-          @http.Response::stream(
-            body.body(),
-            content_type="application/octet-stream",
-            headers={ "etag": body.http_etag() },
-          )
-        PreconditionFailed(meta) =>
-          @http.Response::new(b"", status=304, headers={
-            "etag": meta.http_etag(),
-          })
-        Missing => @http.Response::not_found()
+    Some(if_none_match) =>
+      match @cf.R2Conditional::from_if_none_match(if_none_match) {
+        Some(cond) => {
+          let opts = @cf.R2GetOptions::new(only_if=cond)
+          match bucket.get_conditional(r2_key, opts) {
+            Found(body) =>
+              @http.Response::stream(
+                body.body(),
+                content_type="application/octet-stream",
+                headers={ "etag": body.http_etag() },
+              )
+            PreconditionFailed(meta) =>
+              @http.Response::new(b"", status=304, headers={
+                "etag": meta.http_etag(),
+              })
+            Missing => @http.Response::not_found()
+          }
+        }
+        None =>
+          match bucket.get_object(r2_key) {
+            Some(body) =>
+              @http.Response::stream(
+                body.body(),
+                content_type="application/octet-stream",
+                headers={ "etag": body.http_etag() },
+              )
+            None => @http.Response::not_found()
+          }
       }
-    }
     None =>
       match bucket.get_object(r2_key) {
         Some(body) =>

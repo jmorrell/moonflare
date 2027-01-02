@@ -508,6 +508,8 @@ pub using @cf_sys {type RpcStub}
 
 pub using @cf_sys {type RpcTarget}
 
+pub using @cf_sys {type SafeInt64}
+
 pub using @cf_sys {type ScriptVersion}
 
 pub using @cf_sys {type SecretsStoreSecret}

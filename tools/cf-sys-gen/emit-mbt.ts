@@ -329,10 +329,11 @@ export function emitSharedTypes(ir: Ir): string {
     );
     out.push("///|", `pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue${raising.has(st.name) ? " raise CfError" : ""} {`, "  let obj = js_object_new()");
     for (const f of st.fields) {
+      const isR2Etag = st.name === "R2Conditional" && (f.jsName === "etagMatches" || f.jsName === "etagDoesNotMatch");
       out.push(
         ...(f.type.kind === "option"
-          ? [`  match self.${f.mbtName} {`, `    Some(v) => js_object_set(obj, ${JSON.stringify(f.jsName)}, ${toJsValueExpr("v", f.type.inner)})`, "    None => ()", "  }"]
-          : [`  js_object_set(obj, ${JSON.stringify(f.jsName)}, ${toJsValueExpr(`self.${f.mbtName}`, f.type)})`]),
+          ? [`  match self.${f.mbtName} {`, `    Some(v) => js_object_set(obj, ${JSON.stringify(f.jsName)}, ${isR2Etag ? "js_from_string(normalize_r2_etag(v))" : toJsValueExpr("v", f.type.inner)})`, "    None => ()", "  }"]
+          : [`  js_object_set(obj, ${JSON.stringify(f.jsName)}, ${isR2Etag ? `js_from_string(normalize_r2_etag(self.${f.mbtName}))` : toJsValueExpr(`self.${f.mbtName}`, f.type)})`]),
       );
     }
     out.push("  obj", "}", "");
@@ -476,7 +477,7 @@ export function emitJsBindings(ir: Ir): string {
 
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
-  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "StructuredValue", "VectorizeReturnMetadata", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
+  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SafeInt64", "SqlValue", "SqlQuery", "StructuredValue", "VectorizeReturnMetadata", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
   const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "AnalyticsDataInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),

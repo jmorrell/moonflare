@@ -31,37 +31,316 @@ pub fn sql_value_to_js(value : SqlValue) -> JsValue raise CfError {
 }
 
 ///|
-/// Decode a single SQL row `Json` object into `T`. SQLite/D1 always emits
-/// nullable columns as `{ "col": null }`, whereas MoonBit `#derive(FromJson)`
-/// expects `Option[U]` struct fields to be omitted when `None`; if direct
-/// decoding fails on an object containing `null` properties, retries with those
-/// `null` properties omitted so `#derive(FromJson)` structs with `T?` fields
-/// decode SQL `NULL` columns identically across D1 and Durable Object SQLite.
+fn is_safe_exact_int(n : Double) -> Bool {
+  !n.is_nan() &&
+  !n.is_inf() &&
+  n.trunc() == n &&
+  n >= -9007199254740991.0 &&
+  n <= 9007199254740991.0
+}
+
+///|
+/// Newtype wrapper around `Int64` whose JSON and SQLite codecs bridge
+/// Cloudflare D1 / Durable Object SQLite safe JS integers (`±(2^53 - 1)`) and
+/// full 64-bit string-encoded integers without precision loss.
+///
+/// - `FromJson`: accepts an exact safe-integer `Json::Number` or a decimal
+///   `Json::String`.
+/// - `ToJson`: emits a `Json::Number` when within `±(2^53 - 1)`, or a decimal
+///   `Json::String` outside that range.
+/// - `ToSqlValue`: binds `SqlValue::Int(self.0)`.
+#derive(Eq, Debug)
+pub(all) struct SafeInt64(Int64)
+
+///|
+pub impl @json.FromJson for SafeInt64 with from_json(json, path) {
+  match json {
+    Number(n, ..) =>
+      if is_safe_exact_int(n) {
+        SafeInt64(n.to_int64())
+      } else {
+        raise path.error(
+          "SafeInt64::from_json: expected exact safe integer (±9007199254740991) or string",
+        )
+      }
+    String(s) =>
+      SafeInt64(@string.parse_int64(s, radix=10)) catch {
+        _ =>
+          raise path.error(
+            "SafeInt64::from_json: invalid Int64 string \"\{s}\"",
+          )
+      }
+    _ =>
+      raise path.error(
+        "SafeInt64::from_json: expected safe integer number or string",
+      )
+  }
+}
+
+///|
+pub impl @json.ToJson for SafeInt64 with to_json(self) {
+  if self.0 >= MIN_SAFE_SQL_INT && self.0 <= MAX_SAFE_SQL_INT {
+    Json::number(self.0.to_double())
+  } else {
+    Json::string(self.0.to_string())
+  }
+}
+
+///|
+pub impl ToSqlValue for SafeInt64 with to_sql_value(self) {
+  SqlValue::Int(self.0)
+}
+
+///|
+/// Recursively strip `Json::null()` object keys while preserving `null` array
+/// elements so nested `#derive(FromJson)` structs with `Option[T]` fields
+/// decode SQL `NULL` columns cleanly.
+fn strip_json_nulls(value : Json) -> (Json, Bool) {
+  match value {
+    Object(map) => {
+      let filtered : Map[String, Json] = Map([])
+      let mut changed = false
+      for k, v in map {
+        if v is Null {
+          changed = true
+        } else {
+          let (clean, child_changed) = strip_json_nulls(v)
+          if child_changed {
+            changed = true
+          }
+          filtered[k] = clean
+        }
+      }
+      if changed {
+        (Json::object(filtered), true)
+      } else {
+        (value, false)
+      }
+    }
+    Array(arr) => {
+      let out : Array[Json] = Array(capacity=arr.length())
+      let mut changed = false
+      for item in arr {
+        let (clean, child_changed) = strip_json_nulls(item)
+        if child_changed {
+          changed = true
+        }
+        out.push(clean)
+      }
+      if changed {
+        (Json::array(out), true)
+      } else {
+        (value, false)
+      }
+    }
+    _ => (value, false)
+  }
+}
+
+///|
+/// Count total JSON nodes in `value` to bound path-guided coercion retries.
+fn count_json_nodes(value : Json) -> Int {
+  match value {
+    Object(map) => {
+      let mut total = 1
+      for _, v in map {
+        total = total + count_json_nodes(v)
+      }
+      total
+    }
+    Array(arr) => {
+      let mut total = 1
+      for item in arr {
+        total = total + count_json_nodes(item)
+      }
+      total
+    }
+    _ => 1
+  }
+}
+
+///|
+/// Parse an RFC 6901 JSON Pointer (e.g. `"/user/flags/0"`) into unescaped
+/// reference tokens.
+fn parse_json_pointer(pointer : String) -> Array[String]? {
+  let len = pointer.length()
+  if len == 0 {
+    return Some([])
+  }
+  if pointer[0] != '/' {
+    return None
+  }
+  let tokens : Array[String] = []
+  let buf = StringBuilder()
+  let mut i = 1
+  while i < len {
+    let ch = pointer[i]
+    if ch == '/' {
+      tokens.push(buf.to_string())
+      buf.reset()
+      i = i + 1
+    } else if ch == '~' && i + 1 < len {
+      let next = pointer[i + 1]
+      if next == '1' {
+        buf.write_char('/')
+        i = i + 2
+      } else if next == '0' {
+        buf.write_char('~')
+        i = i + 2
+      } else {
+        buf.write_char(Int32::unsafe_to_char(ch.to_int()))
+        i = i + 1
+      }
+    } else {
+      buf.write_char(Int32::unsafe_to_char(ch.to_int()))
+      i = i + 1
+    }
+  }
+  tokens.push(buf.to_string())
+  Some(tokens)
+}
+
+///|
+fn parse_non_neg_index(token : String) -> Int? {
+  let len = token.length()
+  if len == 0 {
+    return None
+  }
+  if len > 1 && token[0] == '0' {
+    return None
+  }
+  let mut i = 0
+  let mut acc = 0
+  while i < len {
+    let code = token[i].to_int()
+    if code < '0'.to_int() || code > '9'.to_int() {
+      return None
+    }
+    acc = acc * 10 + (code - '0'.to_int())
+    i = i + 1
+  }
+  Some(acc)
+}
+
+///|
+fn coerce_sql_node(node : Json, msg : String) -> Json? {
+  match node {
+    Number(n, ..) => {
+      let wants_uint64 = msg.contains("UInt64::from_json") ||
+        msg.contains("UInt64")
+      let wants_int64 = msg.contains("Int64::from_json") ||
+        msg.contains("Int64")
+      if (wants_int64 || wants_uint64) && is_safe_exact_int(n) {
+        if wants_uint64 && !wants_int64 && n < 0.0 {
+          return None
+        }
+        return Some(Json::string(n.to_int64().to_string()))
+      }
+      if (msg.contains("Bool::from_json") || msg.contains("expected boolean")) &&
+        (n == 0.0 || n == 1.0) {
+        return Some(Json::boolean(n != 0.0))
+      }
+      None
+    }
+    _ => None
+  }
+}
+
+///|
+fn coerce_at_path(
+  node : Json,
+  tokens : Array[String],
+  depth : Int,
+  msg : String,
+) -> Json? {
+  if depth == tokens.length() {
+    return coerce_sql_node(node, msg)
+  }
+  let tok = tokens[depth]
+  match node {
+    Object(map) =>
+      match map.get(tok) {
+        Some(child) =>
+          match coerce_at_path(child, tokens, depth + 1, msg) {
+            Some(updated) => {
+              let next : Map[String, Json] = Map([])
+              for k, v in map {
+                next[k] = if k == tok { updated } else { v }
+              }
+              Some(Json::object(next))
+            }
+            None => None
+          }
+        None => None
+      }
+    Array(arr) =>
+      match parse_non_neg_index(tok) {
+        Some(idx) if idx < arr.length() =>
+          match coerce_at_path(arr[idx], tokens, depth + 1, msg) {
+            Some(updated) => {
+              let next = arr.copy()
+              next[idx] = updated
+              Some(Json::array(next))
+            }
+            None => None
+          }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Decode a single SQL row `Json` object into `T`.
+///
+/// Adapts SQLite/D1 JS row representations to MoonBit `#derive(FromJson)`:
+/// - Recursively strips `Json::null()` object keys so top-level and nested
+///   `Option[U]` struct fields decode SQL `NULL` columns cleanly.
+/// - On `JsonDecodeError` at a path, coerces exact safe-integer `Json::Number`
+///   values (`|n| <= 9007199254740991`) to decimal strings for `Int64`/`UInt64`
+///   fields, and `0`/`1` numbers to `Bool`, retrying with a bounded loop so
+///   malformed rows still raise `JsonDecodeError`.
 pub fn[T : @json.FromJson] decode_sql_row(
   row : Json,
 ) -> T raise @json.JsonDecodeError {
-  @json.from_json(row) catch {
-    err =>
-      match row {
-        Object(map) => {
-          let filtered : Map[String, Json] = Map([])
-          let mut dropped_null = false
-          for k, v in map {
-            if v is Null {
-              dropped_null = true
-            } else {
-              filtered[k] = v
-            }
-          }
+  let mut current = row
+  let mut nulls_stripped = false
+  let max_retries = count_json_nodes(row) + 1
+  let mut attempt = 0
+  while true {
+    let res : Result[T, @json.JsonDecodeError] = Ok(@json.from_json(current)) catch {
+      err => Err(err)
+    }
+    match res {
+      Ok(val) => return val
+      Err(err) => {
+        if attempt >= max_retries {
+          raise err
+        }
+        attempt = attempt + 1
+        if !nulls_stripped {
+          nulls_stripped = true
+          let (stripped, dropped_null) = strip_json_nulls(current)
           if dropped_null {
-            @json.from_json(Json::object(filtered))
-          } else {
-            raise err
+            current = stripped
+            continue
           }
         }
-        _ => raise err
+        match err {
+          @json.JsonDecodeError((path, msg)) =>
+            match parse_json_pointer(path.to_string()) {
+              Some(tokens) =>
+                match coerce_at_path(current, tokens, 0, msg) {
+                  Some(updated) => current = updated
+                  None => raise err
+                }
+              None => raise err
+            }
+        }
       }
+    }
   }
+  @json.from_json(current)
 }
 
 ///|

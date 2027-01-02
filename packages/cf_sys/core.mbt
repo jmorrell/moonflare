@@ -1144,8 +1144,14 @@ extern "js" fn js_tracing_named_span_sync(
   #| (self, methodName, name, cb) => {
   #|   try {
   #|     self[methodName](name, (span) => {
-  #|       const err = cb(span);
-  #|       if (err !== null && err !== undefined) throw new Error(String(err));
+  #|       try {
+  #|         const err = cb(span);
+  #|         if (err !== null && err !== undefined) throw new Error(String(err));
+  #|       } finally {
+  #|         if (methodName === "startActiveSpan" && span && typeof span.end === "function") {
+  #|           try { span.end(); } catch {}
+  #|         }
+  #|       }
   #|     });
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
@@ -1164,7 +1170,23 @@ extern "js" fn js_tracing_named_span_async(
   #|   try {
   #|     const p = Promise.resolve(
   #|       self[methodName](name, (span) => new Promise((resolve, reject) => {
-  #|         starter(span, () => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|         let ended = false;
+  #|         const endSpan = () => {
+  #|           if (!ended && methodName === "startActiveSpan" && span && typeof span.end === "function") {
+  #|             ended = true;
+  #|             try { span.end(); } catch {}
+  #|           }
+  #|         };
+  #|         try {
+  #|           starter(
+  #|             span,
+  #|             () => { endSpan(); resolve(undefined); },
+  #|             (msg) => { endSpan(); reject(new Error(msg)); },
+  #|           );
+  #|         } catch (e) {
+  #|           endSpan();
+  #|           reject(e);
+  #|         }
   #|       })),
   #|     );
   #|     return { ok: true, value: p };
