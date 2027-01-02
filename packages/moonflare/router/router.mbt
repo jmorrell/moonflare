@@ -29,6 +29,7 @@ priv struct Route[E] {
   pattern : String
   segments : Array[Segment]
   score : Int32
+  leading_static : Int32
   has_wildcard : Bool
   handler : async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error
 }
@@ -93,12 +94,13 @@ fn[E] Router::add_route(
   pattern : String,
   handler : async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error,
 ) -> Router[E] {
-  let (segments, score, has_wildcard) = parse_segments(pattern)
+  let (segments, score, leading_static, has_wildcard) = parse_segments(pattern)
   self.routes.push({
     http_method,
     pattern,
     segments,
     score,
+    leading_static,
     has_wildcard,
     handler,
   })
@@ -215,7 +217,7 @@ pub fn[E] Router::use_at(
     async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error,
   ) -> @http.Response raise Error,
 ) -> Router[E] {
-  let (pattern_segs, _, _) = parse_segments(pattern)
+  let (pattern_segs, _, _, _) = parse_segments(pattern)
   self.middlewares.push({ pattern_segs: Some(pattern_segs), call: mw, })
   self
 }
@@ -258,8 +260,10 @@ pub fn[E] Router::on_error(
 /// partial segment prefixes like `"/api/v10"`.
 ///
 /// The sub-router's own middleware, `405` + `allow` handling, `not_found`, and
-/// `on_error` run for matched requests. If the sub-router has no `on_error`,
-/// raised errors propagate to the parent router's `on_error` handler.
+/// `on_error` run for matched requests. If the sub-router has no `not_found`,
+/// unmatched requests fall through to the parent router's `not_found` handler.
+/// If the sub-router has no `on_error`, raised errors propagate to the parent
+/// router's `on_error` handler.
 pub fn[E] Router::mount(
   self : Router[E],
   prefix : String,
@@ -289,9 +293,35 @@ fn collect_path_views(path : String) -> Array[StringView] {
 }
 
 ///|
-fn parse_segments(pattern : String) -> (Array[Segment], Int32, Bool) {
+extern "js" fn js_percent_decode_path(
+  input : String,
+  decode_slash : Bool,
+) -> String =
+  #| (s, ds) => {
+  #|   const dec = (x) =>
+  #|     x.replace(/(?:%[0-9a-f]{2})+/gi, (m) => {
+  #|       try { return decodeURIComponent(m); } catch { return m; }
+  #|     });
+  #|   return ds
+  #|     ? dec(s)
+  #|     : s.split(/(%2f)/i).map((p, i) => (i & 1 ? p : dec(p))).join("");
+  #| }
+
+///|
+fn decode_path_segment(raw : String, decode_slash~ : Bool) -> String {
+  if raw.contains("%") {
+    js_percent_decode_path(raw, decode_slash)
+  } else {
+    raw
+  }
+}
+
+///|
+fn parse_segments(pattern : String) -> (Array[Segment], Int32, Int32, Bool) {
   let segs : Array[Segment] = []
   let mut score = 0
+  let mut leading_static = 0
+  let mut seen_dynamic = false
   let mut has_wildcard = false
   for raw_seg in pattern.split("/") {
     if raw_seg.length() == 0 {
@@ -310,12 +340,45 @@ fn parse_segments(pattern : String) -> (Array[Segment], Int32, Bool) {
     } else if raw_seg.has_prefix(":") {
       segs.push(Param(raw_seg[1:].to_owned()))
       score = score + 3
+      seen_dynamic = true
     } else {
       segs.push(Static(raw_seg.to_owned()))
       score = score + 10
+      if !seen_dynamic {
+        leading_static = leading_static + 1
+      }
     }
   }
-  (segs, score, has_wildcard)
+  (segs, score, leading_static, has_wildcard)
+}
+
+///|
+fn route_beats_mount(
+  route_leading_static : Int32,
+  route_score : Int32,
+  route_has_wildcard : Bool,
+  mount_prefix_len : Int32,
+) -> Bool {
+  if route_leading_static != mount_prefix_len {
+    route_leading_static > mount_prefix_len
+  } else {
+    let mount_score = mount_prefix_len * 10
+    route_score > mount_score ||
+    (route_score == mount_score && !route_has_wildcard)
+  }
+}
+
+///|
+fn mismatch_beats_mount(
+  mismatch_leading_static : Int32,
+  mismatch_score : Int32,
+  mount_prefix_len : Int32,
+) -> Bool {
+  mismatch_leading_static > mount_prefix_len ||
+  (
+    mismatch_leading_static == mount_prefix_len &&
+    mismatch_score == mount_prefix_len * 10
+  )
 }
 
 ///|
@@ -345,7 +408,13 @@ fn match_segments(
           if j > i {
             buf.write_char('/')
           }
-          buf.write_view(r_segs[j])
+          if r_segs[j].contains("%") {
+            buf.write_string(
+              decode_path_segment(r_segs[j].to_owned(), decode_slash=false),
+            )
+          } else {
+            buf.write_view(r_segs[j])
+          }
           j = j + 1
         }
         let map = match params {
@@ -371,7 +440,10 @@ fn match_segments(
             m
           }
         }
-        map.set(name, r_segs[i].to_owned())
+        map.set(
+          name,
+          decode_path_segment(r_segs[i].to_owned(), decode_slash=true),
+        )
         i = i + 1
       }
       Static(lit) => {
@@ -428,11 +500,29 @@ fn strip_mount_prefix(
 }
 
 ///|
-async fn strip_head_body(resp : @http.Response) -> @http.Response {
+async fn strip_head_body(resp : @http.Response) -> @http.Response noraise {
+  if resp.status == 101 ||
+    (resp.is_buffered() && resp.body_bytes().length() == 0) {
+    return resp
+  }
   if !resp.is_buffered() {
     let _ = resp.cancel() catch { _ => () }
   }
   @http.Response::new(b"", status=resp.status, headers=resp.headers())
+}
+
+///|
+fn method_not_allowed(allowed : Array[String]) -> @http.Response {
+  let resp = @http.Response::text("Method Not Allowed", status=405)
+  if allowed.length() > 0 {
+    if allowed.contains("GET") && !allowed.contains("HEAD") {
+      allowed.push("HEAD")
+    }
+    let allow_value = allowed.join(", ")
+    resp.with_header("allow", allow_value)
+  } else {
+    resp
+  }
 }
 
 ///|
@@ -442,17 +532,24 @@ async fn[E] Router::dispatch(
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
+  is_root : Bool,
+  fell_through : Ref[Bool],
 ) -> @http.Response raise Error {
   let path_segs = collect_path_views(req.url.pathname)
   let is_head = req.http_method == @http.Method::Head
   let mut best_index = -1
   let mut best_score = -1
+  let mut best_leading_static = -1
   let mut best_has_wildcard = true
   let mut best_params : Map[String, String] = Map([])
   let mut best_get_index = -1
   let mut best_get_score = -1
+  let mut best_get_leading_static = -1
   let mut best_get_has_wildcard = true
   let mut best_get_params : Map[String, String] = Map([])
+  let mut best_mismatch_index = -1
+  let mut best_mismatch_leading_static = -1
+  let mut best_mismatch_score = -1
   let mut path_matched = false
   let allowed : Array[String] = []
   for i, route in self.routes {
@@ -472,6 +569,7 @@ async fn[E] Router::dispatch(
             ) {
             best_index = i
             best_score = route.score
+            best_leading_static = route.leading_static
             best_has_wildcard = route.has_wildcard
             best_params = params
           }
@@ -484,6 +582,7 @@ async fn[E] Router::dispatch(
             ) {
             best_get_index = i
             best_get_score = route.score
+            best_get_leading_static = route.leading_static
             best_get_has_wildcard = route.has_wildcard
             best_get_params = params
           }
@@ -497,6 +596,19 @@ async fn[E] Router::dispatch(
             }
             None => ()
           }
+          if !route.has_wildcard &&
+            (
+              best_mismatch_index < 0 ||
+              route.leading_static > best_mismatch_leading_static ||
+              (
+                route.leading_static == best_mismatch_leading_static &&
+                route.score > best_mismatch_score
+              )
+            ) {
+            best_mismatch_index = i
+            best_mismatch_leading_static = route.leading_static
+            best_mismatch_score = route.score
+          }
         }
       }
       None => ()
@@ -504,11 +616,13 @@ async fn[E] Router::dispatch(
   }
   let mut best_mount_index = -1
   let mut best_mount_score = -1
+  let mut best_mount_prefix_len = -1
   for i, m in self.mounts {
     if matches_mount_prefix(m.prefix_segs, path_segs) &&
       m.score > best_mount_score {
       best_mount_index = i
       best_mount_score = m.score
+      best_mount_prefix_len = m.prefix_segs.length()
     }
   }
   let winner_index = if best_index >= 0 && best_get_index >= 0 {
@@ -530,12 +644,28 @@ async fn[E] Router::dispatch(
   } else {
     best_score
   }
+  let winner_leading_static = if winner_is_auto_head {
+    best_get_leading_static
+  } else {
+    best_leading_static
+  }
+  let winner_has_wildcard = if winner_is_auto_head {
+    best_get_has_wildcard
+  } else {
+    best_has_wildcard
+  }
   let winner_params = if winner_is_auto_head {
     best_get_params
   } else {
     best_params
   }
-  if winner_index >= 0 && winner_score >= best_mount_score {
+  if winner_index >= 0 &&
+    (
+      best_mount_index < 0 ||
+      route_beats_mount(
+        winner_leading_static, winner_score, winner_has_wildcard, best_mount_prefix_len,
+      )
+    ) {
     let matched = self.routes[winner_index]
     trace_matched_route(
       req.http_method,
@@ -548,6 +678,14 @@ async fn[E] Router::dispatch(
     } else {
       resp
     }
+  } else if best_mismatch_index >= 0 &&
+    (
+      best_mount_index < 0 ||
+      mismatch_beats_mount(
+        best_mismatch_leading_static, best_mismatch_score, best_mount_prefix_len,
+      )
+    ) {
+    method_not_allowed(allowed)
   } else if best_mount_index >= 0 {
     let matched_mount = self.mounts[best_mount_index]
     let stripped = strip_mount_prefix(
@@ -560,22 +698,34 @@ async fn[E] Router::dispatch(
       prefix,
       format_mount_prefix(matched_mount.prefix_segs),
     )
-    matched_mount.router.run_with_prefix(next_prefix, sub_req, env, ctx)
-  } else if path_matched {
-    let resp = @http.Response::text("Method Not Allowed", status=405)
-    if allowed.length() > 0 {
-      if allowed.contains("GET") && !allowed.contains("HEAD") {
-        allowed.push("HEAD")
+    let sub_fell_through : Ref[Bool] = Ref(false)
+    let resp = matched_mount.router.run_with_prefix(
+      next_prefix, sub_req, env, ctx, false, sub_fell_through,
+    )
+    if sub_fell_through.val && resp.status == 404 {
+      match self.not_found_handler {
+        Some(handler) => handler(req, env, ctx)
+        None => {
+          if !is_root {
+            fell_through.val = true
+          }
+          resp
+        }
       }
-      let allow_value = allowed.join(", ")
-      resp.with_header("allow", allow_value)
     } else {
       resp
     }
+  } else if path_matched {
+    method_not_allowed(allowed)
   } else {
     match self.not_found_handler {
       Some(handler) => handler(req, env, ctx)
-      None => @http.Response::not_found()
+      None => {
+        if !is_root {
+          fell_through.val = true
+        }
+        @http.Response::not_found()
+      }
     }
   }
 }
@@ -588,10 +738,13 @@ async fn[E] Router::run_middleware(
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
+  is_root : Bool,
+  fell_through : Ref[Bool],
+  error_handled : Ref[Bool],
 ) -> @http.Response raise Error {
   try {
     if index >= self.middlewares.length() {
-      self.dispatch(prefix, req, env, ctx)
+      self.dispatch(prefix, req, env, ctx, is_root, fell_through)
     } else {
       let mw = self.middlewares[index]
       let should_run = match mw.pattern_segs {
@@ -607,16 +760,54 @@ async fn[E] Router::run_middleware(
       }
       if should_run {
         let next = async fn(req2, env2, ctx2) {
-          self.run_middleware(index + 1, prefix, req2, env2, ctx2)
+          self.run_middleware(
+            index + 1,
+            prefix,
+            req2,
+            env2,
+            ctx2,
+            is_root,
+            fell_through,
+            error_handled,
+          )
         }
         (mw.call)(req, env, ctx, next)
       } else {
-        self.run_middleware(index + 1, prefix, req, env, ctx)
+        self.run_middleware(
+          index + 1,
+          prefix,
+          req,
+          env,
+          ctx,
+          is_root,
+          fell_through,
+          error_handled,
+        )
       }
     }
   } catch {
     @http.HttpError::_ as err => err.to_response()
-    err => raise err
+    err =>
+      if !error_handled.val {
+        match self.error_handler {
+          Some(handler) => {
+            error_handled.val = true
+            trace_route_error(err)
+            handler(req, env, ctx, err)
+          }
+          None =>
+            if is_root {
+              error_handled.val = true
+              trace_route_error(err)
+              @workers.log_error("Unhandled router error: \{err}")
+              @http.Response::error("Internal Server Error", status=500)
+            } else {
+              raise err
+            }
+        }
+      } else {
+        raise err
+      }
   }
 }
 
@@ -627,17 +818,13 @@ async fn[E] Router::run_with_prefix(
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
+  is_root : Bool,
+  fell_through : Ref[Bool],
+  error_handled~ : Ref[Bool] = Ref(false),
 ) -> @http.Response raise Error {
-  self.run_middleware(0, prefix, req, env, ctx) catch {
-    err =>
-      match self.error_handler {
-        Some(handler) => {
-          trace_route_error(err)
-          handler(req, env, ctx, err)
-        }
-        None => raise err
-      }
-  }
+  self.run_middleware(
+    0, prefix, req, env, ctx, is_root, fell_through, error_handled,
+  )
 }
 
 ///|
@@ -646,8 +833,10 @@ async fn[E] Router::run(
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
+  error_handled : Ref[Bool],
 ) -> @http.Response raise Error {
-  self.run_with_prefix("", req, env, ctx)
+  let fell_through : Ref[Bool] = Ref(false)
+  self.run_with_prefix("", req, env, ctx, true, fell_through, error_handled~)
 }
 
 ///|
@@ -658,15 +847,22 @@ pub async fn[E] Router::handle(
   env : E,
   ctx : @workers.ExecutionContext,
 ) -> @http.Response noraise {
-  let resp = self.run(req, env, ctx) catch {
+  let error_handled : Ref[Bool] = Ref(false)
+  let resp = self.run(req, env, ctx, error_handled) catch {
     err => {
       trace_route_error(err)
       @workers.log_error("Unhandled router error: \{err}")
-      return @http.Response::error("Internal Server Error", status=500)
+      @http.Response::error("Internal Server Error", status=500)
     }
   }
-  trace_5xx_status(resp.status)
-  resp
+  if !error_handled.val {
+    trace_5xx_status(resp.status)
+  }
+  if req.http_method == @http.Method::Head {
+    strip_head_body(resp)
+  } else {
+    resp
+  }
 }
 
 ///|

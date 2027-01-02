@@ -1016,3 +1016,435 @@ test "router static route beats wildcard in both registration orders" {
   assert_eq(head_resp.header("x-match"), Some("get-static"))
   assert_eq(head_resp.body_text(), "")
 }
+
+///|
+test "router sub-router not_found fallthrough and parent error/CORS wrapping" {
+  let r_sub_fallthrough : Ref[@http.Response?] = Ref(None)
+  let r_deep_fallthrough : Ref[@http.Response?] = Ref(None)
+  let r_sub_custom_nf : Ref[@http.Response?] = Ref(None)
+  let r_sub_auth_401 : Ref[@http.Response?] = Ref(None)
+  let r_sub_spa_200 : Ref[@http.Response?] = Ref(None)
+  let r_sub_err_cors : Ref[@http.Response?] = Ref(None)
+  let r_no_nf_header : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let cors = @http.Cors::new(origins=["https://app.example.com"])
+    let origin_headers = @http.Headers::new()
+    origin_headers.set("origin", "https://app.example.com")
+
+    let v1 = @router.new()
+      .get("/ping", fn(_req, _env, _ctx) { @http.Response::text("pong") })
+      .get("/fail", fn(_req, _env, _ctx) raise { raise CustomBoom("v1-boom") })
+
+    let api = @router.new()
+      .use_middleware(async fn(req, env, ctx, next) {
+        let resp = next(req, env, ctx)
+        resp.with_header("x-api-mw", "1")
+      })
+      .mount("/v1", v1)
+
+    let custom_sub = @router.new().not_found(fn(req, _env, _ctx) {
+      @http.Response::text("sub-custom:\{req.url.pathname}", status=404)
+    })
+
+    let authed_sub = @router.new().use_middleware(fn(_req, _env, _ctx, _next) {
+      @http.Response::text("unauthorized", status=401)
+    })
+
+    let spa_sub = @router.new().use_middleware(async fn(req, env, ctx, next) {
+      let resp = next(req, env, ctx)
+      if resp.status == 404 {
+        @http.Response::text("spa-index")
+      } else {
+        resp
+      }
+    })
+
+    let root = @router.new()
+      .use_cors(cors)
+      .use_middleware(async fn(req, env, ctx, next) {
+        let resp = next(req, env, ctx)
+        resp.with_header("x-root-mw", "1")
+      })
+      .mount("/api", api)
+      .mount("/custom", custom_sub)
+      .mount("/authed", authed_sub)
+      .mount("/spa", spa_sub)
+      .not_found(fn(req, _env, _ctx) {
+        @http.Response::json({ "error": "parent", "path": req.url.pathname }, status=404)
+      })
+      .on_error(fn(req, _env, _ctx, err) {
+        @http.Response::json(
+          { "error": "\{err}", "path": req.url.pathname },
+          status=500,
+        )
+      })
+
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+    r_sub_fallthrough.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/api/unknown",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_deep_fallthrough.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/api/v1/unknown",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_sub_custom_nf.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/custom/unknown",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_sub_auth_401.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/authed/unknown",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_sub_spa_200.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/spa/deep/page",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_sub_err_cors.val = Some(
+      root.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/api/v1/fail",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+
+    // When neither parent nor sub defines not_found, sub middleware headers are preserved.
+    let no_nf_root = @router.new().mount("/api", api)
+    r_no_nf_header.val = Some(
+      no_nf_root.handle(
+        req_with(@http.Method::Get, "https://api.example.com/api/unknown"),
+        env,
+        ctx,
+      ),
+    )
+  })
+
+  let sub_ft = unwrap_resp(r_sub_fallthrough, "sub_fallthrough")
+  assert_eq(sub_ft.status, 404)
+  assert_eq(sub_ft.header("content-type"), Some("application/json; charset=utf-8"))
+  assert_eq(sub_ft.body_text(), "{\"error\":\"parent\",\"path\":\"/api/unknown\"}")
+  assert_eq(sub_ft.header("x-root-mw"), Some("1"))
+  assert_eq(
+    sub_ft.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let deep_ft = unwrap_resp(r_deep_fallthrough, "deep_fallthrough")
+  assert_eq(deep_ft.status, 404)
+  assert_eq(
+    deep_ft.body_text(),
+    "{\"error\":\"parent\",\"path\":\"/api/v1/unknown\"}",
+  )
+
+  let custom_nf = unwrap_resp(r_sub_custom_nf, "sub_custom_nf")
+  assert_eq(custom_nf.status, 404)
+  assert_eq(custom_nf.body_text(), "sub-custom:/unknown")
+
+  let auth_401 = unwrap_resp(r_sub_auth_401, "sub_auth_401")
+  assert_eq(auth_401.status, 401)
+  assert_eq(auth_401.body_text(), "unauthorized")
+
+  let spa_200 = unwrap_resp(r_sub_spa_200, "sub_spa_200")
+  assert_eq(spa_200.status, 200)
+  assert_eq(spa_200.body_text(), "spa-index")
+
+  let sub_err = unwrap_resp(r_sub_err_cors, "sub_err_cors")
+  assert_eq(sub_err.status, 500)
+  assert_eq(sub_err.header("x-root-mw"), Some("1"))
+  assert_eq(
+    sub_err.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let no_nf = unwrap_resp(r_no_nf_header, "no_nf_header")
+  assert_eq(no_nf.status, 404)
+  assert_eq(no_nf.header("x-api-mw"), Some("1"))
+}
+
+///|
+test "router percent-decodes :param values (preserving +) and safely decodes *wildcard" {
+  let r_space_plus : Ref[@http.Response?] = Ref(None)
+  let r_slash : Ref[@http.Response?] = Ref(None)
+  let r_utf8 : Ref[@http.Response?] = Ref(None)
+  let r_bad_pct : Ref[@http.Response?] = Ref(None)
+  let r_wild : Ref[@http.Response?] = Ref(None)
+  let r_wild_slash : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let app = @router.new()
+      .get("/items/:id", fn(req, _env, _ctx) {
+        @http.Response::text(req.param("id").unwrap_or(""))
+      })
+      .get("/files/*path", fn(req, _env, _ctx) {
+        @http.Response::text(req.param("path").unwrap_or(""))
+      })
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+    r_space_plus.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/items/hello%20world+v1"),
+        env,
+        ctx,
+      ),
+    )
+    r_slash.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/items/feat%2Flogin"),
+        env,
+        ctx,
+      ),
+    )
+    r_utf8.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/items/caf%C3%A9"),
+        env,
+        ctx,
+      ),
+    )
+    r_bad_pct.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/items/100%ZZ"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://example.com/files/docs/my%20file+1/caf%C3%A9.txt",
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_slash.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/files/a/..%2Fsecret"),
+        env,
+        ctx,
+      ),
+    )
+  })
+  assert_eq(unwrap_resp(r_space_plus, "space_plus").body_text(), "hello world+v1")
+  assert_eq(unwrap_resp(r_slash, "slash").body_text(), "feat/login")
+  assert_eq(unwrap_resp(r_utf8, "utf8").body_text(), "café")
+  assert_eq(unwrap_resp(r_bad_pct, "bad_pct").body_text(), "100%ZZ")
+  assert_eq(unwrap_resp(r_wild, "wild").body_text(), "docs/my file+1/café.txt")
+  assert_eq(unwrap_resp(r_wild_slash, "wild_slash").body_text(), "a/..%2Fsecret")
+}
+
+///|
+test "router 405 beats shorter mounted auth sub-router and mount beats parent param routes" {
+  let r_login_get : Ref[@http.Response?] = Ref(None)
+  let r_users_del : Ref[@http.Response?] = Ref(None)
+  let r_authed_ok : Ref[@http.Response?] = Ref(None)
+  let r_param_vs_mount_1 : Ref[@http.Response?] = Ref(None)
+  let r_param_vs_mount_deep : Ref[@http.Response?] = Ref(None)
+  let r_param_vs_mount_mid : Ref[@http.Response?] = Ref(None)
+  let r_static_beats_mount : Ref[@http.Response?] = Ref(None)
+  let r_static_exact_beats_mount : Ref[@http.Response?] = Ref(None)
+  let r_wild_loses_to_mount : Ref[@http.Response?] = Ref(None)
+  let r_post_param_allows_mount : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let authed = @router.new()
+      .use_middleware(fn(_req, _env, _ctx, _next) {
+        @http.Response::text("unauthorized", status=401)
+      })
+      .get("/secret", fn(_req, _env, _ctx) { @http.Response::text("secret") })
+
+    let v1 = @router.new()
+      .get("/", fn(_req, _env, _ctx) { @http.Response::text("v1-root") })
+      .get("/a/b/c", fn(_req, _env, _ctx) { @http.Response::text("v1-abc") })
+      .get("/status", fn(_req, _env, _ctx) { @http.Response::text("v1-status") })
+      .get("/items", fn(_req, _env, _ctx) { @http.Response::text("v1-items") })
+
+    let auth_app = @router.new()
+      .post("/api/v1/auth/login", fn(_req, _env, _ctx) {
+        @http.Response::text("logged-in")
+      })
+      .get("/api/v1/users/:id", fn(_req, _env, _ctx) {
+        @http.Response::text("user")
+      })
+      .mount("/", authed)
+
+    let prec_app = @router.new()
+      .get("/api/:x", fn(req, _env, _ctx) {
+        @http.Response::text("param1:" + req.param("x").unwrap_or(""))
+      })
+      .get("/api/:x/:y/:z/:w", fn(_req, _env, _ctx) {
+        @http.Response::text("param4")
+      })
+      .get("/api/:x/status", fn(_req, _env, _ctx) {
+        @http.Response::text("param-status")
+      })
+      .get("/api/v1/health", fn(_req, _env, _ctx) {
+        @http.Response::text("parent-v1-health")
+      })
+      .get("/api/v1/exact", fn(_req, _env, _ctx) {
+        @http.Response::text("parent-exact")
+      })
+      .get("/api/v1/*rest", fn(_req, _env, _ctx) {
+        @http.Response::text("parent-wild")
+      })
+      .post("/api/:id", fn(_req, _env, _ctx) { @http.Response::text("created") })
+      .mount("/api/v1", v1)
+      .mount("/api/v1/exact", @router.new().get("/", fn(_req, _env, _ctx) {
+        @http.Response::text("mount-exact")
+      }))
+
+    let api_only = @router.new().get("/health", fn(_req, _env, _ctx) {
+      @http.Response::text("api-health")
+    })
+    let param_mismatch_app = @router.new()
+      .post("/api/:id", fn(_req, _env, _ctx) { @http.Response::text("created") })
+      .mount("/api", api_only)
+
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+    r_login_get.val = Some(
+      auth_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/auth/login"),
+        env,
+        ctx,
+      ),
+    )
+    r_users_del.val = Some(
+      auth_app.handle(
+        req_with(@http.Method::Delete, "https://example.com/api/v1/users/42"),
+        env,
+        ctx,
+      ),
+    )
+    r_authed_ok.val = Some(
+      auth_app.handle(
+        req_with(@http.Method::Get, "https://example.com/secret"),
+        env,
+        ctx,
+      ),
+    )
+    r_param_vs_mount_1.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1"),
+        env,
+        ctx,
+      ),
+    )
+    r_param_vs_mount_deep.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/a/b/c"),
+        env,
+        ctx,
+      ),
+    )
+    r_param_vs_mount_mid.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/status"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_beats_mount.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/health"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_exact_beats_mount.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/exact"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_loses_to_mount.val = Some(
+      prec_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/v1/items"),
+        env,
+        ctx,
+      ),
+    )
+    r_post_param_allows_mount.val = Some(
+      param_mismatch_app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/health"),
+        env,
+        ctx,
+      ),
+    )
+  })
+
+  let login_get = unwrap_resp(r_login_get, "login_get")
+  assert_eq(login_get.status, 405)
+  assert_eq(login_get.header("allow"), Some("POST"))
+
+  let users_del = unwrap_resp(r_users_del, "users_del")
+  assert_eq(users_del.status, 405)
+  assert_eq(users_del.header("allow"), Some("GET, HEAD"))
+
+  assert_eq(unwrap_resp(r_authed_ok, "authed_ok").status, 401)
+  assert_eq(unwrap_resp(r_param_vs_mount_1, "param_vs_mount_1").body_text(), "v1-root")
+  assert_eq(
+    unwrap_resp(r_param_vs_mount_deep, "param_vs_mount_deep").body_text(),
+    "v1-abc",
+  )
+  assert_eq(
+    unwrap_resp(r_param_vs_mount_mid, "param_vs_mount_mid").body_text(),
+    "v1-status",
+  )
+  assert_eq(
+    unwrap_resp(r_static_beats_mount, "static_beats_mount").body_text(),
+    "parent-v1-health",
+  )
+  assert_eq(
+    unwrap_resp(r_static_exact_beats_mount, "static_exact_beats_mount").body_text(),
+    "parent-exact",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_loses_to_mount, "wild_loses_to_mount").body_text(),
+    "v1-items",
+  )
+  assert_eq(
+    unwrap_resp(r_post_param_allows_mount, "post_param_allows_mount").body_text(),
+    "api-health",
+  )
+}

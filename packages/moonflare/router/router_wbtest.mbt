@@ -544,3 +544,286 @@ async test "Router explicit HEAD, auto HEAD fallback on GET (buffered and stream
   assert_eq(m405_post.status, 405)
   assert_eq(m405_post.header("allow"), Some("POST"))
 }
+
+///|
+test "decode_path_segment follows RFC 3986 without turning + into space" {
+  assert_eq(decode_path_segment("alice", decode_slash=true), "alice")
+  assert_eq(decode_path_segment("a+b", decode_slash=true), "a+b")
+  assert_eq(decode_path_segment("a%20b+c", decode_slash=true), "a b+c")
+  assert_eq(decode_path_segment("a%2Bb", decode_slash=true), "a+b")
+  assert_eq(
+    decode_path_segment("feat%2Flogin", decode_slash=true),
+    "feat/login",
+  )
+  assert_eq(
+    decode_path_segment("feat%2flogin", decode_slash=true),
+    "feat/login",
+  )
+  assert_eq(
+    decode_path_segment("feat%2Flogin", decode_slash=false),
+    "feat%2Flogin",
+  )
+  assert_eq(
+    decode_path_segment("feat%2flogin", decode_slash=false),
+    "feat%2flogin",
+  )
+  assert_eq(decode_path_segment("caf%C3%A9", decode_slash=true), "café")
+  assert_eq(decode_path_segment("%F0%9F%98%80", decode_slash=true), "😀")
+  assert_eq(decode_path_segment("100%25", decode_slash=true), "100%")
+  assert_eq(decode_path_segment("%252F", decode_slash=true), "%2F")
+  assert_eq(decode_path_segment("%252F", decode_slash=false), "%2F")
+  assert_eq(decode_path_segment("bad%", decode_slash=true), "bad%")
+  assert_eq(decode_path_segment("bad%2", decode_slash=true), "bad%2")
+  assert_eq(decode_path_segment("bad%ZZ", decode_slash=true), "bad%ZZ")
+  assert_eq(decode_path_segment("bad%2G", decode_slash=true), "bad%2G")
+  assert_eq(decode_path_segment("%FF", decode_slash=true).length() > 0, true)
+}
+
+///|
+test "route_beats_mount and mismatch_beats_mount compare static prefix depth" {
+  // Parent static deeper than mount wins.
+  assert_true(route_beats_mount(3, 30, false, 2))
+  assert_true(route_beats_mount(2, 20, false, 1))
+  // Same static prefix: exact static route beats mount; wildcard route loses.
+  assert_true(route_beats_mount(2, 20, false, 2))
+  assert_false(route_beats_mount(2, 20, true, 2))
+  // Concrete mount beats parent param routes with shorter leading static prefix
+  // even when the param route has a higher raw score.
+  assert_false(route_beats_mount(1, 13, false, 2)) // /api/:x vs mount("/api/v1")
+  assert_false(route_beats_mount(1, 22, false, 2)) // /api/:x/:y/:z/:w vs mount("/api/v1")
+  assert_false(route_beats_mount(1, 23, false, 2)) // /api/:x/status vs mount("/api/v1")
+  assert_false(route_beats_mount(0, 12, false, 1)) // /:a/:b/:c/:d vs mount("/api")
+  assert_false(route_beats_mount(0, 0, true, 1)) // /*rest vs mount("/api")
+  // Same leading static prefix with param route: /api/:x beats mount("/api").
+  assert_true(route_beats_mount(1, 13, false, 1))
+
+  // Mismatch (405) beats mount when deeper static prefix or exact same static path.
+  assert_true(mismatch_beats_mount(4, 40, 0)) // POST /api/v1/auth/login vs mount("/")
+  assert_true(mismatch_beats_mount(4, 40, 2)) // POST /api/v1/auth/login vs mount("/api/v1")
+  assert_true(mismatch_beats_mount(3, 33, 2)) // POST /api/v1/users/:id vs mount("/api/v1")
+  assert_true(mismatch_beats_mount(1, 10, 1)) // POST /items vs mount("/items")
+  // Param mismatch at same or shorter leading static prefix does NOT block mount.
+  assert_false(mismatch_beats_mount(1, 13, 1)) // POST /api/:id vs mount("/api")
+  assert_false(mismatch_beats_mount(0, 3, 1)) // POST /:a vs mount("/api")
+  assert_false(mismatch_beats_mount(0, 3, 0)) // POST /:a vs mount("/")
+}
+
+///|
+async test "Router on_error and default 500 run inside outer middleware without recursion" {
+  let cors = @http.Cors::new(origins=["https://app.example.com"])
+  let env = @workers.Env::new()
+  let ctx = @workers.ExecutionContext::new(1)
+  let origin_headers = @http.Headers::new()
+  origin_headers.set("origin", "https://app.example.com")
+
+  let app = Router::new()
+    .use_cors(cors)
+    .use_middleware(async fn(req, env, ctx, next) {
+      let resp = next(req, env, ctx)
+      resp.with_header("x-request-id", "req-42")
+    })
+    .use_at("/mw-boom/*", (_req, _env, _ctx, _next) => {
+      raise @workers.CfError::from_message("mw exploded")
+    })
+    .get("/boom", (_req, _env, _ctx) => {
+      raise @workers.CfError::from_message("route exploded")
+    })
+    .get("/mw-boom/x", fn(_req, _env, _ctx) { @http.Response::text("ok") })
+    .on_error(fn(_req, _env, _ctx, err) {
+      @http.Response::text("err:\{err}", status=500)
+    })
+
+  let r_route = app.handle(
+    @http.Request::new(
+      @http.Method::Get,
+      @http.Url::parse("https://api.example.com/boom"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_route.status, 500)
+  assert_eq(r_route.body_text(), "err:route exploded")
+  assert_eq(r_route.header("x-request-id"), Some("req-42"))
+  assert_eq(
+    r_route.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let r_mw = app.handle(
+    @http.Request::new(
+      @http.Method::Get,
+      @http.Url::parse("https://api.example.com/mw-boom/x"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_mw.status, 500)
+  assert_eq(r_mw.body_text(), "err:mw exploded")
+  assert_eq(r_mw.header("x-request-id"), Some("req-42"))
+  assert_eq(
+    r_mw.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  // Default 500 (no on_error registered) also gets outer middleware & CORS headers.
+  let app_default = Router::new()
+    .use_cors(cors)
+    .use_middleware(async fn(req, env, ctx, next) {
+      let resp = next(req, env, ctx)
+      resp.with_header("x-request-id", "req-99")
+    })
+    .get("/boom", (_req, _env, _ctx) => {
+      raise @workers.CfError::from_message("secret detail")
+    })
+  let r_def = app_default.handle(
+    @http.Request::new(
+      @http.Method::Get,
+      @http.Url::parse("https://api.example.com/boom"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_def.status, 500)
+  assert_eq(r_def.body_text(), "Internal Server Error")
+  assert_eq(r_def.header("x-request-id"), Some("req-99"))
+  assert_eq(
+    r_def.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  // If on_error itself raises, it must not loop / double-invoke on_error.
+  let on_error_calls : Ref[Int32] = Ref(0)
+  let app_bad_err = Router::new()
+    .get("/boom", (_req, _env, _ctx) => {
+      raise @workers.CfError::from_message("first")
+    })
+    .on_error((_req, _env, _ctx, _err) => {
+      on_error_calls.val = on_error_calls.val + 1
+      raise @workers.CfError::from_message("second")
+    })
+  let r_bad = app_bad_err.handle(
+    make_request(@http.Method::Get, "/boom"),
+    env,
+    ctx,
+  )
+  assert_eq(on_error_calls.val, 1)
+  assert_eq(r_bad.status, 500)
+  assert_eq(r_bad.body_text(), "Internal Server Error")
+}
+
+///|
+async test "Router strips body and cancels streams on HEAD for all response paths" {
+  let env = @workers.Env::new()
+  let ctx = @workers.ExecutionContext::new(1)
+  let cors = @http.Cors::new(origins=["https://app.example.com"])
+  let origin_headers = @http.Headers::new()
+  origin_headers.set("origin", "https://app.example.com")
+  let err_stream_cancelled : Ref[Bool] = Ref(false)
+
+  let app = Router::new()
+    .use_cors(cors)
+    .head("/accidental-body", fn(_req, _env, _ctx) {
+      @http.Response::text("oops", status=200, headers={ "x-head": "1" })
+    })
+    .get("/http-err", fn(_req, _env, _ctx) raise {
+      raise @http.HttpError::new(403, message="forbidden body", headers={
+        "x-err": "http",
+      })
+    })
+    .post("/post-only", fn(_req, _env, _ctx) { @http.Response::text("created") })
+    .get("/boom", (_req, _env, _ctx) => {
+      raise @workers.CfError::from_message("boom")
+    })
+    .not_found(fn(_req, _env, _ctx) {
+      @http.Response::json({ "error": "nope" }, status=404)
+    })
+    .on_error((_req, _env, _ctx, _err) => {
+      let s = make_cancellable_stream(fn() { err_stream_cancelled.val = true })
+      @http.Response::from_stream_js(s, status=500, headers={
+        "content-type": "application/json",
+        "x-on-error": "1",
+      })
+    })
+
+  let r_explicit = app.handle(
+    @http.Request::new(
+      @http.Method::Head,
+      @http.Url::parse("https://api.example.com/accidental-body"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_explicit.status, 200)
+  assert_eq(r_explicit.body_text(), "")
+  assert_eq(r_explicit.header("x-head"), Some("1"))
+
+  let r_http_err = app.handle(
+    @http.Request::new(
+      @http.Method::Head,
+      @http.Url::parse("https://api.example.com/http-err"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_http_err.status, 403)
+  assert_eq(r_http_err.body_text(), "")
+  assert_eq(r_http_err.header("x-err"), Some("http"))
+  assert_eq(
+    r_http_err.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let r_405 = app.handle(
+    @http.Request::new(
+      @http.Method::Head,
+      @http.Url::parse("https://api.example.com/post-only"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_405.status, 405)
+  assert_eq(r_405.body_text(), "")
+  assert_eq(r_405.header("allow"), Some("POST"))
+
+  let r_nf = app.handle(
+    @http.Request::new(
+      @http.Method::Head,
+      @http.Url::parse("https://api.example.com/missing"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_nf.status, 404)
+  assert_eq(r_nf.body_text(), "")
+  assert_eq(
+    r_nf.header("content-type"),
+    Some("application/json; charset=utf-8"),
+  )
+
+  let r_err = app.handle(
+    @http.Request::new(
+      @http.Method::Head,
+      @http.Url::parse("https://api.example.com/boom"),
+      headers=origin_headers,
+    ),
+    env,
+    ctx,
+  )
+  assert_eq(r_err.status, 500)
+  assert_eq(r_err.body_text(), "")
+  assert_eq(r_err.header("x-on-error"), Some("1"))
+  assert_eq(r_err.header("content-type"), Some("application/json"))
+  assert_eq(
+    r_err.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+  assert_eq(err_stream_cancelled.val, true)
+  assert_eq(r_err.is_buffered(), true)
+}
