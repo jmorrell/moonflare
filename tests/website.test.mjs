@@ -266,7 +266,7 @@ describe("Moonflare Astro Starlight docs site", () => {
     expect(fullProse.match(rawMdxLeaks)).toBeNull();
   });
 
-  it("renders PageActions bar on doc pages only, llms.txt alternate link, #agent-setup, and synced lang tabs", () => {
+  it("renders PageActions bar on doc pages only, llms.txt alternate link, #agent-setup, and non-synced lang tabs", () => {
     const homeHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
     expect(homeHtml).not.toContain("mf-page-actions");
     expect(homeHtml).toContain('rel="alternate"');
@@ -277,6 +277,7 @@ describe("Moonflare Astro Starlight docs site", () => {
       "utf8",
     );
     expect(quickstartHtml).toContain("mf-page-actions");
+    expect(quickstartHtml).not.toContain("mf-action-sep");
     expect(quickstartHtml).toContain('data-copy-md="/moonflare/start/quickstart.md"');
     expect(quickstartHtml).toContain('href="/moonflare/start/quickstart.md"');
     expect(quickstartHtml).toContain('href="/moonflare/start/quickstart/#agent-setup"');
@@ -284,12 +285,11 @@ describe("Moonflare Astro Starlight docs site", () => {
 
     for (const rel of ["start/from-typescript/index.html", "cookbook/index.html"]) {
       const html = fs.readFileSync(path.join(DIST, rel), "utf8");
-      expect(html, `${rel} missing synced lang tabs`).toContain('data-sync-key="lang"');
+      expect(html, `${rel} should not globally sync lang tabs`).not.toContain('data-sync-key="lang"');
       const idxMb = html.indexOf('role="tab"');
       expect(idxMb, `${rel} missing tab role`).toBeGreaterThan(-1);
-      // Verify MoonBit is listed before TypeScript inside the first synced tab group.
-      const langGroupStart = html.indexOf('data-sync-key="lang"');
-      const slice = html.slice(langGroupStart, langGroupStart + 2500);
+      // Verify MoonBit is listed before TypeScript inside the first tab group.
+      const slice = html.slice(idxMb, idxMb + 2500);
       const mbPos = slice.indexOf("MoonBit");
       const tsPos = slice.indexOf("TypeScript");
       expect(mbPos, `${rel} missing MoonBit tab`).toBeGreaterThan(-1);
