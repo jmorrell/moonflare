@@ -1,0 +1,144 @@
+---
+title: Formal Verification
+description: Prove security and correctness invariants on pure MoonBit Worker modules at build time with moon prove (Why3 + Z3).
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+MoonBit ships [`moon prove`](https://github.com/moonbitlang/moon) (backed by Why3 + Z3), which lets you statically prove postconditions over pure domain packages inside your Moonflare Worker — before anything ships to Cloudflare's edge.
+
+The runnable [`examples/verified-auth/`](https://github.com/jmorrell/moonflare/tree/main/examples/verified-auth) example splits a Worker into two packages:
+
+- **`policy/`** (`proof_enabled = true`) — dependency-free authorization core (`Role`, `Action`, `Actor`, `Resource`, `Decision`, `evaluate()`, `authorize()`) and `.mbtp` predicates.
+- **`src/worker.mbt`** — Moonflare HTTP layer using `@router`, `@http`, and `@workers` that parses headers/routes into typed inputs and enforces `@policy.evaluate(...)`.
+
+## 1. Enable proofs on a leaf package
+
+Create a pure package with no JS FFI or Cloudflare binding imports and enable proofs in its `moon.pkg`:
+
+```toml
+# policy/moon.pkg
+proof_enabled = true
+```
+
+Keeping the verified package dependency-free lets `moon prove` translate it straight to WhyML while your Worker package imports it normally.
+
+## 2. Write logic predicates in `*.mbtp`
+
+Define invariants in a sibling `.mbtp` file next to your `.mbt` source. Predicates are purely logical specifications — they add zero runtime code or bundle size:
+
+```moonbit
+// policy/policy.mbtp
+predicate is_super_admin(role : Role) {
+  match role {
+    SuperAdmin => true
+    Viewer | Editor | Admin => false
+  }
+}
+
+predicate allowed_invariants(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+) {
+  // Revoked actors are never authorized (even SuperAdmin or public reads).
+  !actor.revoked &&
+  // Read-only keys may never mutate state.
+  (!(actor.read_only && is_mutation(action))) &&
+  // Non-SuperAdmin may never mutate another tenant's resource.
+  (!(!is_super_admin(actor.role) && is_mutation(action) && actor.tenant_id != resource.tenant_id))
+}
+
+predicate auth_decision_ok(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+  result : Decision,
+) {
+  is_allowed(result) → allowed_invariants(actor, action, resource)
+}
+```
+
+## 3. Attach `where { proof_ensure: ... }`
+
+Bind the predicate directly to the public function signature:
+
+```moonbit
+// policy/policy.mbt
+pub fn evaluate(
+  actor : Actor,
+  action : Action,
+  resource : Resource,
+) -> Decision where {
+  proof_ensure: result => auth_decision_ok(actor, action, resource, result),
+} {
+  if actor.revoked {
+    Deny(RevokedActor)
+  } else {
+    // ... read-only gate, SuperAdmin bypass, tenant isolation, role checks
+  }
+}
+```
+
+Whenever `evaluate` returns `Allow`, Z3 must prove that every invariant in `allowed_invariants` holds for **all** possible `(Actor, Action, Resource)` values — not just the cases covered by unit tests.
+
+In `examples/verified-auth/src/worker.mbt`, the HTTP layer maps external tenant slugs (`acme`, `globex`, `initech`) or positive integers to `Int32` IDs, stores the decoded `Actor` in a `@http.TypedKey[@policy.Actor]`, and turns `Deny(reason)` into structured `403` JSON responses.
+
+## 4. Run `moon prove`
+
+```bash
+moon prove examples/verified-auth/policy
+```
+
+A passing run prints:
+
+```text
+jmorrell/moonflare_examples/verified-auth/policy
+  Succeeded: 2 goals proved
+
+Summary:
+  1 of 1 packages proved
+  2 goals proved
+```
+
+If someone introduces a bug — for example, moving a `SuperAdmin` fast-path above `if actor.revoked` — `moon prove` rejects the package and writes the failing WhyML file and JSON report under `_build/verif/`:
+
+```text
+jmorrell/moonflare_examples/verified-auth/policy
+  Failed: 4 goals proved, 1 timeout
+  Failed goals: 1
+
+Summary:
+  0 of 1 packages proved
+  4 goals proved, 1 timeout
+```
+
+## Current Why3 prelude limitations
+
+MoonBit's default Why3 prelude (`moonbit_builtin_prelude.mlw`) currently models:
+
+- Integers (`Int32`, `Int64`, mathematical `Int`)
+- Booleans (`Bool`)
+- Algebraic data types (`enum`, `struct`, `Option`)
+
+It does **not** currently model `String` equality. Model IDs, tenant keys, and policy codes as integers or enums inside the verified core, and perform string/slug parsing in the outer Moonflare Worker layer (as `parse_tenant_id` and `parse_role` do in `examples/verified-auth/src/worker.mbt`).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="examples/verified-auth"
+    description="Full runnable RBAC + tenant-isolation Worker with 9 proved invariants."
+    href="https://github.com/jmorrell/moonflare/tree/main/examples/verified-auth"
+  />
+  <LinkCard
+    title="HTTP & Routing"
+    description="Wire verified domain functions into @router middleware and TypedKey locals."
+    href="/moonflare/workers/http-and-routing/"
+  />
+  <LinkCard
+    title="Testing"
+    description="Combine proof-time invariants with fast moon test and local workerd tests."
+    href="/moonflare/testing/"
+  />
+</CardGrid>

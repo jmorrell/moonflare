@@ -25,6 +25,10 @@ export const sidebar = [
       },
       { label: "Durable Objects", slug: "workers/durable-objects" },
       { label: "Workflows", slug: "workers/workflows" },
+      {
+        label: "Formal Verification",
+        slug: "workers/formal-verification",
+      },
       { label: "npm Packages & JS FFI", slug: "workers/js-ffi" },
       { label: "Cookbook", slug: "cookbook" },
     ],

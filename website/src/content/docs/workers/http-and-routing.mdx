@@ -42,14 +42,17 @@ pub async fn fetch(
 | `http_method` | `Method` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)` |
 | `url` | `Url` | Native V8 `URL`-backed; fields `raw`, `scheme`, `host`, `pathname`, `search`, plus `raw_url() -> @cf.URL` |
 | `header` / `headers` / `headers_all` | `(Self, String) -> String?` / `(Self) -> Headers` / `(Self, String) -> Array[String]` | Case-insensitive lookup into request [`Headers`](https://developers.cloudflare.com/workers/runtime-apis/headers/) |
-| `query` / `query_all` / `query_int` | `(Self, String) -> String?` / `(Self, String) -> Array[String]` / `(Self, String, Int) -> Int` | Decoded query parameters from `req.url` (`query_int` parses an `Int` with a fallback default) |
-| `param` | `(Self, String) -> String?` | Route parameter set by `@router.Router` |
-| `set_local` / `get_local` / `remove_local` | `(Self, TypedKey[T], T) -> Unit` / `(Self, TypedKey[T]) -> T?` / `(Self, TypedKey[T]) -> Unit` | Type-safe per-request locals shared across middleware and mounted sub-routers |
-| `with_pathname` | `(Self, String) -> Self` | Request view with replaced `url.pathname` and shared locals |
+| `query` / `query_all` | `(Self, String) -> String?` / `(Self, String) -> Array[String]` | Decoded query parameters from `req.url` |
+| `query_int` / `query_int64` | `(Self, String, Int32, min?=, max?=) -> Int32` / `(Self, String, Int64) -> Int64` | Parsed integer query params with fallback and optional bounds clamping |
+| `bearer_token` | `(Self) -> String?` | Extracts token from `Authorization: Bearer <token>` |
+| `param` / `param_required` | `(Self, String) -> String?` / `(Self, String) -> String raise HttpError` | Route parameter (`param_required` raises `400` if missing) |
+| `set_local` / `get_local` / `require_local` / `remove_local` | `(Self, TypedKey[T], ...) ` | Type-safe per-request locals (`require_local(key, status?=)` raises `HttpError`) |
+| `with_pathname` / `with_header` / `with_query` | `(Self, ...) -> Self` | Immutable request views preserving shared locals |
 | `text` | `async (Self) -> String raise @cf.CfError` | UTF-8 decoded body |
 | `bytes` | `async (Self) -> Bytes raise @cf.CfError` | Raw body bytes |
 | `json` | `async (Self) -> @json.Json raise @cf.CfError` | Parses the body as JSON |
-| `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` or custom validated `FromJson` type (see [Cookbook](/moonflare/cookbook/#2-type-checked-json-inputs-look-ma-no-zod)) |
+| `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` or custom validated `FromJson` type |
+| `json_or_400` | `async [T : @json.FromJson] (Self, strip_nulls? : Bool) -> T raise Error` | Decodes JSON and raises `400 HttpError::json` on parse/validation errors (`strip_nulls=true` strips `null` object keys) |
 | `form_data` | `async (Self) -> FormData raise @cf.CfError` | Native V8 `FormData` parser (`multipart/form-data` or `application/x-www-form-urlencoded`, 16 MiB + 1,000-part caps) |
 | `body_stream` | `(Self) -> ReadableStream? raise @cf.CfError` | Streaming request body, if present |
 | `cf` | `(Self) -> @cf.IncomingRequestCfProperties` | Typed Cloudflare request metadata directly (`colo`, `country`, `city`, `region`, `continent`, `asn`, `http_protocol`, `tls_version`, `bot_management`, etc.) |
@@ -118,7 +121,7 @@ let cookie = @http.SetCookie::new(
 @http.Response::text("ok").with_cookie(cookie)
 ```
 
-`same_site` accepts `@http.SameSite` (`Strict | Lax | None`, supporting bare-enum shorthand). `@http.parse_cookies(raw)` is also available for raw `Cookie` header strings, and `SetCookie::to_header_value_checked()` validates cookie syntax before serialization.
+`same_site` accepts `@http.SameSite` (`Strict | Lax | None`, supporting bare-enum shorthand). Use `@http.SetCookie::clear("app_session", path="/", secure=true, same_site=Lax)` to expire a cookie cleanly. `@http.parse_cookies(raw)`, `@http.percent_encode(s)`, `@http.percent_decode(s)`, and `SetCookie::to_header_value_checked()` are also available.
 
 ## Response & `&@http.ToHeaders`
 
@@ -143,7 +146,8 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | `Response::not_found` | `(msg? : String, headers? : &ToHeaders) -> Response` | `status=404`, default message `"Not Found"` |
 | `Response::error` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=500` |
 | `Response::stream` | `(ReadableStream, status? : Int, headers? : &ToHeaders, content_type? : String) -> Response` | Streaming body |
-| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @cf.CfError` | `text/event-stream; charset=utf-8` |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders, on_error? : (Error) -> Unit) -> Response raise @cf.CfError` | `text/event-stream; charset=utf-8` |
+| `Response::clone` | `(Self) -> Self raise @cf.CfError` | Clones a response (including streaming bodies) |
 | `Response::with_header` | `(Self, String, String) -> Self` | Sets or replaces a header |
 | `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends a header value |
 | `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
@@ -162,9 +166,15 @@ if req.header("authorization") is None {
 Constructors & methods:
 
 - `HttpError::new(status, message?="", headers?)` — uses standard phrases for common status codes (`400`, `401`, `403`, `404`, `405`, `409`, `422`, `429`, `500`, `502`, `503`) or `"HTTP {status}"` when `message` is empty.
-- `HttpError::from_response(response)` — wraps a pre-built `Response` (e.g., JSON error payloads) verbatim.
+- `HttpError::json(status, json, headers?)` / `HttpError::json_value(status, value, headers?)` — raises a structured JSON error response directly.
+- `HttpError::from_response(response)` — wraps a pre-built `Response` verbatim.
 - `status()`, `message()`, and `to_response()` inspect or convert the error.
 - `HttpError` with `status >= 500` still marks the active OTel span as error, while `4xx` responses stay clean.
+
+:::tip[Two JSON gotchas in MoonBit]
+1. **`Option` inside `Json` literals:** MoonBit serializes `Some(v)` as a 1-element array `[v]` inside `Json` object literals (`{ "name": opt }`). Unwrap explicitly (`match opt { Some(v) => Json::string(v); None => Json::null() }`) or use `#derive(ToJson)` on a struct. For nullable incoming JSON fields, pass `strip_nulls=true` to `req.json_or_400(strip_nulls=true)` or `@http.decode_json_bytes(bytes, strip_nulls=true)`.
+2. **64-bit integers (`SafeInt64`):** JavaScript numbers lose precision outside `±(2^53 - 1)` (`±9007199254740991L`). Use `@cf.SafeInt64` (re-exported from `@workers`) for structs that accept either exact safe JSON integers or string-encoded 64-bit IDs.
+:::
 
 ### Consuming outbound & forwarded responses
 
@@ -223,6 +233,7 @@ pub fn render_article_card(
 
 - Pass `doc : @http.Html` directly to `@http.Response::html(doc, ...)` (or call `doc.to_response(...)`) — `Response::html` is safe by default. Use `@http.Response::html_raw(str, ...)` only for pre-rendered, trusted HTML strings.
 - Always wrap untrusted link or image URLs with `@http.Html::safe_url(url)` inside quoted attributes (`href="\{safe_href}"`). It allows `http:`, `https:`, `mailto:`, `/path`, `#fragment`, `?query`, and relative paths, while rewriting `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation (such as `"java\tscript:"`) to `"#"`.
+- Use `doc.append(other)` to compose `@http.Html` fragments and `@http.Html::attr_if("checked", cond)` for conditional boolean attributes.
 - Use `@http.Html::raw(markup)` only for pre-sanitized or trusted static HTML.
 - See the full bookmark page example in the [Cookbook](/moonflare/cookbook/#3-auto-escaping-html-rendering).
 
@@ -272,21 +283,24 @@ match req.body_stream() {
 
 ### Server-Sent Events
 
-`Response::sse` sets `content-type: text/event-stream; charset=utf-8` and `cache-control: no-cache`, then runs the producer as a detached background task. It closes the stream when the producer returns and aborts it if the producer raises. See Cloudflare's [EventSource API](https://developers.cloudflare.com/workers/runtime-apis/eventsource/).
+`Response::sse` sets `content-type: text/event-stream; charset=utf-8` and `cache-control: no-cache`, then runs the producer as a detached background task. It closes the stream when the producer returns, optionally reports failures via `on_error?=`, and aborts the stream if the producer raises. `SseWriter` supports `send`, `send_json`, `send_value`, `comment`, and `close`. See Cloudflare's [EventSource API](https://developers.cloudflare.com/workers/runtime-apis/eventsource/).
 
 ```moonbit
-@http.Response::sse(async fn(sse) {
-  sse.comment("connected")
-  for i in 0..<5 {
-    let n = i + 1
-    sse.send("{\"n\":\{n}}", event="tick", id="\{n}")
-  }
-})
+@http.Response::sse(
+  async fn(sse) {
+    sse.comment("connected")
+    for i in 0..<5 {
+      let n = i + 1
+      sse.send_json({ "n": n }, event="tick", id="\{n}")
+    }
+  },
+  on_error=(err) => @workers.log_error("sse.failed", data={ "error": "\{err}" }),
+)
 ```
 
 ### Unified `@http` and `@cf` streams
 
-`@http.ReadableStream` and `@cf.ReadableStream` are the **exact same type**, so you can pass an R2 object body or Images output straight into `@http.Response::stream(obj.body(), ...)` and upload a request stream directly to R2 via `bucket.put_stream(key, stream)` with zero conversion. See [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects--conditional-304-not-modified).
+`@http.ReadableStream` and `@cf.ReadableStream` are the **exact same type**, so you can pass an R2 object body or Images output straight into `@http.Response::stream(obj.body(), ...)` (or use `@http.serve_r2(req, bucket, key)` for full `Range` + `304` handling) and upload a request stream directly to R2 via `bucket.put_stream(key, stream)` with zero conversion. See [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects--conditional-304-not-modified).
 
 ## CORS
 

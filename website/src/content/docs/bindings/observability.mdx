@@ -7,12 +7,16 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 Use logs to record events and tracing to see where time is spent. Moonflare exposes Cloudflare's tracing, typed tail consumers, and structured logging APIs, and automatically annotates active spans from `@router.Router`.
 
-Enable observability for your Worker in `cloudflare.config.ts`:
+Enable observability (logs and traces) for your Worker in `cloudflare.config.ts`:
 
 ```ts
 worker: {
   // ...
-  observability: { enabled: true, traces: { enabled: true } },
+  observability: {
+    enabled: true,
+    logs: { enabled: true },
+    traces: { enabled: true },
+  },
 }
 ```
 
@@ -20,14 +24,15 @@ See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/obse
 
 ## Tracing
 
-`@workers.tracing()` (also available via `@cf.tracing()`) returns the Workers `tracing` singleton (`import { tracing } from "cloudflare:workers"`). Tracing is a no-op when observability or traces are not enabled.
+`@workers.tracing()` (also available via `@cf.tracing()`) returns the Workers `tracing` singleton (`import { tracing } from "cloudflare:workers"`). When `cloudflare:workers.tracing` is unavailable — such as inside pure-MoonBit `TestEnv` / `moon test` runs — or when observability/traces are disabled, it returns a process-local no-op `Tracing` instance so instrumented code runs cleanly everywhere without guards.
 
 Scoped span helpers accept native MoonBit callbacks directly (sync and async) and automatically end the span, recording any raised error before re-raising:
 
 - `start_active_span` / `start_active_span_async` (and aliases `enter_span` / `enter_span_async`) create, activate, and end a span around a callback.
 - `with_active_span` / `with_active_span_async` activate an existing manual span; the caller remains responsible for calling `span.end()`.
-- **Typed span attributes:**
-  - `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`).
+- **Span mutators & error resilience:**
+  - `Span::add_event(name, attributes?=)` is infallible (`-> Unit`).
+  - `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`). Its signature keeps `raise @cf.CfError`, while internal telemetry/conversion errors are swallowed at runtime so instrumentation never breaks request handling.
   - `Span::set_attributes(attrs)` and `Span::record_exception(exc)` accept any `&@cf.JsInput`.
   - `Span::set_attribute(key, js_val)` takes raw `@cf.JsValue`.
 - **Chaining with `..`:** mutating `Span` methods return `Unit`, so chain them with MoonBit's `..` cascade operator instead of `let _ =` boilerplate.
@@ -104,7 +109,23 @@ On failure, call `span.set_status({ code: Error, message: Some(...) })` and `spa
 
 ### Typed Tail Workers (`TailEvent`)
 
-Export a `tail` handler to process producer logs and exceptions with typed `@cf.TraceLog` and `@cf.TraceException` structs (`event.logs`, `event.exceptions`, plus `event.as_trace_item()`). See [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) and the [Cookbook](/moonflare/cookbook/#typed-tail-worker-events).
+Export a `tail` handler to process producer logs and exceptions with typed `@cf.TraceLog` and `@cf.TraceException` structs. `TailEvent` exposes:
+
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `script_name` | `String?` | Producer Worker name |
+| `script_version` | `@cf.ScriptVersion?` | Deployed version metadata (`id`, `tag`, `message`) |
+| `entrypoint` | `String?` | Named entrypoint invoked on the producer |
+| `outcome` | `String` | Invocation outcome (`"ok"`, `"exception"`, etc.) |
+| `event_timestamp` | `Int64?` | Epoch milliseconds when the invocation started |
+| `cpu_time` | `Int32?` | CPU time consumed in milliseconds |
+| `wall_time` | `Int32?` | Wall-clock time in milliseconds |
+| `truncated` | `Bool` | `true` when logs or exceptions were truncated |
+| `logs` | `Array[@cf.TraceLog]` | Captured console log entries |
+| `exceptions` | `Array[@cf.TraceException]` | Uncaught exceptions |
+| `raw` | `@cf.JsValue` | Raw JS `TraceItem` (`as_trace_item()` converts to `@cf.TraceItem`) |
+
+See [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) and the [Cookbook](/moonflare/cookbook/#typed-tail-worker-events).
 
 ## Structured Logging
 

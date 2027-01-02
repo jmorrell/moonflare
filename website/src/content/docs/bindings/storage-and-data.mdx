@@ -1,6 +1,6 @@
 ---
 title: Storage & Data
-description: Workers KV, D1 (SqlQuery <+), R2 (put_stream & get_conditional), Cache API, Hyperdrive, Artifacts, Agent Memory, and Analytics SQL bindings in @cf.
+description: Workers KV, D1 (SqlQuery <+ & D1DatabaseSession), R2 (@http.serve_r2 & R2Range), Cache API, Hyperdrive (@pg), Artifacts, and Analytics SQL bindings in @cf.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
@@ -15,7 +15,6 @@ All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessor
 | Cache HTTP responses at the edge & purge by tag | Cache API | [Cache API](#cache-api) |
 | Connect to an external Postgres database | Hyperdrive | [Hyperdrive](#hyperdrive) |
 | Store Git-compatible repositories and files | Artifacts | [Artifacts](#artifacts) |
-| Persist and recall memory for AI agents | Agent Memory | [Agent Memory](#agent-memory) |
 | Run SQL queries against analytics datasets | Analytics SQL | [Analytics SQL](#analytics-sql) |
 
 ## Workers KV
@@ -97,6 +96,7 @@ pub async fn list_user_keys(
 - **Read:** `get_text`, `get_json`, `get_as`, `get_bytes`, `get`
 - **Read with metadata:** `get_with_metadata_text`, `get_with_metadata_json`, `get_with_metadata_as`, `get_with_metadata`
 - **Write & manage:** `put_text`, `put_value`, `put_bytes`, `put`, `list`, `delete`
+- **Typed list metadata:** `KVNamespaceListKey::metadata_as()` decodes per-key list metadata into `M?` (raising `@json.JsonDecodeError` on mismatch)
 
 ## D1 SQLite
 
@@ -184,15 +184,42 @@ pub async fn record_view_batch(
 
 Note on `LIKE` patterns: never put `\{term}` inside SQL quotes (`'%\{term}%'`); bind `let pattern = "%\{term}%"; q <+ "WHERE title LIKE \{pattern}"`.
 
+### Read-replication sessions (`D1DatabaseSession`)
+
+`db.with_session(constraint_or_bookmark?=)` returns a `@cf.D1DatabaseSession` supporting the same parameterized `SqlQuery <+` API as `D1Database`: `query(q)`, `query_as(q)`, `first_as(q)`, `run_query(q)`, `prepare_query(q)`, `prepare(sql)`, `batch(stmts)`, and `get_bookmark()`.
+
 ## R2 Object Storage
 
 Official docs: [R2 Workers API reference](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
 
 Get a bucket with `env.uploads()` or `@cf.R2Bucket::from_env(env, "R2_BUCKET")`.
 
+### Serving R2 objects over HTTP (`@http.serve_r2`)
+
+For standard HTTP object serving with `Range` requests, `If-None-Match` → `304 Not Modified`, and R2 HTTP metadata headers, use `@http.serve_r2`:
+
+```moonbit
+pub async fn download_asset(
+  req : @http.Request,
+  bucket : @cf.R2Bucket,
+  key : String,
+) -> @http.Response raise Error {
+  @http.serve_r2(
+    req,
+    bucket,
+    key,
+    cache_control="public, max-age=3600",
+    fallback_content_type="application/octet-stream",
+    headers={ "x-content-type-options": "nosniff" },
+  )
+}
+```
+
 ### Streaming objects & conditional `304 Not Modified`
 
-Use `R2Bucket::get_object(key)` for normal streaming reads, `R2Bucket::get_conditional(key, options)` for ETag / `If-None-Match` preconditions (`R2GetResult::Found`, `PreconditionFailed`, `Missing`), and `R2Bucket::put_stream(key, stream)` for unbuffered uploads. Parse raw HTTP `If-None-Match` headers with `@cf.R2Conditional::from_if_none_match(...)` (and `R2Conditional::to_js_value()` automatically strips weak `W/` prefixes and outer quotes because R2 rejects quoted ETags):
+Use `R2Bucket::get_object(key)` for normal streaming reads, `R2Bucket::get_conditional(key, options)` for ETag / `If-None-Match` preconditions (`R2GetResult::Found`, `PreconditionFailed`, `Missing`), and `R2Bucket::put_stream(key, stream)` for unbuffered uploads.
+
+`@http.Headers` and `@cf.Headers` both implement `@cf.R2ConditionalInput`, so you can pass `only_if=req.headers()` directly — or parse raw `If-None-Match` headers with `@cf.R2Conditional::from_if_none_match(...)` (which strips weak `W/` prefixes and outer quotes because R2 rejects quoted ETags). Typed `R2Range` (`OffsetLength(offset~, length~)` | `Suffix(Int64)`) and `R2Include` (`HttpMetadata` | `CustomMetadata`) enums model byte-range and list-include options, and `R2Object::size_i64()` returns object size as `Int64`.
 
 ```moonbit
 pub async fn serve_asset_conditional(
@@ -200,46 +227,19 @@ pub async fn serve_asset_conditional(
   bucket : @cf.R2Bucket,
   r2_key : String,
 ) -> @http.Response raise Error {
-  match req.header("if-none-match") {
-    Some(if_none_match) =>
-      match @cf.R2Conditional::from_if_none_match(if_none_match) {
-        Some(cond) => {
-          let opts = @cf.R2GetOptions::new(only_if=cond)
-          match bucket.get_conditional(r2_key, opts) {
-            Found(body) =>
-              @http.Response::stream(
-                body.body(),
-                content_type="application/octet-stream",
-                headers={ "etag": body.http_etag() },
-              )
-            PreconditionFailed(meta) =>
-              @http.Response::new(b"", status=304, headers={
-                "etag": meta.http_etag(),
-              })
-            Missing => @http.Response::not_found()
-          }
-        }
-        None =>
-          match bucket.get_object(r2_key) {
-            Some(body) =>
-              @http.Response::stream(
-                body.body(),
-                content_type="application/octet-stream",
-                headers={ "etag": body.http_etag() },
-              )
-            None => @http.Response::not_found()
-          }
-      }
-    None =>
-      match bucket.get_object(r2_key) {
-        Some(body) =>
-          @http.Response::stream(
-            body.body(),
-            content_type="application/octet-stream",
-            headers={ "etag": body.http_etag() },
-          )
-        None => @http.Response::not_found()
-      }
+  let opts = @cf.R2GetOptions::new(only_if=req.headers())
+  match bucket.get_conditional(r2_key, opts) {
+    Found(body) =>
+      @http.Response::stream(
+        body.body(),
+        content_type="application/octet-stream",
+        headers={ "etag": body.http_etag() },
+      )
+    PreconditionFailed(meta) =>
+      @http.Response::new(b"", status=304, headers={
+        "etag": meta.http_etag(),
+      })
+    Missing => @http.Response::not_found()
   }
 }
 ```
@@ -334,53 +334,53 @@ Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.co
 Import `jmorrell/moonflare/pg` (`@pg`) for a pure-MoonBit PostgreSQL v3 wire-protocol client built directly on Cloudflare TCP sockets (`@workers.connect_tcp`), sharing Moonflare's `@workers.SqlQuery <+` builder and `rows_as()` / `first_as()` decoding with D1 and Durable Object SQLite:
 
 - **Hyperdrive, direct TCP/TLS/StartTLS, and URL connections:** `Client::connect_hyperdrive(env.db())` reads `host`, `port`, `user`, `password`, and `database` from the binding automatically (using `SslMode::Off` by default because Hyperdrive terminates TLS on Cloudflare's side, with optional `ssl?` override). Direct connections support `SslMode::StartTls` (default), `SslMode::On`, `SslMode::Off`, `Cleartext`, `MD5`, and WebCrypto `SCRAM-SHA-256` authentication.
-- **Same `SqlQuery <+` builder:** `@pg` validates `q.validate()`, rewrites `?` placeholders to PostgreSQL `$1, $2, ...` (skipping string literals, identifiers, comments, and `$$...$$` dollar quotes), converts empty `write_in([])` to `SELECT NULL WHERE FALSE`, and executes stateless unnamed `Parse`/`Bind`/`Describe`/`Execute`/`Sync` pipelines safe for Hyperdrive and PgBouncer transaction pooling.
-- **Automatic OpenTelemetry spans (`trace=true` by default):** every `query`, `exec`, `query_sql`, `exec_sql`, and `transaction` call opens an active span following the stable [OpenTelemetry Database / PostgreSQL semantic conventions (v1.33+)](https://opentelemetry.io/docs/specs/semconv/db/postgresql/). Span names use `db.query.summary` (e.g. `SELECT bookmarks`, `INSERT jobs`, `BEGIN`) when available, else `{op} {database}` (e.g. `TRANSACTION appdb`), else `{op}` / `postgresql`. Emitted attributes: `db.system.name` (`"postgresql"`), `db.query.summary`, `db.collection.name`, `db.operation.name`, sanitized parameterized `db.query.text` (max 2048 chars, never raw parameter values), `db.namespace`, `server.address`, `server.port`, `db.response.returned_rows` on success, and `db.response.status_code` (SQLSTATE) + `error.type` (SQLSTATE when present, else `PgError` / `CfError` / `Error`) on failure. `SpanKind` is omitted until `workerd` exposes it on `Tracing`.
+- **Scoped lifecycle (`with_hyperdrive` / `with_url`):** prefer `@pg.Client::with_hyperdrive(env.db(), async (client) => { ... })` or `@pg.Client::with_url(url, async (client) => { ... })` so connections always close cleanly on success or error (`Client::close` is `noraise`). Configure `localConnectionString` on `bindings.hyperdrive(...)` in `cloudflare.config.ts` for local `cf dev` and Vitest runs.
+- **Same `SqlQuery <+` builder:** `@pg` validates `q.validate()`, rewrites `?` placeholders to PostgreSQL `$1, $2, ...` (skipping string literals, identifiers, comments, and `$$...$$` dollar quotes), rewrites empty `IN (SELECT NULL WHERE 0)` from `write_in([])` to `= ANY('{}')` (and `NOT IN` to `<> ALL('{}')`) so empty array filters work cleanly across every Postgres column type, and executes stateless unnamed `Parse`/`Bind`/`Describe`/`Execute`/`Sync` pipelines safe for Hyperdrive and PgBouncer transaction pooling.
+- **Typed helpers & errors:** use `client.query_as(q)`, `client.first_as(q)`, `client.one_as(q)`, `client.execute(q) -> Int32` (affected row count), and `@pg.Bytea(bytes)` for binary `BYTEA` columns. Inspect `PgError` with `err.kind()` (`PgErrorKind`: `UniqueViolation`, `CheckViolation`, `ForeignKeyViolation`, `NotNullViolation`, `SerializationFailure`, `DeadlockDetected`, `InvalidTextRepresentation`, `Other(String)`), plus `table()`, `column()`, `schema()`, `constraint()`, and `datatype()`.
+- **Automatic OpenTelemetry spans (`trace=true` by default):** every `query`, `exec`, `execute`, `query_sql`, `exec_sql`, and `transaction` call opens an active span following the stable [OpenTelemetry Database / PostgreSQL semantic conventions (v1.33+)](https://opentelemetry.io/docs/specs/semconv/db/postgresql/). Span names use `db.query.summary` (e.g. `SELECT bookmarks`, `INSERT jobs`, `BEGIN`) when available, else `{op} {database}`, else `{op}` / `postgresql`. Emitted attributes: `db.system.name` (`"postgresql"`), `db.query.summary`, `db.collection.name`, `db.operation.name`, sanitized parameterized `db.query.text` (max 2048 chars), `db.namespace`, `server.address`, `server.port`, `db.response.returned_rows` on success, and `db.response.status_code` (SQLSTATE) + `error.type` on failure.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
 pub(all) struct Account {
-  id : Int
+  id : Int32
   email : String
   active : Bool
   bio : String? // SQL NULL decodes to None
+  avatar : @pg.Bytea?
   meta : @json.Json
 }
 
 pub async fn create_and_list_accounts(
   env : AppEnv,
   email : String,
-  ids : Array[Int],
+  ids : Array[Int32],
 ) -> Array[Account] raise Error {
-  let client = @pg.Client::connect_hyperdrive(env.db())
-  defer {
-    client.close()
-  }
+  @pg.Client::with_hyperdrive(env.db(), async (client) => {
+    // Runs BEGIN -> callback -> COMMIT (auto-ROLLBACK on any error; nested calls use SAVEPOINT)
+    client.transaction(async (tx) => {
+      let ins = @workers.SqlQuery::new()
+      let meta : @json.Json = { "source": "edge" }
+      ins <+
+        $|INSERT INTO accounts (email, active, bio, meta)
+        $|VALUES (\{email}, \{true}, \{(None : String?)}, \{meta})
+      let _ = tx.execute(ins)
+    }) catch {
+      @pg.PgError::_ as err if err.kind() is UniqueViolation => ()
+      err => raise err
+    }
 
-  // Runs BEGIN -> callback -> COMMIT (auto-ROLLBACK on any error)
-  client.transaction(async fn(tx) {
-    let ins = @workers.SqlQuery::new()
-    let meta : @json.Json = { "source": "edge" }
-    ins <+
-      $|INSERT INTO accounts (email, active, bio, meta)
-      $|VALUES (\{email}, \{true}, \{(None : String?)}, \{meta})
-    let _ = tx.exec(ins)
-  }) catch {
-    @pg.PgError::PgError(code="23505", ..) => () // duplicate key; connection stays reusable
-    err => raise err
-  }
-
-  let q = @workers.SqlQuery::new()
-  q <+
-    $|SELECT id, email, active, bio, meta
-    $|FROM accounts
-    $|WHERE id IN (\{q => q.write_in(ids)})
-    $|ORDER BY id
-  client.query(q).rows_as()
+    let q = @workers.SqlQuery::new()
+    q <+
+      $|SELECT id, email, active, bio, avatar, meta
+      $|FROM accounts
+      $|WHERE id IN (\{q => q.write_in(ids)})
+      $|ORDER BY id
+    client.query_as(q)
+  })
 }
 ```
 
-Never log or return `hd.connection_string()` or `hd.password()` in an HTTP response. For direct connections without Hyperdrive, use `@pg.Client::connect(host=..., user=..., password=..., database=...)` or `@pg.Client::connect_url("postgres://user:pass@host:5432/db?sslmode=require")`.
+Never log or return `hd.connection_string()` or `hd.password()` in an HTTP response. For direct connections without Hyperdrive, use `@pg.Client::with_url("postgres://user:pass@host:5432/db?sslmode=require", async (client) => { ... })` or `@pg.Client::connect(host=..., user=..., password=..., database=...)`.
 
 ## Artifacts
 
@@ -404,15 +404,16 @@ pub async fn read_readme(env : AppEnv, repo_name : String) -> @http.Response rai
 
 Official docs: [Analytics SQL binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/)
 
-Configure `ANALYTICS_SQL: bindings.analyticsSql()` and call `query_sql(sql, params?=)` or `query(q)`:
+Configure `ANALYTICS_SQL: bindings.analyticsSql()` and call `query_as(sql, params?=)`, `query_sql(sql, params?=)`, or `query(q)`:
 
 ```moonbit
-pub async fn recent_counts(env : AppEnv) -> Json raise Error {
-  let res = env.analytics_sql().query_sql("SELECT count() AS total FROM events")
-  {
-    "rows": res.rows,
-    "data": Json::array(res.data.map(@cf.js_to_json)),
-  }
+#derive(FromJson)
+pub(all) struct EventCount {
+  total : Int64
+}
+
+pub async fn recent_counts(env : AppEnv) -> Array[EventCount] raise Error {
+  env.analytics_sql().query_as("SELECT count() AS total FROM events")
 }
 ```
 

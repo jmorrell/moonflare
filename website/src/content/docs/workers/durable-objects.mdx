@@ -1,11 +1,11 @@
 ---
 title: Durable Objects
-description: Define stateful Durable Objects with synchronous SQLite (SqlQuery <+), SyncKvStorage, alarms, typed RPC, compiler-checked configure(cfg) retryable hints, and hibernatable WebSockets with lossless StructuredValue attachments in Moonflare.
+description: Define stateful Durable Objects with synchronous SQLite (SqlQuery <+), SyncKvStorage, AlarmQueue, DO-to-DO RPC via AppExports, hibernatable WebSockets, and Containers in Moonflare.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single-threaded instance addressed by name or ID that owns synchronous SQLite/KV storage and hibernatable WebSockets. Implement `@workers.DurableObject` on a `pub struct`, declare it under `exports` in `cloudflare.config.ts`, and call it via `AppExports::from(ctx)` with typed RPC:
+A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single-threaded instance addressed by name or ID that owns synchronous SQLite/KV storage and hibernatable WebSockets. Implement `@workers.DurableObject` on a `pub struct`, declare it under `exports` in `cloudflare.config.ts`, and call it via `AppExports::from(ctx)` with typed RPC.
 
 ## Defining a Durable Object
 
@@ -14,7 +14,7 @@ pub(open) trait DurableObject {
   async fn fetch(Self, @http.Request) -> @http.Response = _
   async fn alarm(Self) -> Unit = _
   async fn web_socket_message(Self, @http.WebSocket, @http.WebSocketMessage) -> Unit = _
-  async fn web_socket_close(Self, @http.WebSocket, Int, String, Bool) -> Unit = _
+  async fn web_socket_close(Self, @http.WebSocket, Int32, String, Bool) -> Unit = _
   async fn web_socket_error(Self, @http.WebSocket, String) -> Unit = _
   fn configure(DurableObjectConfig) -> Unit = _
 }
@@ -37,7 +37,7 @@ export default defineConfig({
   worker: {
     name: "my-worker",
     entrypoint: "./src/worker.mbt",
-    compatibilityDate: "2026-03-01",
+    compatibilityDate: "2026-04-07",
     exports: {
       UserVault: exports.durableObject({ storage: "sqlite" }),
     },
@@ -51,16 +51,31 @@ export default defineConfig({
 - `UserVaultNamespace::new_unique_id(jurisdiction?=)` is synchronous and raises `@cf.CfError` (identical to `@workers.CfError`).
 - `UserVaultStub` exposes unified `fetch(input : &@http.FetchInput, http_method?=, headers?=, body?=) -> @http.Response` (accepting `String`, `@http.Url`, or `@http.Request`) plus every eligible public, non-generic RPC method on `UserVault`.
 
+### Calling Durable Objects (Worker → DO and DO → DO)
+
 Call your Worker's own export through loopback [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports):
 
 ```moonbit
+// From a Worker fetch/queue/scheduled handler
 let stub = AppExports::from(ctx).user_vault().get_by_name(user_id)
 ```
+
+`DurableObjectContext` also implements `@workers.ExportsContext`, so one Durable Object can invoke another Durable Object (or `WorkerEntrypoint`) directly via `AppExports::from(self.ctx)` — no duplicate `env` binding required:
+
+```moonbit
+// From inside another Durable Object method
+pub async fn Room::notify_owner(self : Room, owner_id : String) -> Unit raise Error {
+  let vault = AppExports::from(self.ctx).user_vault().get_by_name(owner_id)
+  let _ = vault.get_bookmark("latest")
+}
+```
+
+When no `ctx` parameter is in scope, use `AppExports::ambient()` (or `@workers.DurableObjectNamespace::from_ambient_exports("UserVault")`).
 
 <details>
 <summary>Using Durable Objects without code generation</summary>
 
-Call `@workers.DurableObjectNamespace::from_exports(ctx, "UserVault") -> @workers.DurableObjectNamespace` for a same-worker export (or `@workers.durable_object(env, "USER_VAULT")` for cross-worker bindings and callers without an `ExecutionContext`), then use `get_by_name` / `get_by_id` / `new_unique_id`. `DurableObjectStub` exposes:
+Call `@workers.DurableObjectNamespace::from_exports(ctx, "UserVault") -> @workers.DurableObjectNamespace` (or `from_ambient_exports("UserVault")`, or `@workers.durable_object(env, "USER_VAULT")` for cross-worker bindings), then use `get_by_name` / `get_by_id` / `new_unique_id`. `DurableObjectStub` exposes:
 
 | Method | Signature |
 | :--- | :--- |
@@ -71,23 +86,34 @@ Call `@workers.DurableObjectNamespace::from_exports(ctx, "UserVault") -> @worker
 
 </details>
 
-`DurableObjectStub::fetch` accepts any `&@http.FetchInput` (`String`, `@http.Url`, or `@http.Request`) and returns a unified `@http.Response` (preserving method/headers/streaming body and `101` WebSocket upgrades when passing a `Request`, or overriding `http_method`/`headers`/`body` cleanly).
-
-### Retryable RPC methods
+### Retryable RPC methods & `retry_do_rpc`
 
 Cloudflare's `retryable` helper from `"cloudflare:durable-objects"` marks idempotent Durable Object RPC methods as safe to re-run after a transient disconnect:
 
 ```moonbit
 pub impl @workers.DurableObject for UserVault with configure(cfg) {
-  cfg.retryable(UserVault::get_bookmark)
-  cfg.retryable(UserVault::find_bookmarks_by_ids)
-  cfg.retryable((s : UserVault) => s.search_bookmarks())
+  cfg
+  ..retryable(UserVault::get_bookmark)
+  ..retryable((UserVault::find_bookmarks_by_ids, (s : UserVault) => s.search_bookmarks()))
+  ..retryable((s : UserVault, id : String) => s.get_note(id))
+  ..retryable_fetch()
+  .retryable_alarm()
 }
 ```
 
-Pass a single method reference (`cfg.retryable(Counter::get_count)`), a tuple (`cfg.retryable((Counter::get_count, Counter::get_stats))`), or cascade calls with `..` (`cfg..retryable(Counter::get_count)..retryable_fetch()..retryable_alarm()`). For methods with optional labelled arguments (which MoonBit requires applying directly), wrap the call in a typed arrow function such as `(s : UserVault) => s.search_bookmarks()`.
+Pass a single method reference (`cfg.retryable(Counter::get_count)`), a tuple (`cfg.retryable((Counter::get_count, Counter::get_stats))`), or cascade calls with `..` (using `.` on the final call). Wrap methods with optional labelled arguments or multi-parameter lambdas in a typed arrow function such as `(s : UserVault) => s.search_bookmarks()` or `(s : UserVault, id : String) => s.get_note(id)`.
 
-`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually inside a `raise Error` function, match `@cf.CfError::_ as err if err.is_retryable() && !err.is_overloaded()` — Moonflare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
+`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured.
+
+For manual client-side retries of idempotent RPC or `fetch` calls, use `@workers.retry_do_rpc`:
+
+```moonbit
+let item = @workers.retry_do_rpc(max_attempts=3, base_delay_ms=25, async fn() {
+  vault.get_bookmark(bookmark_id)
+})
+```
+
+`retry_do_rpc` retries with exponential backoff **only** when the call raises `@cf.CfError` where `err.is_retryable() && !err.is_overloaded()` — avoiding retry storms against overloaded objects. When handling errors manually, match `@cf.CfError::_ as err if err.is_retryable() && !err.is_overloaded()`. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
 
 ## Storage
 
@@ -99,11 +125,11 @@ Durable Object storage KV is scoped to one Durable Object and is unrelated to [W
 
 SQLite-backed Durable Objects (`storage: "sqlite"`) expose [`ctx.storage.sql`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). Prefer `@workers.SqlQuery` (re-exported from `@cf.SqlQuery`) with MoonBit `<+` interpolation over manual parameter arrays:
 
-- Every `\{expr}` emits a `?` placeholder and pushes `expr.to_sql_value()` (`ToSqlValue` supports `String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, and `Option[T]` → `NULL`).
+- Every `\{expr}` emits a `?` placeholder and pushes `expr.to_sql_value()` (`ToSqlValue` supports `String`, `StringView`, `Int32`, `Int64`, `UInt32`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, `SafeInt64`, and `Option[T]` → `NULL`).
 - `write_in(array)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, eliminating empty `IN ()` syntax errors.
-- Append optional dynamic `WHERE` clauses directly onto `q` with `if status is Some(st) { q <+ " AND status = \{st}" }` (or combine separately-built fragments with `SqlQuery::append(other)`). Never interpolate `\{expr}` inside SQL single quotes (`'%\{term}%'`); both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` catch it.
-- `one_as()` and `rows_as()` use unified row decoding (`@cf.decode_sql_row`), so SQLite `NULL` columns (including nested objects) map cleanly to `None`, exact safe-integer JS numbers decode into `Int64`/`UInt64`, and `0`/`1` integers decode into `Bool`.
-- `SqlValue::Int(Int64)` validates the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), raising `CfError` rather than silently rounding unsafe 64-bit integers. Use `@cf.SafeInt64` for structs that bridge safe JS numbers and string-encoded 64-bit IDs, and store snowflakes exceeding `2^53 - 1` as `TEXT`.
+- Append optional dynamic `WHERE` clauses directly onto `q` with `if status is Some(st) { q <+ " AND status = \{st}" }`. Never interpolate `\{expr}` inside SQL single quotes (`'%\{term}%'`); both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` catch it.
+- `query_as`, `first_as`, `one_as`, and `rows_as` use unified row decoding (`@cf.decode_sql_row`), mapping SQLite `NULL` columns cleanly to `None`, exact safe-integer JS numbers to `Int64`, and `0`/`1` integers to `Bool`.
+- `SqlValue::Int(Int64)` validates the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), raising `CfError` rather than silently rounding unsafe 64-bit integers. Use `@cf.SafeInt64` or store snowflakes exceeding `2^53 - 1` as `TEXT`.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
@@ -113,7 +139,7 @@ pub(all) struct StoredBookmark {
   title : String
   status : String
   excerpt : String? // SQL NULL decodes to None automatically
-  starred : Int     // SQLite INTEGER 0/1
+  starred : Int32   // SQLite INTEGER 0/1
   updated_at : Int64
 }
 
@@ -127,26 +153,13 @@ pub fn UserVault::find_bookmarks_by_ids(
     $|FROM bookmarks
     $|WHERE id IN (\{q => q.write_in(ids)})
     $|ORDER BY updated_at DESC
-  self.ctx.storage.sql.exec_query(q).rows_as()
+  self.ctx.storage.sql.query_as(q)
 }
 
-pub fn UserVault::search_bookmarks(
-  self : UserVault,
-  status? : String,
-  query_text? : String,
-) -> Array[StoredBookmark] raise Error {
+pub fn UserVault::count_bookmarks(self : UserVault) -> Int32 raise @cf.CfError {
   let q = @cf.SqlQuery::new()
-  q <+ "SELECT id, url, title, status, excerpt, starred, updated_at FROM bookmarks WHERE 1 = 1"
-  if status is Some(st) {
-    q <+ " AND status = \{st}"
-  }
-  if query_text is Some(term) && term.length() > 0 {
-    // Bind "%term%" as a parameter — never put \{term} inside SQL string quotes
-    let pattern = "%\{term}%"
-    q <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
-  }
-  q <+ " ORDER BY updated_at DESC LIMIT \{25}"
-  self.ctx.storage.sql.exec_query(q).rows_as()
+  q <+ "SELECT COUNT(*) FROM bookmarks"
+  self.ctx.storage.sql.scalar_int(q).unwrap_or(0)
 }
 ```
 
@@ -154,101 +167,166 @@ pub fn UserVault::search_bookmarks(
 
 | Method | Signature | Notes |
 | :--- | :--- | :--- |
-| `exec_query` | `(Self, @cf.SqlQuery) -> SqlStorageResult raise @cf.CfError` | Parameterized `<+` query returning JSON rows + `one_as` / `rows_as` |
-| `exec_query_raw` | `(Self, @cf.SqlQuery) -> SqlStorageRawResult raise @cf.CfError` | Parameterized `<+` query returning typed `Array[Array[@cf.SqlValue]]` |
-| `exec_params` | `(Self, String, Array[&@cf.ToSqlValue]) -> SqlStorageRawResult raise @cf.CfError` | Heterogeneous `?` bind array (`["library", 42, true, (None : String?)]`) |
+| `query_as` / `first_as` | `[T : @json.FromJson] (Self, @cf.SqlQuery) -> Array[T] / T? raise` | Shorthand for `exec_query(q).rows_as()` / `one_as()` |
+| `scalar_int` / `scalar_int64` / `scalar_text` | `(Self, @cf.SqlQuery) -> Int32? / Int64? / String? raise @cf.CfError` | Typed single-column scalar reads |
+| `exec_query` / `run_query` | `(Self, @cf.SqlQuery) -> SqlStorageResult raise @cf.CfError` | Parameterized `<+` query returning JSON rows + `one_as` / `rows_as` |
+| `exec_query_raw` | `(Self, @cf.SqlQuery) -> SqlStorageRawResult raise @cf.CfError` | Parameterized `<+` query returning `Array[Array[@cf.SqlValue]]` |
+| `exec_params` | `(Self, String, Array[&@cf.ToSqlValue]) -> SqlStorageRawResult raise @cf.CfError` | Heterogeneous `?` bind array |
 | `exec` / `exec_raw` | `(Self, String, params?=...)` | Direct SQL strings (e.g. DDL migrations) |
 | `database_size` | `(Self) -> Int64 raise @cf.CfError` | SQLite database size in bytes |
 
-### Transactions and schema migrations (`transaction_sync` + `SyncKvStorage`)
+### Transactions and schema migrations (`migrate_sql` + `transaction_sync`)
 
-`DurableObjectStorage::transaction_sync` runs a synchronous callback atomically over `storage.sql` and `storage.kv`. If the callback raises, both SQLite and `storage.kv` writes roll back:
+`DurableObjectStorage::migrate_sql` runs versioned SQL migrations atomically inside `transaction_sync`, storing the applied version under `version_key` (default `"schema_version"`):
 
 ```moonbit
 pub fn UserVault::init(
   ctx : @workers.DurableObjectContext,
   env : AppEnv,
 ) -> UserVault raise Error {
-  ctx.storage.transaction_sync(() => {
-    let version : Int = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
-    if version < 1 {
-      let schema =
-        #| CREATE TABLE IF NOT EXISTS bookmarks (
-        #|   id TEXT PRIMARY KEY NOT NULL,
-        #|   url TEXT UNIQUE NOT NULL,
-        #|   title TEXT NOT NULL,
-        #|   status TEXT NOT NULL DEFAULT 'inbox',
-        #|   excerpt TEXT,
-        #|   starred INTEGER NOT NULL DEFAULT 0,
-        #|   updated_at INTEGER NOT NULL
-        #| )
-      let _ = ctx.storage.sql.exec(schema)
-      ctx.storage.kv.put_value("schema_version", 1)
-    }
-  })
+  let _ = ctx.storage.migrate_sql([
+    (
+      1,
+      #| CREATE TABLE IF NOT EXISTS bookmarks (
+      #|   id TEXT PRIMARY KEY NOT NULL,
+      #|   url TEXT UNIQUE NOT NULL,
+      #|   title TEXT NOT NULL,
+      #|   status TEXT NOT NULL DEFAULT 'inbox',
+      #|   excerpt TEXT,
+      #|   starred INTEGER NOT NULL DEFAULT 0,
+      #|   updated_at INTEGER NOT NULL
+      #| )
+      ,
+    ),
+  ])
+  ctx.set_websocket_auto_response("ping", "pong")
   { ctx, env }
 }
 ```
 
-`SyncKvStorage` (`ctx.storage.kv`) also provides `get_bytes` / `put_bytes`, `get_structured` / `put_structured`, `get` / `put`, `get_as` / `put_value`, `delete`, and `list(prefix?=, start?=, start_after?=, end?=, reverse?=, limit?=)`.
+Use `ctx.storage.transaction_sync(() => { ... })` directly for atomic multi-step reads and writes across `storage.sql` and `storage.kv` (use arrow closure syntax `() => { ... }` to avoid warning `W0027`). If the closure raises, both SQLite and `storage.kv` writes roll back.
 
-### Asynchronous KV storage
+`SyncKvStorage` (`ctx.storage.kv`) provides: `get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `delete_many(keys)`, `list(...)`, and `list_as(prefix?=, start?=, start_after?=, end?=, reverse?=, limit?=)`.
 
-`DurableObjectStorage` also provides async key-value methods (`get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `list`) for both KV-backed and SQLite-backed Durable Objects.
+To wipe all storage in a Durable Object (for example, account deletion), call `ctx.storage.delete_all()` **outside** `transaction_sync` (enforced by lint `no-delete-all-in-tx`).
 
-### Concurrency and `block_concurrency_while`
+### Concurrency: Reserve → External `await` → Confirm/Outbox
 
-Cloudflare protects consecutive storage operations with input gates, while external I/O such as `fetch()` or R2 reads can interleave concurrent requests. On SQLite-backed Durable Objects, `ctx.storage.sql` and `ctx.storage.kv` are synchronous — seed local state directly inside `ctx.storage.transaction_sync` without `async fn` or `block_concurrency_while`.
+:::caution[External `await`s open input gates]
+Cloudflare protects consecutive synchronous storage calls with input gates, **but any external `await` (DO RPC, R2, D1, AI, or `fetch()`) re-opens the input gate** so other requests can interleave while you wait. Never wrap external I/O in `block_concurrency_while` on hot paths (flagged by lint `do-block-concurrency-in-hot-path`) — that stalls every caller behind one slow upstream request.
+:::
 
-The generated wrapper already runs `init` under `block_concurrency_while`, so reserve explicit `self.ctx.block_concurrency_while` calls for critical sections **outside `init`** that perform real async I/O:
+Use the canonical three-phase **Reserve/CAS → External `await` → Re-validate/Confirm/Outbox** pattern:
 
 ```moonbit
-pub async fn UserVault::refresh_defaults(
+pub async fn UserVault::sync_remote_profile(
   self : UserVault,
-) -> String raise Error {
-  self.ctx.block_concurrency_while(async fn() {
-    let resp = @http.fetch("https://config.example.com/defaults.json")
-    if !resp.ok() {
-      fail("failed to load defaults: HTTP \{resp.status}")
+  expected_version : Int32,
+  url : String,
+) -> Unit raise Error {
+  // Phase 1: Reserve / compare-and-swap atomically (sync, no await)
+  let claim_token = self.ctx.storage.transaction_sync(() => {
+    let cur : Int32 = self.ctx.storage.kv.get_as("profile_version").unwrap_or(0)
+    if cur != expected_version {
+      fail("version conflict")
     }
-    let defaults = resp.read_text()
-    self.ctx.storage.kv.put_value("defaults", defaults)
-    defaults
+    let token = @cf.crypto().random_uuid()
+    self.ctx.storage.kv.put_value("sync_in_flight", token)
+    token
+  })
+
+  // Phase 2: External await (outside transaction_sync and block_concurrency_while)
+  let resp = @http.fetch(url)
+  if !resp.ok() {
+    fail("upstream failed: HTTP \{resp.status}")
+  }
+  let profile_json = resp.read_text()
+
+  // Phase 3: Re-validate claim, commit result, and enqueue outbox work atomically
+  self.ctx.storage.transaction_sync(() => {
+    if self.ctx.storage.kv.get_as("sync_in_flight") != Some(claim_token) {
+      fail("claim superseded")
+    }
+    self.ctx.storage.kv.put_value("profile_json", profile_json)
+    self.ctx.storage.kv.put_value("profile_version", expected_version + 1)
+    let _ = self.ctx.storage.kv.delete("sync_in_flight")
   })
 }
 ```
 
-## Alarms
+For initialization, `init(ctx, env)` already executes inside `block_concurrency_while`.
 
-[Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) run the `alarm` hook at a scheduled epoch-millisecond timestamp (`set_alarm`, `get_alarm`, `delete_alarm`):
+## Alarms & `AlarmQueue`
+
+[Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) invoke `alarm()` at a scheduled epoch-millisecond timestamp. **Do not** call `delete_alarm()` inside `alarm()` after doing work — Cloudflare automatically clears the alarm when `alarm()` returns cleanly (flagged by lint `do-alarm-ack-before-work`).
+
+Inspect retry state with `self.ctx.alarm_info()` (`AlarmInfo { retry_count, is_retry }`), and schedule the earliest pending due time without clobbering an earlier alarm using `self.ctx.storage.set_alarm_if_earlier(ts_ms)`.
 
 ```moonbit
 pub impl @workers.DurableObject for UserVault with alarm(self) {
-  let q = @cf.SqlQuery::new()
-  q <+ "SELECT bookmark_id FROM pending_index_sync ORDER BY queued_at ASC LIMIT \{20}"
-  let raw = self.ctx.storage.sql.exec_query_raw(q)
-  let ids : Array[String] = []
-  for row in raw.rows {
-    match row.get(0) {
-      Some(Text(id)) => ids.push(id)
-      _ => ()
-    }
-  }
-  if ids.length() == 0 {
-    self.ctx.storage.delete_alarm()
+  let info = self.ctx.alarm_info()
+  if info is Some(i) && i.retry_count >= 5 {
+    @workers.log_error("alarm.max_retries", data={ "retry_count": i.retry_count })
     return
   }
-  let queue = self.env.index_queue()
-  let _ = queue.send_batch_values(ids)
+  let q = @cf.SqlQuery::new()
+  q <+ "SELECT bookmark_id FROM pending_index_sync ORDER BY queued_at ASC LIMIT \{20}"
+  let ids : Array[String] = self.ctx.storage.sql.query_as(q)
+  if ids.length() == 0 {
+    return
+  }
+  let _ = self.env.index_queue().send_batch_values(ids)
   let clear_q = @cf.SqlQuery::new()
   clear_q <+ "DELETE FROM pending_index_sync WHERE bookmark_id IN (\{q => q.write_in(ids)})"
   let _ = self.ctx.storage.sql.exec_query(clear_q)
 }
 ```
 
+### Multiplexing tasks with `AlarmQueue`
+
+Each Durable Object has one platform alarm slot. `@workers.AlarmQueue` multiplexes many keyed tasks onto a private `_mf_alarm_queue` SQLite table (versioned under `_mf_alarm_queue_version` so it never collides with your `"schema_version"`):
+
+```moonbit
+pub async fn UserVault::enqueue_reindex(
+  self : UserVault,
+  bookmark_id : String,
+) -> Unit raise Error {
+  let aq = @workers.AlarmQueue::new(self.ctx)
+  self.ctx.storage.transaction_sync(() => {
+    aq.schedule_sync(
+      key="reindex:" + bookmark_id,
+      kind="reindex",
+      due_at_ms=@workers.now_ms() + 5_000L,
+      payload={ "bookmark_id": bookmark_id },
+    )
+  })
+  aq.arm()
+}
+
+pub impl @workers.DurableObject for UserVault with alarm(self) {
+  let aq = @workers.AlarmQueue::new(self.ctx)
+  let _ = aq.drain(limit=20, max_attempts=5, lease_ms=30_000L, async fn(task) {
+    match task.kind {
+      "reindex" => {
+        let _ = self.env.index_queue().send_json(task.payload)
+        Done
+      }
+      _ => DeadLetter
+    }
+  })
+}
+```
+
+`AlarmQueue` also exposes `cancel_sync(key)` and returns `Done | Retry(delay_ms~) | DeadLetter` dispositions from `drain`.
+
 ## Hibernatable WebSockets
 
-WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory, waking `web_socket_message`, `web_socket_close`, and `web_socket_error` when frames arrive. Because `DurableObject::fetch` takes `@http.Request` and returns `@http.Response`, WebSocket upgrades require zero adapter types:
+WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory, waking `web_socket_message`, `web_socket_close`, and `web_socket_error` when frames arrive.
+
+- Register `self.ctx.set_websocket_auto_response("ping", "pong")` in `init()` so auto-responses survive hibernation without redundant calls per upgrade (lint: `no-set-ws-auto-response-in-fetch`).
+- Always call `self.ctx.accept_websocket(server, tags=...)` — never `server.accept()` inside a DO (lint: `no-ws-accept-in-do`).
+- Always respond to close frames with `ws.acknowledge_close(code~, reason~)` or `ws.close(code~, reason~)` in `web_socket_close` (lint: `do-ws-close-missing-reply`).
+- `WebSocket` implements `Eq`, so you can pass `exclude?=ws` to `ctx.broadcast_text`, `ctx.broadcast_json`, and `ctx.broadcast_value`.
 
 ```moonbit
 pub impl @workers.DurableObject for UserVault with fetch(self, req) {
@@ -262,8 +340,6 @@ pub impl @workers.DurableObject for UserVault with fetch(self, req) {
   let device_id = req.query("device").unwrap_or("web")
   let (client, server) = @http.WebSocketPair::new()
   self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
-  self.ctx.set_websocket_auto_response("ping", "pong")
-  // Lossless StructuredValue attachment preserves Date, Bytes, Map, Set across hibernation
   server.serialize_attachment_structured(
     Object({
       "device_id": String(device_id),
@@ -275,50 +351,91 @@ pub impl @workers.DurableObject for UserVault with fetch(self, req) {
 
 pub impl @workers.DurableObject for UserVault with web_socket_message(self, ws, message) {
   let device_id = match (ws.deserialize_attachment_structured() catch { _ => None }) {
-    Some(Object(m)) =>
-      match m.get("device_id") {
-        Some(String(id)) => id
-        _ => "unknown"
-      }
-    _ => "unknown"
+    Some(att) => att.get_string("device_id").unwrap_or("unknown")
+    None => "unknown"
   }
   match message {
-    Text(text) =>
-      for peer in self.ctx.get_websockets(tag="sync") {
-        peer.send_text("\{device_id}: \{text}") catch { _ => () }
-      }
+    Text(text) => {
+      let _ = self.ctx.broadcast_value(
+        { "device": device_id, "text": text },
+        tag="sync",
+        exclude=ws,
+      )
+    }
     Binary(bytes) =>
       for peer in self.ctx.get_websockets(tag="sync") {
-        peer.send_bytes(bytes) catch { _ => () }
+        if peer != ws {
+          peer.send_bytes(bytes) catch { _ => () }
+        }
       }
   }
 }
-```
 
-WebSocket hibernation methods on `DurableObjectContext` (`accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response`) and all `@http.WebSocket` / `@http.WebSocketPair` methods are synchronous, matching `workerd`.
-
-`WebSocket` supports three attachment encodings across hibernation:
-
-- **JSON:** `serialize_attachment`, `serialize_attachment_value`, `deserialize_attachment`, `deserialize_attachment_as`
-- **Structured clone (lossless):** `serialize_attachment_structured`, `deserialize_attachment_structured`
-- **Raw JS:** `serialize_attachment_js`, `deserialize_attachment_js`
-
-### Forwarding WebSocket upgrades from an outer Worker
-
-Forward the full `@http.Request` directly to the Durable Object with `DurableObjectStub::fetch` (`&@http.FetchInput`):
-
-```moonbit
-pub async fn forward_sync_socket(
-  req : @http.Request,
-  ctx : @workers.ExecutionContext,
-  user_id : String,
-) -> @http.Response raise Error {
-  let stub = @workers.DurableObjectNamespace::from_exports(ctx, "UserVault").get_by_name(user_id)
-  stub.fetch(req.with_pathname("/ws"))
+pub impl @workers.DurableObject for UserVault with web_socket_close(
+  _self,
+  ws,
+  code,
+  reason,
+  _was_clean,
+) {
+  ws.acknowledge_close(code~, reason~)
 }
 ```
 
-See the full runnable `UserVault` recipe in the [Cookbook](/moonflare/cookbook/#6-durable-objects-sync-kv-sqlite-typed-rpc--retryable-methods).
+`StructuredValue` provides typed getters (`get`, `get_string`, `get_number`, `get_int64`, `get_bool`, `get_bytes`, `get_date`) plus converters (`as_string`, `as_number`, `as_bool`, `as_bytes`, `as_array`, `as_object`, `to_json`, `from_json`).
+
+## Sharding, Throughput & What Belongs Outside a DO
+
+Each Durable Object instance is single-threaded and handles roughly **~1,000 simple requests/second** (lower under heavy SQLite writes or outbound latency).
+
+- **Shard by natural isolation boundary:** tenant ID, user ID, room ID, document ID, or session ID. Never route all traffic through a single `"global"`, `"default"`, `"singleton"`, or `"main"` object (flagged by lint `do-global-singleton`).
+- **Keep stateless work outside the DO:** authenticate JWTs, serve static/R2 assets, run rate-limit pre-checks, fan out read-only queries to D1/KV/Cache, and call AI/external APIs from the outer Worker before invoking the DO.
+- **Avoid `wait_until` inside DOs:** background promises do not survive eviction (lint: `no-wait-until-in-do`). Persist work in SQLite/KV and drive it with `AlarmQueue` or Cloudflare Queues.
+
+## Containers
+
+Attach a [Cloudflare Container](https://developers.cloudflare.com/containers/) to a Durable Object export using `defineContainer` in `cloudflare.config.ts`:
+
+```ts
+import { defineConfig, defineContainer, exports } from "cf/config";
+
+const sandbox = defineContainer({
+  image: "./Dockerfile",
+  instanceType: "basic",
+  maxInstances: 10,
+});
+
+export default defineConfig({
+  worker: {
+    name: "sandbox-worker",
+    entrypoint: "./src/worker.mbt",
+    compatibilityDate: "2026-04-07",
+    exports: {
+      Sandbox: exports.durableObject({
+        storage: "sqlite",
+        containers: { sandbox },
+      }),
+    },
+  },
+});
+```
+
+Inside the Durable Object, call `self.ctx.container()` to obtain `@cf.Container?`:
+
+```moonbit
+pub async fn Sandbox::run_port(self : Sandbox, req : @http.Request) -> @http.Response raise Error {
+  match self.ctx.container() {
+    None => @http.Response::error("Container unavailable", status=503)
+    Some(container) => {
+      if !container.running() {
+        container.start()
+      }
+      let port = container.get_tcp_port(8080)
+      @http.fetch_via(port, req)
+    }
+  }
+}
+```
 
 ## Next steps
 
@@ -335,7 +452,7 @@ See the full runnable `UserVault` recipe in the [Cookbook](/moonflare/cookbook/#
   />
   <LinkCard
     title="Package & Namespace Reference"
-    description="Generated <DO>Namespace, <DO>Stub, and @workers trait reference."
+    description="Generated <DO>Namespace, <DO>Stub, AlarmQueue, and @workers trait reference."
     href="/moonflare/reference/packages/"
   />
 </CardGrid>

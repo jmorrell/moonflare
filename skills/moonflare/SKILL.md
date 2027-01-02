@@ -1,52 +1,82 @@
 ---
 name: moonflare
-description: Write, build, lint, and test Cloudflare Workers in MoonBit with Moonflare (`--target js`, Vite plugin, typed `AppEnv`/`AppExports` codegen, `@workers`/`@http`/`@router`/`@cf`, `SqlQuery <+`, `Html <+`, and Miniflare 5).
+description: Write, build, lint, and test Cloudflare Workers in MoonBit with Moonflare (`--target js`, Vite plugin, typed `AppEnv`/`AppExports` codegen, `@workers`/`@http`/`@router`/`@pg`/`@cf`, `SqlQuery <+`, `Html <+`, and Miniflare 5).
 ---
 
 # Moonflare
 
-Moonflare compiles Cloudflare Workers in **idiomatic MoonBit 1.0 targeting JavaScript on V8 (`--target js`)** directly against native Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, `URL`, bindings). There is no Wasm Worker target and no JSON host-shim envelope.
-
-For pure-compute Wasm kernels, compile the kernel separately as a standalone Wasm module imported into your JS Worker or behind a Service Binding.
+Moonflare compiles Cloudflare Workers in **idiomatic MoonBit 1.0 targeting JavaScript on V8 (`--target js`)** directly against native Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, `URL`, bindings).
 
 ## Package Map (5 Core Packages)
 
 | Alias | Import path | Purpose |
 | --- | --- | --- |
-| `@workers` | `jmorrell/moonflare/workers` | `cloudflare:workers`: `Env`, `ExecutionContext`, `fetch`/`scheduled`/`queue`/`tail`/`email` handlers, `DurableObject` (+ SQLite, `SyncKvStorage`, WS hibernation, `DurableObjectConfig::retryable`), `WorkerEntrypoint`, `WorkflowEntrypoint` (+ `NonRetryableError`), `PipelineTransformationEntrypoint`, `connect_tcp` (+ `start_tls`), `tracing`, `cache`, `wait_until`, `exports` |
-| `@http` | `jmorrell/moonflare/http` | `Request`, `Response`, `HttpError`, `Headers`, `&ToHeaders`, `&FetchInput`, `fetch(&FetchInput)`, `Html <+`, `Url`, `Method`, `Cors`, `FormData`, `TypedKey`, `ReadableStream`, `WebSocket`/`WebSocketPair` (zero dep on `@workers`) |
+| `@workers` | `jmorrell/moonflare/workers` | `cloudflare:workers`: `Env`, `ExecutionContext`, `fetch`/`scheduled`/`queue`/`tail`/`email` handlers, `DurableObject` (+ SQLite, `SyncKvStorage`, `AlarmQueue`, `AlarmInfo`, WS hibernation, `broadcast_value`, `retry_do_rpc`, `migrate_sql`, `configure(cfg)`), `WorkerEntrypoint`, `WorkflowEntrypoint` (+ `NonRetryableError`), `PipelineTransformationEntrypoint`, `connect_tcp` (+ `start_tls`), `tracing`, `cache`, `wait_until`, `exports`, codecs (`encode_hex`, `decode_hex`, `encode_base64url`, `decode_base64url`, `parse_int64`, `Utf8StreamDecoder`, `SafeInt64`) |
+| `@http` | `jmorrell/moonflare/http` | `Request` (`json_or_400`, `bearer_token`, `param_required`, `require_local`, `query_int(min?, max?)`, `query_int64`), `Response` (`clone`, `sse(on_error?=)`), `HttpError` (`json`, `json_value`), `Headers`, `&ToHeaders`, `&FetchInput`, `fetch(&FetchInput)`, `fetch_via`, `cache_match`/`cache_put`, `serve_r2`, `decode_json_bytes`, `SetCookie::clear`, `percent_encode`/`percent_decode`, `Html <+` (`append`, `attr_if`), `SseWriter` (`send_json`, `send_value`), `Url`, `Method`, `Cors`, `FormData`, `TypedKey`, `ReadableStream`, `WebSocket` (`Eq`, `acknowledge_close`)/`WebSocketPair` |
 | `@router` | `jmorrell/moonflare/router` | Optional HTTP router (`:params`, `*wildcards`, `mount`, `use_middleware`, `use_at`, `head` + auto `HEAD` fallback on `GET`, `HttpError` conversion, `TypedKey` locals, OTel route tracing) |
-| `@pg` | `jmorrell/moonflare/pg` | Pure-MoonBit PostgreSQL v3 wire-protocol client (`connect_hyperdrive`, `connect`, `connect_url`, `SCRAM-SHA-256`/`MD5`/`Cleartext`, `SqlQuery <+` `?`→`$1`, `rows_as`/`first_as`, `transaction`, auto OTel DB spans: stable semconv `db.system.name`, `db.query.summary`, `db.collection.name`, `db.operation.name`, `db.query.text`, `db.namespace`, `db.response.status_code`, `error.type`, `server.address`, `server.port`; `SpanKind` omitted until `workerd` exposes it on `Tracing`) |
-| `@cf` | `jmorrell/moonflare/cf` | Direct V8 bindings re-exported from `jmorrell/cf_sys`: KV, D1, R2, Queue, AI, Vectorize, Hyperdrive, Workflow, Images, RateLimit, option structs, `SqlQuery`, `CfError`, `StructuredValue` |
+| `@pg` | `jmorrell/moonflare/pg` | Pure-MoonBit PostgreSQL v3 wire-protocol client (`with_hyperdrive`, `with_url`, `connect_hyperdrive`, `connect`, `connect_url`, `SCRAM-SHA-256`/`MD5`/`Cleartext`, `SqlQuery <+` `?`→`$1` & empty `write_in([])`→`= ANY('{}')`, `query_as`/`first_as`/`one_as`/`execute`, `Bytea`, `PgError::kind()`, `transaction`, `close noraise`, auto OTel DB spans) |
+| `@cf` | `jmorrell/moonflare/cf` | Direct V8 bindings re-exported from `jmorrell/cf_sys`: KV, D1 (+ `D1DatabaseSession` `SqlQuery`), R2 (`R2Range`, `R2Include`, `R2Conditional::from_if_none_match`, `size_i64`), Queue, AI (`run_stream`), Vectorize (`metadata_as`), Hyperdrive, Workflow, Images, RateLimit, WebCrypto (`&BufferSource`, `Crypto::random_bytes`, `Pbkdf2Params`, `AesGcmParams`, `HkdfParams`), `SqlQuery`, `CfError`, `StructuredValue` (typed getters), `SafeInt64`, `Utf8StreamDecoder` |
 
-Unit tests can also import `jmorrell/moonflare/testing` (`TestEnv`). Add `"moonbitlang/core/json"` to `src/moon.pkg` whenever you call `@json.from_json`.
+Unit tests can also import `jmorrell/moonflare/testing` (`TestEnv`, `test_request`, `test_json_request`, `test_email`). Add `"moonbitlang/core/json"` to `src/moon.pkg` whenever you call `@json.from_json`.
 
 ## Signature Lookup (Do Not Guess APIs)
 
-Read the generated `.mbti` interface files before using an unfamiliar method or option struct:
+Read the generated `.mbti` interface files before using an unfamiliar method or option struct.
 
-- `node_modules/moonflare/packages/http/pkg.generated.mbti`
-- `node_modules/moonflare/packages/workers/pkg.generated.mbti`
-- `node_modules/moonflare/packages/router/pkg.generated.mbti`
-- `node_modules/moonflare/packages/pg/pkg.generated.mbti`
-- `node_modules/moonflare/packages/cf/pkg.generated.mbti`
-- `node_modules/moonflare/packages/cf_sys/pkg.generated.mbti` (or `node_modules/@cf_sys` / repo `packages/cf_sys/pkg.generated.mbti`)
+**Inside a Worker project (npm install):**
+- `node_modules/moonflare/packages/moonflare/http/pkg.generated.mbti`
+- `node_modules/moonflare/packages/moonflare/workers/pkg.generated.mbti`
+- `node_modules/moonflare/packages/moonflare/router/pkg.generated.mbti`
+- `node_modules/moonflare/packages/moonflare/pg/pkg.generated.mbti`
+- `node_modules/moonflare/packages/moonflare/cf/pkg.generated.mbti`
+- `node_modules/moonflare/packages/cf_sys/pkg.generated.mbti` (or `.mooncakes/jmorrell/cf_sys/pkg.generated.mbti`)
+
+**Inside a local Moonflare checkout / workspace:**
+- `packages/moonflare/http/pkg.generated.mbti`
+- `packages/moonflare/workers/pkg.generated.mbti`
+- `packages/moonflare/router/pkg.generated.mbti`
+- `packages/moonflare/pg/pkg.generated.mbti`
+- `packages/moonflare/cf/pkg.generated.mbti`
+- `packages/cf_sys/pkg.generated.mbti`
 
 Note: raw `fetch_request` exists only on low-level `cf_sys` — always use `@http.fetch(&FetchInput)` and `stub.fetch(&FetchInput)` in Worker code.
 
 ## `cloudflare.config.ts`, `AppEnv`, and `AppExports`
 
 1. Always inspect `src/moonflare.generated.mbt` first — it is auto-generated from `cloudflare.config.ts` and discovered DOs / `WorkerEntrypoint` structs.
-2. Prefer typed `AppEnv` accessors (`env.kv()`, `env.db()`, `env.greeting()`, `env.my_do()`) and typed RPC stubs (`stub.method(...)`, `client.method(...)`) over untyped `::from_env(env, "NAME")` or `stub.rpc("...", args=[...])`.
-3. Prefer `AppExports::from(ctx)` (wrapping `ctx.exports`) for loopback calls to local Durable Objects and `WorkerEntrypoint` classes (`exports.durableObject`, `exports.worker`).
-4. Point `cloudflare.config.ts` `entrypoint` directly at `./src/worker.mbt` for normal Workers. Use a thin `entry.mjs` re-exporting named classes only when static export analysis is required (`ctx.exports`, `WorkflowEntrypoint`, or silencing Vitest's `guessWorkerExports` warning).
-5. In `src/moon.pkg`, import every package referenced in `src/moonflare.generated.mbt` (`workers`, `http`, `cf`, plus `core/json` when RPC marshaling uses `@json.from_json`).
+2. Prefer typed `AppEnv` accessors (`env.kv()`, `env.db()`, `env.greeting()`, `env.my_do()`) and typed RPC stubs (`stub.method(...)`, `client.method(...)`) over untyped `::from_env(env, "NAME")` or `stub.rpc("...", args=[...])`. Static `bindings.text("...")` accessors are infallible (`-> String`), and `bindings.json(...)` emits both `foo()` and `foo_as()`.
+3. Prefer `AppExports::from(ctx)` (or `AppExports::from(self.ctx)` inside a DO — `DurableObjectContext` implements `ExportsContext`) for loopback calls to local Durable Objects and `WorkerEntrypoint` classes (`exports.durableObject`, `exports.worker`). `AppExports::ambient()` reads ambient `ctx.exports` when no context argument is in scope.
+4. Enable logs and traces in `cloudflare.config.ts`:
+
+```ts
+worker: {
+  name: "my-worker",
+  entrypoint: "./src/worker.mbt",
+  compatibilityDate: "2026-04-07",
+  observability: {
+    enabled: true,
+    logs: { enabled: true },
+    traces: { enabled: true },
+  },
+  // ...
+}
+```
+
+5. Point `cloudflare.config.ts` `entrypoint` directly at `./src/worker.mbt` for normal Workers. Use a thin `entry.mjs` re-exporting named classes only when static export analysis is required (`ctx.exports`, `WorkflowEntrypoint`, or silencing Vitest's `guessWorkerExports` warning).
+6. In `src/moon.pkg`, import every package referenced in `src/moonflare.generated.mbt` (`workers`, `http`, `cf`, plus `core/json` when RPC marshaling uses `@json.from_json`).
 
 ## Idiomatic MoonBit 1.0 + Moonflare Patterns
 
+### Modern Syntax Reminders
+
+- Use arrow closures `(...) => { ... }` for synchronous raising closures (`transaction_sync(() => { ... })`, `get_or_init_sync(() => { ... })`, `with_env(raw, () => { ... })`) to satisfy MoonBit 1.0 warning `W0027`.
+- Use `StringBuilder::new()` instead of deprecated constructors.
+- Use `compatibilityDate: "2026-04-07"` in new `cloudflare.config.ts` files.
+- Prefer `@pg.Client::with_hyperdrive(env.db(), async (client) => { ... })` / `with_url(url, async (client) => { ... })` so connections always close cleanly on success or error (never `defer { client.close() }`).
+
 ### Parameterized SQL (`SqlQuery <+`)
 
-Shared across D1 (`db.query`, `db.query_as`, `db.first_as`, `db.run_query`), DO `SqlStorage` (`sql.exec_query`, `sql.exec_query_raw`), and PostgreSQL `@pg` (`client.query`, `client.exec`, `client.query_as`, `client.first_as` via `@pg.Client::connect_hyperdrive(env.db())`):
+Shared across D1 (`db.query`, `db.query_as`, `db.first_as`, `db.run_query`, and `D1DatabaseSession`), DO `SqlStorage` (`sql.exec_query`, `sql.exec_query_raw`, `sql.query_as`, `sql.first_as`, `sql.scalar_int`, `sql.scalar_int64`, `sql.scalar_text`), and PostgreSQL `@pg` (`client.query`, `client.exec`, `client.execute`, `client.query_as`, `client.first_as`, `client.one_as`):
 
 ```moonbit
 let q = @cf.SqlQuery::new()
@@ -63,9 +93,9 @@ let rows : Array[Article] = db.query_as(q) // SQL NULL -> Option[T]
 ```
 
 - Never put `\{expr}` inside SQL single quotes (e.g. `LIKE '%\{term}%'`); that emits a literal string instead of a bound parameter (caught by lint `sql-quote-interpolation`).
-- `q.write_in(ids)` safely handles empty arrays.
-- `Int64` outside IEEE-754 safe range (`±(2^53 - 1)` = `±9007199254740991L`) raises at runtime; bind large 64-bit IDs as `SqlValue::Text` / `String`.
-- `query_as` / `rows_as` / `one_as` automatically decode SQL `NULL` into `Option[T]`.
+- `q.write_in(ids)` safely handles empty arrays (in `@pg`, `IN (SELECT NULL WHERE 0)` rewrites to `= ANY('{}')` and `NOT IN (...)` to `<> ALL('{}')`).
+- `Int64` outside IEEE-754 safe range (`±(2^53 - 1)` = `±9007199254740991L`) raises at runtime; use `@cf.SafeInt64` or bind large 64-bit IDs as `SqlValue::Text` / `String`.
+- `query_as` / `rows_as` / `one_as` / `first_as` automatically decode SQL `NULL` into `Option[T]`.
 
 ### Auto-Escaping HTML (`Html <+`)
 
@@ -75,33 +105,25 @@ doc <+
   $|<!doctype html>
   $|<h1>\{article.title}</h1>
   $|<a href="\{@http.Html::safe_url(article.url)}">Source</a>
+  $|<input type="checkbox" \{@http.Html::attr_if("checked", article.starred)} />
   $|<section>\{@http.Html::raw(trusted_html)}</section>
 @http.Response::html(doc, headers={ "cache-control": "private, max-age=60" })
 ```
 
-- HTML escaping does **not** block `javascript:` or `data:` URLs — always wrap dynamic `href` / `src` values with `@http.Html::safe_url(...)` (inline or via a local `let safe = @http.Html::safe_url(url)`).
+- HTML escaping does **not** block `javascript:` or `data:` URLs — always wrap dynamic `href` / `src` / `action` values with `@http.Html::safe_url(...)`.
+- Compose HTML fragments with `doc.append(other)`.
 - Prefer `@http.Response::html(doc)` (safe by default); reserve `@http.Response::html_raw(str)` and `@http.Html::raw(str)` for already-sanitized HTML.
 
-### HTTP, Traits, Shorthands, and JSON Decoding
+### HTTP, Crypto, Codecs, and JSON Decoding
 
 - **`&ToHeaders`**: pass map literals directly — `headers={ "content-type": "text/plain" }` — or `@http.Headers`, `@cf.Headers`, or `Array[(String, String)]` (supported on every `Response::*` constructor including `Response::error` and `Response::not_found`).
-- **`&FetchInput`**: `@http.fetch(url_or_req, http_method?, headers?, body?, cf?, timeout_ms?, redirect?)` and `stub.fetch(url_or_req, http_method?, headers?, body?)` accept `String`, `@http.Url`, or `@http.Request`. `http_method` uses `@http.Method` (`Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)`); `redirect` uses `@http.FetchRedirect` (`Follow`, `Error`, `Manual`).
-- **Typed enums & bare enum shorthand**: omit the enum type prefix in labelled option args — `polish=Lossy`, `fit=ScaleDown`, `format=Webp`, `same_site=Lax` (`@http.SameSite`), `redirect=Error` (`@http.FetchRedirect`), `http_method=Post` (`@http.Method`), `retries_backoff=Exponential` (`@workers.RetryBackoff`), `secure_transport=On` (`@workers.SecureTransport`), `return_metadata=All` (`@cf.VectorizeReturnMetadata`).
-- **Ergonomic `@cf` inputs & integer fields**: `SubtleCrypto` algorithm params accept `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, `JsValue`); `Span::{set_attributes,record_exception}`, `BrowserRun::quick_action`, `ArtifactsRepo::read_file`, and `Pipeline::send` accept `&@cf.JsInput`; integral counts/TTLs/dimensions (`limit`, `top_k`, `delay_seconds`, `cache_ttl`, `expiration_ttl`, `width`, `height`, `quality`, `Hyperdrive::port()`) use `Int` (`KVNamespacePutOptions.expiration` uses `Int64`); single-arg `write_data_point(...)`, `MediaTransformer::{transform,output}(...)` are positional.
-- **Request & Context helpers**: use `req.query_int("page", 1)` for integer query parameters and `self.ctx.props_as()` inside `WorkerEntrypoint` for typed `ctx.props()` decoding.
+- **`&FetchInput`**: `@http.fetch(url_or_req, http_method?, headers?, body?, cf?, timeout_ms?, redirect?)`, `@http.fetch_via(fetcher, url_or_req, ...)`, and `stub.fetch(url_or_req, ...)` accept `String`, `@http.Url`, or `@http.Request`. `FetchRedirect::Error` requires `compatibilityFlags: ["fetch_redirect_error"]`.
+- **Edge caching & R2 serving**: `@http.cache_match(cache, input, options?=)` / `cache_put(cache, input, resp)`, `resp.clone()`, `@http.serve_r2(req, bucket, key, cache_control?=, fallback_content_type?=, headers?=)` (handles `Range`, `If-None-Match` → `304`, and R2 metadata).
+- **WebCrypto & codecs**: `SubtleCrypto` methods accept `&@cf.BufferSource` (`Bytes`, `BytesView`, `JsValue`) and `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, `JsValue`). Typed params: `Pbkdf2Params::new(salt~, iterations~, hash~)`, `AesGcmParams::new(iv~, additional_data?=, tag_length?=)`, `HkdfParams::new(hash~, salt~, info~)`. Use `@cf.crypto().random_bytes(n)` and `@workers.{encode_hex, decode_hex, encode_base64url, decode_base64url, parse_int64, Utf8StreamDecoder, SafeInt64}`.
+- **Typed enums & bare enum shorthand**: omit the enum type prefix in labelled option args — `polish=Lossy`, `fit=ScaleDown`, `format=Webp`, `same_site=Lax`, `redirect=Error`, `http_method=Post`, `retries_backoff=Exponential`, `secure_transport=On`, `return_metadata=All`.
+- **Request & Response helpers**: `req.json_or_400(strip_nulls=true)`, `@http.decode_json_bytes(bytes, strip_nulls?=)`, `req.bearer_token()`, `req.param_required("id")`, `req.require_local(key, status?=)`, `req.query_int("page", 1, min=1, max=100)`, `req.query_int64("cursor", 0L)`, `@http.SetCookie::clear("session")`, `@http.percent_encode(s)`, `SseWriter::{send_json, send_value}`, `Response::sse(producer, on_error?=)`, `raise @http.HttpError::json(400, { "error": "..." })`.
+- **Caution with `Option` in `Json` literals**: MoonBit serializes `Some(v)` as a 1-element array `[v]` inside `Json` object literals (`{ "opt": opt }`)! Unwrap explicitly (`match opt { Some(v) => Json::string(v); None => Json::null() }`) or use `#derive(ToJson)` on a struct.
 - **`TypedKey`**: define middleware locals at module scope with `let user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new("session_user")`.
-- **Validated JSON decoding**: use `req.json_as()` and match `@json.JsonDecodeError((path, msg))` when returning `400` errors. Implement `FromJson` on validated newtypes to enforce invariants at decode time:
-
-```moonbit
-struct Slug(String)
-impl @json.FromJson for Slug with from_json(json, path) {
-  let s : String = @json.from_json(json, path~)
-  guard s.length() > 0 else {
-    raise @json.JsonDecodeError((path, "slug must be non-empty"))
-  }
-  Slug(s)
-}
-```
 
 ### Router Hoisting & Handler Signatures
 
@@ -109,9 +131,9 @@ Hoist the router to module scope so route patterns are parsed once per isolate (
 
 ```moonbit
 let app : @router.Router[AppEnv] = @router.Router::new()
-  .get("/health", fn(_req, _env : AppEnv, _ctx) { @http.Response::text("ok") })
+  .get("/health", (_req, _env : AppEnv, _ctx) => @http.Response::text("ok"))
   .post("/items", async fn(req, env : AppEnv, _ctx) {
-    let item : NewItem = req.json_as()
+    let item : NewItem = req.json_or_400(strip_nulls=true)
     let _ = env
     @http.Response::json({ "ok": true, "name": item.name })
   })
@@ -130,9 +152,12 @@ pub async fn fetch(
 
 ### Entrypoints & Durable Objects (`FromEnv` + `::init`)
 
-- All four entrypoint classes (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`) define an inherent constructor `pub [async] fn MyType::init(ctx, env)` accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv` type directly — no manual `AppEnv::from(env)` conversion needed. If a struct implements no optional trait hooks, mark it with `pub impl @workers.DurableObject for MyDo` (or `WorkerEntrypoint` / `WorkflowEntrypoint`).
+- All four entrypoint classes (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`) define an inherent constructor `pub [async] fn MyType::init(ctx, env)` accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv` type directly. If a struct implements no optional trait hooks, mark it with `pub impl @workers.DurableObject for MyDo` (or `WorkerEntrypoint` / `WorkflowEntrypoint`).
 - `DurableObject` `init(ctx, env)` already executes inside `block_concurrency_while` — do not wrap `init` in another `block_concurrency_while`.
-- Use synchronous `ctx.storage.kv` + `ctx.storage.sql` inside `ctx.storage.transaction_sync(fn() { ... })` for atomic init and schema migrations.
+- **DO concurrency pattern**: Reserve/CAS in `transaction_sync(() => { ... })` → external `await` (DO RPC, R2, D1, AI, `fetch`) → re-validate/confirm/outbox in `transaction_sync(() => { ... })`. Never wrap external `await`s in `block_concurrency_while` on hot paths.
+- **DO-to-DO RPC**: use `AppExports::from(self.ctx)` (or `AppExports::ambient()`) inside DO methods — no duplicate `env` DO binding needed.
+- **Alarms & migrations**: use `ctx.storage.migrate_sql([(1, ddl), ...])`, `ctx.alarm_info()` (`AlarmInfo { retry_count, is_retry }`), `set_alarm_if_earlier(ts)`, `@workers.AlarmQueue::new(ctx)`, `ctx.storage.delete_all()` (outside `transaction_sync`), `SyncKvStorage::{list_as, delete_many}`, and `@workers.retry_do_rpc(() => stub.get())` (retries only `is_retryable() && !is_overloaded()`).
+- **WebSockets**: call `ctx.set_websocket_auto_response("ping", "pong")` in `init()`, call `ws.acknowledge_close(code~, reason~)` in `web_socket_close`, use `ctx.broadcast_value(val, tag?=..., exclude?=...)`, and compare sockets with `==` (`WebSocket: Eq`).
 - Declare idempotent read RPC methods in `configure(cfg)`:
   - Direct method reference: `cfg.retryable(MyDo::get_item)` (or tuple `cfg.retryable((MyDo::a, MyDo::b))`)
   - Methods with optional labelled args: `cfg.retryable((s : MyDo) => s.search_items())`
@@ -141,16 +166,23 @@ pub async fn fetch(
 ### Error Handling
 
 - `async fn` implicitly raises `Error`. `let _ = expr` discards only the success value — raised errors still propagate.
-- To catch `CfError` inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`) — MoonBit `pub using` re-exports types, not suberror constructors directly without `::`.
-- Raise `@http.HttpError::new(status, message?, headers?)` or `@http.HttpError::from_response(resp)` to return intentional HTTP error responses from handlers, `not_found`, middleware (including `use_at`), or mounted sub-routers — `@router.Router` converts them inside the middleware boundary (so `use_cors` still applies) without calling `on_error`.
+- To catch `CfError` inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`).
+- Raise `@http.HttpError::new(status, message?, headers?)`, `@http.HttpError::json(status, json, headers?)`, or `@http.HttpError::from_response(resp)` to return intentional HTTP error responses from handlers, `not_found`, middleware, or mounted sub-routers.
 - Avoid `.unwrap()` and `panic()` in handlers; they bypass MoonBit `catch` and `@router.on_error` into an unhandled `500`. Use `match`, `.unwrap_or(...)`, or `raise`.
 - `ctx.wait_until` closures must be `noraise`; catch errors inside them.
 
-## Build-Time Lints & Source Maps (`moonflare/vite`)
+## CLI & Build-Time Lints (`moonflare/vite`)
 
-`moonflare()` enables full `.mbt` → `.js` → bundled Worker source maps by default (`sourcemap: true`, passing `--no-strip` on release builds and chaining MoonBit's `.js.map` into the final Worker `.js.map`). Pass `sourcemap: false` or set `build.sourcemap: false` to opt out. `cf` uploads emitted source maps from the Build Output manifest automatically (`upload_source_maps: true` is a Wrangler-only field and is rejected by `cf/config`).
+Run standalone commands without starting Vite:
 
-`moonflare()` runs 17 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
+```bash
+npx moonflare codegen [--env-package <path>] [--force]
+npx moonflare lint [--mode default|warn|error|off]
+```
+
+`moonflare(options)` accepts `{ release, minify, sourcemap, lint, denyWarn, codegen: { envPackage } }`. Full `.mbt` → `.js` → Worker source maps are enabled by default (`sourcemap: true`).
+
+`moonflare()` runs **17 static checks** on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
 
 | Rule | Default | Fix |
 | --- | --- | --- |

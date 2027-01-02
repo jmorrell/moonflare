@@ -26,20 +26,28 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
 | Queues producer | `@cf.Queue` | [Queues](/moonflare/bindings/platform-and-ai/#queues) | [Queues JS APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/) |
-| Service Bindings | `@workers.service`, `ServiceFetcher` | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
+| Service Bindings | `@workers.service`, `ServiceFetcher` (`from_fetcher`) | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
 | Static Assets | `@workers.assets` | [Static Assets](/moonflare/bindings/platform-and-ai/#static-assets) | [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) |
-| Outbound `fetch` | `@http.fetch` (`&@http.FetchInput`), `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
+| Outbound `fetch` | `@http.fetch`, `@http.fetch_via`, `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
 | TCP Sockets | `@workers.connect_tcp`, `TcpSocket` | [TCP Sockets](/moonflare/bindings/platform-and-ai/#tcp-sockets) | [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) |
-| Workers AI | `@cf.Ai` (`run_json`, `run_as`, `run_bytes`) | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
-| Vectorize | `@cf.Vectorize` (`query_vector`, `upsert_vectors`, `insert_vectors`) | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
+| Workers AI | `@cf.Ai` (`run_json`, `run_as`, `run_bytes`, `run_stream`) | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
+| Vectorize | `@cf.Vectorize`, `VectorizeMatch::metadata_as` | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
 | Cloudflare Images | `@cf.ImagesBinding`, `ImageTransformer` | [Cloudflare Images](/moonflare/bindings/platform-and-ai/#cloudflare-images) | [Images binding](https://developers.cloudflare.com/images/optimization/binding/) |
 | Rate Limiting | `@cf.RateLimit` (`is_allowed`, `limit`) | [Rate Limiting](/moonflare/bindings/platform-and-ai/#rate-limiting) | [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
 | Analytics Engine | `@cf.AnalyticsEngineDataset` | [Analytics Engine](/moonflare/bindings/platform-and-ai/#analytics-engine) | [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/) |
-| Web Crypto | `@cf.crypto()`, `Crypto`, `SubtleCrypto` | [Web Crypto](/moonflare/bindings/platform-and-ai/#web-crypto) | [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) |
+| Web Crypto & Codecs | `@cf.crypto()`, `SubtleCrypto`, `@workers.{encode_hex, encode_base64url}` | [Web Crypto](/moonflare/bindings/platform-and-ai/#web-crypto) | [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) |
 | Workflows | `@cf.Workflow`, `WorkflowInstance` | [Workflows](/moonflare/workers/workflows/) | [Cloudflare Workflows](https://developers.cloudflare.com/workflows/) |
 | Browser Run | `@cf.BrowserRun` (`quick_action`, `acquire`, `devtools`) | [Browser Run](/moonflare/bindings/platform-and-ai/#browser-run) | [Browser Run binding](https://developers.cloudflare.com/browser-run/reference/browser-binding-api/) |
-| Send Email | `@cf.SendEmail`, `@cf.EmailMessage` | [Send Email](/moonflare/bindings/platform-and-ai/#send-email) | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
-| Pipelines, K2, Secrets Store, Stream, Media, Flagship, AI Search, RealtimeKit, Containers, Dispatch, WorkerLoader, OIDC, Federated Credentials, mTLS/VPC | `@cf.*` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Cloudflare Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
+| Send Email | `@cf.SendEmail`, `@cf.EmailMessage` (`compose`) | [Send Email](/moonflare/bindings/platform-and-ai/#send-email) | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
+| AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | [AI Search](/moonflare/bindings/platform-and-ai/#ai-search) | [AI Search](https://developers.cloudflare.com/ai-search/api/search/workers-binding/) |
+| Pipelines & K2 | `@cf.Pipeline`, `@cf.K2Producer` | [Pipelines & K2](/moonflare/bindings/platform-and-ai/#pipelines--k2-streams) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Stream & Media | `@cf.StreamBinding`, `@cf.MediaBinding` | [Stream & Media](/moonflare/bindings/platform-and-ai/#stream--media-transformations) | [Stream](https://developers.cloudflare.com/stream/) |
+| Flagship | `@cf.Flagship` | [Flagship](/moonflare/bindings/platform-and-ai/#flagship) | [Flagship](https://developers.cloudflare.com/flagship/binding/) |
+| RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | [RealtimeKit](/moonflare/bindings/platform-and-ai/#realtimekit) | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
+| Containers | `@cf.Container`, `DurableObjectContext::container()` | [Containers](/moonflare/bindings/platform-and-ai/#containers) | [Containers](https://developers.cloudflare.com/containers/) |
+| Dispatch & Worker Loader | `@cf.DispatchNamespace`, `@cf.WorkerLoader` | [Dynamic Workers](/moonflare/bindings/platform-and-ai/#dispatch-namespaces--worker-loader) | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Secrets & Identity | `@cf.SecretsStoreSecret`, `OidcTokenBinding`, `FederatedCredentialBinding`, `AwsCredentialBinding` | [Secrets & Identity](/moonflare/bindings/platform-and-ai/#secrets-store-oidc--federated-credentials) | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
+| mTLS & Workers VPC | `@cf.Fetcher` (`mtlsCertificate`, `vpcService`, `vpcNetwork`) | [mTLS & VPC](/moonflare/bindings/platform-and-ai/#additional-bindings) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/) |
 
 ### Observability
 
@@ -82,7 +90,7 @@ let generated = env.kv()
 let raw = @cf.KVNamespace::from_env(env.env(), "KV")
 ```
 
-All 41 `cf/config` binding builders map to typed `AppEnv` accessors.
+38 of the 41 `cf/config` binding builders map directly to typed `AppEnv` accessors (`agentMemory`, `logfwdr`, and `otlp` are not currently mapped in `AppEnv` codegen). Static `bindings.text("...")` accessors return `String` infallibly, and `bindings.json(...)` emits both `name()` and `name_as()` typed decoders.
 
 ### Standalone libraries (`jmorrell/cf_sys`)
 

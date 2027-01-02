@@ -5,7 +5,7 @@ description: Configure moonflare() from moonflare/vite with Cloudflare's cf CLI,
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-`moonflare()` from `moonflare/vite` compiles MoonBit to native V8 JavaScript (`--target js`), generates typed `AppEnv` / `AppExports` bindings from `cloudflare.config.ts`, and runs nine static lint checks on every build. Use it alongside `@cloudflare/vite-plugin` for both `cf dev` and `cf deploy`.
+`moonflare()` from `moonflare/vite` compiles MoonBit to native V8 JavaScript (`--target js`), generates typed `AppEnv` / `AppExports` bindings from `cloudflare.config.ts`, and runs 17 static lint checks on every build. Use it alongside `@cloudflare/vite-plugin` for both `cf dev` and `cf deploy`.
 
 ## Configuring the Vite plugin
 
@@ -32,10 +32,18 @@ export default defineConfig({
   worker: {
     name: "my-worker",
     entrypoint: "./src/worker.mbt",
-    compatibilityDate: "2026-03-01",
+    compatibilityDate: "2026-04-07",
+    observability: {
+      enabled: true,
+      logs: { enabled: true },
+      traces: { enabled: true },
+    },
     env: {
       KV: bindings.kv(),
       GREETING: bindings.text("hello"),
+    },
+    triggers: {
+      fetch: {},
     },
   },
 });
@@ -55,24 +63,43 @@ Moonflare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config`
 | `minify` | `true` | Enables `environments.ssr.build.minify` during builds. |
 | `sourcemap` | `true` | Passes `--no-strip` on release builds, loads MoonBit's `.js.map` sidecar, and enables `build.sourcemap` on Worker build environments (respecting explicit user `build.sourcemap` settings) so full `.mbt` → `.js` → Worker source maps land in the bundle. |
 | `lint` | `"default"` | Build-time static checks over non-test, non-generated Worker `.mbt` files: `"default"` (errors fail, warnings advise), `"warn"`, `"error"`, or `"off"`. |
+| `denyWarn` | `false` | Passes `--deny-warn` to `moon build --target js`. |
+| `codegen` | `undefined` | `{ envPackage?: string }` — emit `AppEnv` into a separate leaf package to avoid dependency cycles with subpackage DOs/services. |
 
 `cf` uploads every `sourcemap` module present in the Build Output manifest automatically (`cloudflare.config.ts` does not use a separate `upload_source_maps` key). If you deploy with Wrangler (`wrangler.jsonc` / `wrangler.toml`) instead of `cf`, set `"upload_source_maps": true` (or enable `observability`) so uploaded bundles include the generated `.js.map`.
 
+## Standalone CLI (`npx moonflare`)
+
+Run codegen or static lint checks in CI or pre-commit without starting Vite:
+
+```bash
+npx moonflare codegen [dir] [--env-package <path>] [--force]
+npx moonflare lint [dir] [--mode default|warn|error|off]
+```
+
 ## Build-time lint checks
 
-`moonflare()` runs nine static checks over your Worker's non-test, non-generated `.mbt` files (skipping `*_test.mbt`, `*_wbtest.mbt`, and `*.generated.mbt`):
+`moonflare()` runs **17 static checks** over your Worker's non-test, non-generated `.mbt` files (skipping `*_test.mbt`, `*_wbtest.mbt`, and `*.generated.mbt`):
 
 | Rule | Default | What it catches |
 | :--- | :--- | :--- |
-| `sql-quote-interpolation` | `error` | `\{expr}` inside SQL quotes in `<+` templates (e.g. `LIKE '%\{term}%'`). Bind `let p = "%\{term}%"` instead. |
+| `sql-quote-interpolation` | `error` | `\{expr}` inside SQL quotes in `<+` templates (`LIKE '%\{term}%'`); warns on raw interpolation in `query_sql`/`prepare`/`exec`. |
 | `unknown-binding` | `error` | Binding or var lookup strings missing from `cloudflare.config.ts` (`from_env`, `service`, `var_*`, etc.). |
 | `no-alarm-in-init` | `error` | `.set_alarm()` / `.delete_alarm()` in Durable Object `::init()`, which re-runs on every wake. |
 | `no-delete-all-in-tx` | `error` | `.delete_all()` inside `.transaction_sync(...)`, which throws at runtime in DO storage. |
-| `no-unwrap-panic` | `warn` | `.unwrap()` / `panic()` calls that bypass `catch` and `@router.on_error`. Use `unwrap_or`, `match`, or `raise`. |
-| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` inside `fetch`; hoist the router to module scope. |
-| `unsafe-html-href` | `warn` | `href="\{expr}"` / `src="\{expr}"` in `<+` HTML templates without `@http.Html::safe_url(...)`. |
-| `no-wait-until-in-do` | `warn` | `.wait_until()` inside a Durable Object, which does not survive eviction. Persist and use `set_alarm(...)`. |
-| `no-side-effects-outside-workflow-step` | `warn` | Side effects (`fetch`, `println`, `.put`, `.delete`, `.send*`) outside `step.do_step*(...)` in Workflow `run()`. |
+| `no-ws-accept-in-do` | `error` | `ws.accept()` inside a Durable Object (use `ctx.accept_websocket(ws, ...)`). |
+| `router-mount-param-prefix` | `error` | `:` params or `*` wildcards in `Router::mount(prefix, ...)` prefix literals. |
+| `no-unwrap-panic` | `warn` | `.unwrap()` / `panic()` calls that bypass `catch` and `@router.on_error`. |
+| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` inside `fetch`; hoist to module scope. |
+| `unsafe-html-href` | `warn` | `href="\{expr}"` / `src="\{expr}"` / `action="\{expr}"` without `@http.Html::safe_url(...)`. |
+| `no-wait-until-in-do` | `warn` | `.wait_until()` / `spawn_background()` inside a Durable Object; persist and use `set_alarm(...)`. |
+| `no-side-effects-outside-workflow-step` | `warn` | Side effects outside `step.do_step*(...)` in Workflow `run()`. |
+| `no-set-ws-auto-response-in-fetch` | `warn` | `set_websocket_auto_response(...)` inside DO `fetch()` instead of `init()`. |
+| `do-ws-close-missing-reply` | `warn` | DO `web_socket_close` missing `.close(` or `.acknowledge_close(`. |
+| `do-block-concurrency-in-hot-path` | `warn` | `block_concurrency_while(` in DO hot paths or wrapping external I/O. |
+| `do-global-singleton` | `warn` | `.get_by_name("global" \| "default" \| "singleton" \| "main")` hot-spots. |
+| `do-alarm-ack-before-work` | `warn` | `.delete_alarm(` in `alarm()` before subsequent external I/O or work. |
+| `missing-config-trigger` | `warn` | Exported `queue` / `scheduled` / `email` missing a matching `worker.triggers` entry. |
 
 Suppress intentional edge cases (such as dynamic or test-injected bindings) with an inline or preceding-line comment:
 
@@ -92,29 +119,29 @@ Install the skill globally or per-repo with `npx skills add jmorrell/moonflare`.
 At dev and build time, the plugin does three separate things:
 
 1. **Discovering handlers and classes.** It finds top-level `pub fn` or `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@workers.DurableObject`, `@workers.WorkerEntrypoint`, `@workers.WorkflowEntrypoint`, or `@workers.PipelineTransformationEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
-2. **Generating `src/moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for all 41 `cf@1.2` binding types, typed local RPC clients (`<DO>Namespace`, `<DO>Stub`, `<Svc>Client`), and `AppExports` for named Worker and Durable Object exports next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
+2. **Generating `src/moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for 38 `cf/config` binding types (`agentMemory`, `logfwdr`, and `otlp` are not currently mapped), typed local RPC clients (`<DO>Namespace`, `<DO>Stub`, `<Svc>Client`), and `AppExports` (`from(ctx)` and `ambient()`) for named Worker and Durable Object exports next to your Worker. Static `bindings.text("...")` accessors return `String` infallibly, and `bindings.json(...)` emits both `foo()` and `foo_as()` typed decoders.
 3. **Configuring Cloudflare resources.** `cloudflare.config.ts` declares bindings and exports for Cloudflare. The plugin does not create resources locally; `cf deploy` handles provisioning.
 
 Codegen maps each binding key to a snake-cased accessor. Three representative accessors:
 
 - `env.kv()` returns `@cf.KVNamespace` for `KV: bindings.kv()`.
 - `env.counter()` returns `CounterNamespace` for a local Durable Object binding (`CounterStub::fetch` accepts `&@http.FetchInput` (`String`, `@http.Url`, or `@http.Request`) and `&@http.ToHeaders`, returning `@http.Response`).
-- `env.greeting()` returns `String` for `GREETING: bindings.text(...)`.
+- `env.greeting()` returns `String` (infallible) for `GREETING: bindings.text("hello")`.
 
-Platform bindings return `@cf` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client` (with `fetch(...) -> @http.Response` plus typed RPC methods), and `bindings.json(...)` returns `Json?`.
+Platform bindings return `@cf` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client` (with `fetch(...) -> @http.Response` plus typed RPC methods), and `bindings.json(...)` emits both `foo() -> Json?` and `foo_as() -> T?`.
 
 A short excerpt from `src/moonflare.generated.mbt`:
 
 ```moonbit
-// Generated by Moonflare — DO NOT EDIT. Agent guide: node_modules/moonflare/skills/moonflare/SKILL.md
+// Generated by Moonflare — DO NOT EDIT. Agent guide: node_modules/moonflare/skills/moonflare/SKILL.md | Docs: https://jmorrell.github.io/moonflare/
 ///|
 struct AppEnv {
   env : @workers.Env
 }
 
 ///|
-pub fn AppEnv::greeting(self : AppEnv) -> String raise @workers.CfError {
-  self.env.var_required("GREETING")
+pub fn AppEnv::greeting(self : AppEnv) -> String {
+  self.env.var_opt("GREETING").unwrap_or("hello")
 }
 
 ///|
@@ -141,9 +168,15 @@ export { Counter, OrderWorkflow };
 export default worker;
 ```
 
-## Development reloads
+## Development reloads & monorepo deploys
 
 Changes to watched MoonBit sources, manifests, and configuration trigger a rebuild and reload, refreshing `src/moonflare.generated.mbt` when bindings change.
+
+For monorepos or CI pipelines that separate building and deploying, run:
+
+```bash
+npx vite build && npx cf deploy --prebuilt
+```
 
 ## Next steps
 

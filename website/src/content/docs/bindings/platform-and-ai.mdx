@@ -72,10 +72,12 @@ Optional parameters:
 - `headers? : &@http.ToHeaders` — request headers
 - `body? : Bytes` — request body
 - `cf? : @cf.RequestInitCfProperties` — Cloudflare edge fetch options
-- `timeout_ms? : Int` — request timeout in milliseconds
-- `redirect? : @http.FetchRedirect` — `Follow`, `Manual`, or `Error`
+- `timeout_ms? : Int32` — request timeout in milliseconds
+- `redirect? : @http.FetchRedirect` — `Follow`, `Manual`, or `Error` (note: `FetchRedirect::Error` requires `compatibilityFlags: ["fetch_redirect_error"]` in `cloudflare.config.ts`)
 
 When passing a `String` or `@http.Url`, omitting `http_method` defaults to `Get`. When passing an `@http.Request`, omitted fields preserve the request's method, headers, and streaming body untouched.
+
+To call a service binding, container TCP port, or any `@cf.Fetcher` directly, use `@http.fetch_via(fetcher, url_or_req, http_method?=, headers?=, body?=)` — or wrap it with `@workers.ServiceFetcher::from_fetcher(fetcher)`.
 
 ### Fetch typed JSON with Cloudflare cache properties
 
@@ -187,7 +189,7 @@ pub async fn generate_cover(env : AppEnv, prompt : String) -> Bytes raise Error 
 }
 ```
 
-Use `run_json` for dynamic JSON outputs (such as LLM chat completions via `@cf/meta/llama-3.3-70b-instruct-fp8-fast`), `run_as` to decode into `#derive(FromJson)` structs, and `run_bytes` for binary outputs (`Uint8Array`, `ArrayBuffer`, `ReadableStream`, or raw `Response`). Route inference through [AI Gateway](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/) by passing `options={ "gateway": { "id": "my-gateway" } }`.
+Use `run_json` for dynamic JSON outputs (such as LLM chat completions via `@cf/meta/llama-3.3-70b-instruct-fp8-fast`), `run_as` to decode into `#derive(FromJson)` structs, `run_stream(model, inputs?=, options?=) -> @cf.ReadableStream` for streaming token/SSE responses, and `run_bytes` for binary outputs. Route inference through [AI Gateway](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/) by passing `options={ "gateway": { "id": "my-gateway" } }`.
 
 ## Vectorize
 
@@ -230,7 +232,7 @@ pub async fn search_user_articles(
 }
 ```
 
-See the [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) and [Metadata filtering](https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
+Decode typed vector metadata with `match_.metadata_as()` (returns `M?`, raising `@json.JsonDecodeError` on mismatch). See the [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) and [Metadata filtering](https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
 
 ## Cloudflare Images
 
@@ -301,29 +303,43 @@ Index values are limited to 96 bytes, so use a bounded route pattern such as `"G
 
 ## Web Crypto
 
-Use `@cf.crypto()` (`random_uuid()`) and `@cf.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. `SubtleCrypto` algorithm parameters accept any **`&@cf.CryptoAlgorithm`** (`String`, `Json`, `Map[String, V]`, or `JsValue`) directly and return `Bytes` for `digest` / `sign` / `encrypt` / `decrypt`:
+Use `@cf.crypto()` (`random_uuid()`, `random_bytes(n)`) and `@cf.crypto().subtle()` for SHA-256 digests, HMAC signing, PBKDF2/HKDF key derivation, and AES-GCM encryption.
+
+- `SubtleCrypto` binary inputs accept **`&@cf.BufferSource`** (`Bytes`, `BytesView`, or `JsValue`) directly — no `@cf.js_from_bytes(...)` wrappers required.
+- Algorithm parameters accept **`&@cf.CryptoAlgorithm`** (`String`, `Json`, `Map[String, V]`, `JsValue`) or typed structs: `Pbkdf2Params::new(salt~, iterations~, hash~)`, `AesGcmParams::new(iv~, additional_data?=, tag_length?=)`, and `HkdfParams::new(hash~, salt~, info~)`.
+- Encoding helpers live in `@workers`: `encode_hex`, `decode_hex`, `encode_base64url`, `decode_base64url`, `parse_int64`, and streaming UTF-8 decoding via `Utf8StreamDecoder::new()` (`decode`, `flush`).
 
 ```moonbit
 pub async fn sign_and_verify_hmac(
   secret : String,
   payload : Bytes,
-) -> Bool raise Error {
+) -> (String, Bool) raise Error {
   let subtle = @cf.crypto().subtle()
   let import_alg : Json = { "name": "HMAC", "hash": "SHA-256" }
   let key = subtle.import_key(
     "raw",
-    @cf.js_from_bytes(@workers.encode_utf8(secret)),
+    @workers.encode_utf8(secret),
     import_alg,
     false,
     ["sign", "verify"],
   )
-  let data = @cf.js_from_bytes(payload)
-  let signature = subtle.sign("HMAC", key, data)
-  subtle.verify("HMAC", key, @cf.js_from_bytes(signature), data)
+  let signature = subtle.sign("HMAC", key, payload)
+  let ok = subtle.verify("HMAC", key, signature, payload)
+  (@workers.encode_hex(signature), ok)
+}
+
+pub async fn encrypt_aes_gcm(
+  key : @cf.CryptoKey,
+  plaintext : Bytes,
+) -> (Bytes, Bytes) raise @cf.CfError {
+  let iv = @cf.crypto().random_bytes(12)
+  let params = @cf.AesGcmParams::new(iv~)
+  let ct = @cf.crypto().subtle().encrypt(params, key, plaintext)
+  (iv, ct)
 }
 ```
 
-`subtle.timing_safe_equal(a, b)` is also available for constant-time digest comparisons. See [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
+Use `subtle.timing_safe_equal(a, b)` for constant-time comparisons of equal-length digests or HMAC signatures (note that it raises `CfError` if byte lengths differ — compare equal-length hashes or check lengths cleanly when needed). See [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
 ## Browser Run
 
@@ -340,37 +356,150 @@ See the [Browser Run binding reference](https://developers.cloudflare.com/browse
 
 ## Send Email
 
-Configure `MAILER: bindings.sendEmail()`, build an `@cf.EmailMessage` from `"cloudflare:email"` (`EmailMessage::new(from, to, body)` accepting `String`, `Bytes`, or `ReadableStream`), and pass it to `SendEmail::send_email` (which also accepts raw `Json`):
+Configure `MAILER: bindings.sendEmail()` and build CRLF-safe MIME messages with `@cf.EmailMessage::compose` (or pass raw `String`, `Bytes`, or `ReadableStream` to `EmailMessage::new`):
 
 ```moonbit
 pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
-  let msg = @cf.EmailMessage::new(
-    "noreply@example.com",
-    to,
-    "From: noreply@example.com\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from Moonflare!",
+  let msg = @cf.EmailMessage::compose(
+    from="noreply@example.com",
+    to~,
+    subject="Welcome to Moonflare",
+    text="Hello from Moonflare!",
+    html="<p>Hello from <strong>Moonflare</strong>!</p>",
+    reply_to="support@example.com",
   )
   let res = env.mailer().send_email(msg)
   res.message_id
 }
 ```
 
-`moonflare()` automatically emits `import * as __mf_cf_email from "cloudflare:email"` when `EmailMessage::new` is used.
+`moonflare()` automatically emits `import * as __mf_cf_email from "cloudflare:email"` when `EmailMessage::compose` or `EmailMessage::new` is used.
 
 ## Additional bindings
 
+### AI Search
+
+Configure `SEARCH: bindings.aiSearch({ instance: "docs" })` (or `bindings.aiSearchNamespace({ namespace: "default" })`):
+
+```moonbit
+pub async fn query_docs(env : AppEnv, query : String) -> @cf.JsValue raise @cf.CfError {
+  env.search().search_query(
+    query,
+    filters={ "category": { "$eq": "guides" } },
+    max_num_results=5,
+  )
+}
+```
+
+### Pipelines & K2 Streams
+
+Configure `EVENTS: bindings.pipeline({ pipeline: "events" })` or `K2: bindings.k2({ stream: "telemetry" })`:
+
+```moonbit
+pub async fn emit_event(env : AppEnv, payload : Json) -> Unit raise @cf.CfError {
+  env.events().send(payload)
+}
+
+pub async fn produce_k2(env : AppEnv, record : @cf.JsValue) -> @cf.K2ProduceResult raise @cf.CfError {
+  env.k2().send(record)
+}
+```
+
+### Stream & Media Transformations
+
+Configure `STREAM: bindings.stream()` or `MEDIA: bindings.media()`:
+
+```moonbit
+pub async fn transcode_preview(
+  env : AppEnv,
+  video_stream : @cf.ReadableStream,
+) -> @http.Response raise @cf.CfError {
+  let out = env.media().input(video_stream).output(@cf.MediaTransformationOutputOptions::new(mode=Frame))
+  @http.Response::from_cf(out.response())
+}
+```
+
+`StreamBinding` exposes `video(id)`, `videos()`, `live_input(id)`, `live_inputs()`, `watermarks()`, `upload`, `clip`, and `create_direct_upload`.
+
+### Flagship
+
+Configure `FLAGS: bindings.flagship({ appId: "my-app" })`:
+
+```moonbit
+pub async fn is_beta_enabled(env : AppEnv, user_id : String) -> Bool raise @cf.CfError {
+  env.flags().get_boolean_value("beta_ui", false, context=@cf.js_object_new())
+}
+```
+
+### RealtimeKit
+
+Configure `RTK: bindings.realtimeKit({ appId: "my-app" })`:
+
+```moonbit
+pub async fn new_meeting(env : AppEnv) -> @cf.RealtimeKitMeeting raise @cf.CfError {
+  env.rtk().create_meeting()
+}
+```
+
+### Containers
+
+Attach containers to a Durable Object via `defineContainer` (see [Durable Objects: Containers](/moonflare/workers/durable-objects/#containers)) and access `@cf.Container?` with `self.ctx.container()` (`running()`, `start()`, `get_tcp_port(port)`, `exec(cmd)`, `inspect()`, `destroy()`).
+
+### Dispatch Namespaces & Worker Loader
+
+Configure `DISPATCH: bindings.dispatchNamespace({ namespace: "tenants" })` or `LOADER: bindings.workerLoader()`:
+
+```moonbit
+pub async fn call_tenant_worker(
+  env : AppEnv,
+  tenant : String,
+  req : @http.Request,
+) -> @http.Response raise @cf.CfError {
+  let fetcher = env.dispatch().get(tenant)
+  @http.fetch_via(fetcher, req)
+}
+
+pub fn load_dynamic_worker(
+  env : AppEnv,
+  id : String,
+  loader : async () -> @cf.JsValue,
+) -> @cf.WorkerStub raise @cf.CfError {
+  env.loader().get_async(Some(id), loader)
+}
+```
+
+### Secrets Store, OIDC & Federated Credentials
+
+Configure `API_SECRET: bindings.secretsStoreSecret({ storeId: "...", secretName: "..." })`, `OIDC: bindings.oidcToken({ ... })`, or `AWS: bindings.federatedCredential({ provider: "aws", ... })`:
+
+```moonbit
+pub async fn read_platform_secret(env : AppEnv) -> String raise @cf.CfError {
+  env.api_secret().get()
+}
+
+pub async fn mint_oidc(env : AppEnv) -> String raise @cf.CfError {
+  env.oidc().get_token()
+}
+```
+
+`AwsCredentialBinding` exposes `fetch`, `handle`, and `handle_response`; `FederatedCredentialBinding` exposes `fetch`.
+
+### Quick Reference Table
+
 | Binding | MoonBit type | Key methods | Cloudflare docs |
 | --- | --- | --- | --- |
-| AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | `search`, `search_query`, `chat_completions`, `items`, `jobs`, `get` | [AI Search](https://developers.cloudflare.com/ai-search/api/search/workers-binding/) |
+| AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | `search`, `search_query(filters?=)`, `chat_completions`, `items`, `jobs`, `get` | [AI Search](https://developers.cloudflare.com/ai-search/api/search/workers-binding/) |
+| Artifacts | `@cf.Artifacts`, `ArtifactsRepo` | `get`, `create`, `list`, `delete`, `read_file`, `list_refs` | [Artifacts](https://developers.cloudflare.com/artifacts/api/workers-binding/) |
 | Pipelines | `@cf.Pipeline` | `async send(&@cf.JsInput) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
 | K2 Streams | `@cf.K2Producer` | `async send(JsValue) -> K2ProduceResult` | [K2 produce](https://developers.cloudflare.com/k2/features/produce/#produce-from-a-worker) |
 | Secrets Store | `@cf.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
 | Stream | `@cf.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |
 | Media Transformations | `@cf.MediaBinding`, `MediaTransformer` | `input`, `transform`, `output`, `response`, `media` | [Media Transformations](https://developers.cloudflare.com/stream/transform-videos/bindings/) |
 | Flagship | `@cf.Flagship` | `get`, `get_boolean_value`, `get_string_value`, `get_number_value`, `get_*_details` | [Flagship](https://developers.cloudflare.com/flagship/binding/) |
-| RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | `create_meeting`, `add_participant`, `id`, `title`, `status` | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
+| RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | `create_meeting`, `add_participant` | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
 | Containers | `@cf.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port`, `inspect` | [Containers](https://developers.cloudflare.com/containers/) |
 | Dispatch Namespaces | `@cf.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Worker Loader | `@cf.WorkerLoader` | `load(JsValue)`, `get(String?, callback)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Worker Loader | `@cf.WorkerLoader` | `load(JsValue)`, `get`, `get_async` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
 | OIDC Tokens | `@cf.OidcTokenBinding` | `async get_token() -> String` | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 | Federated Credentials | `@cf.AwsCredentialBinding`, `FederatedCredentialBinding` | `fetch`, `handle` / `handle_response` (AWS) | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 | mTLS & Workers VPC | `@cf.Fetcher` | `fetch`, `fetch_url` (`mtlsCertificate`, `vpcService`, `vpcNetwork`) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/), [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) |

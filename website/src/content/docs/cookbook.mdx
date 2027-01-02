@@ -24,7 +24,7 @@ export default defineConfig({
   worker: {
     name: "moonflare-cookbook",
     entrypoint: "./router_api.mbt",
-    compatibilityDate: "2026-03-01",
+    compatibilityDate: "2026-04-07",
     env: {
       ENVIRONMENT: bindings.text("production"),
       PREVIEW_API_KEY: bindings.secret(),
@@ -105,12 +105,12 @@ pub async fn require_auth(
   ctx : @workers.ExecutionContext,
   next : async (@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response,
 ) -> @http.Response raise Error {
-  let token = match extract_bearer_token(req) {
+  let token = match req.bearer_token() {
     Some(t) => t
     None =>
-      return @http.Response::json(
+      raise @http.HttpError::json(
+        401,
         { "error": "Unauthorized" },
-        status=401,
         headers={ "cache-control": "private, no-store" },
       )
   }
@@ -319,7 +319,12 @@ MoonBit compiles `#derive(FromJson)` decoders directly into your Worker bundle �
 
 ### Zero-Dependency `#derive(FromJson)` + `req.json_as()`
 
-For structural validation (required fields, types, optional fields, arrays), derive `FromJson` and call `req.json_as()`:
+For structural validation (required fields, types, optional fields, arrays), derive `FromJson` and call `req.json_or_400(strip_nulls=true)` (which converts invalid JSON or decode failures into a structured `400 HttpError::json`), or `req.json_as()` for manual error handling:
+
+:::tip[Two JSON gotchas in MoonBit]
+1. **`Option` inside `Json` literals:** MoonBit serializes `Some(v)` as `[v]` inside `Json` object literals (`{ "opt": opt }`). Unwrap explicitly or use `#derive(ToJson)` on a struct. Pass `strip_nulls=true` to `req.json_or_400(strip_nulls=true)` or `@http.decode_json_bytes(bytes, strip_nulls=true)` for nullable incoming fields.
+2. **64-bit integers (`SafeInt64`):** Use `@cf.SafeInt64` for structs bridging JS safe integers (`±9007199254740991L`) and string-encoded 64-bit IDs.
+:::
 
 <Tabs>
   <TabItem label="MoonBit">
@@ -339,9 +344,7 @@ pub async fn handle_quick_save(
   _env : AppEnv,
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
-  let body : SaveBookmarkRequest = req.json_as() catch {
-    _ => return @http.Response::json({ "error": "Invalid JSON body" }, status=400)
-  }
+  let body : SaveBookmarkRequest = req.json_or_400(strip_nulls=true)
   @http.Response::json_value(body, status=201)
 }
 ```
@@ -1098,8 +1101,8 @@ pub impl @workers.DurableObject for UserVault with fn fetch(self, req) {
       }
       let device_id = req.query("device").unwrap_or("web")
       let (client, server) = @http.WebSocketPair::new()
+      // Call `self.ctx.set_websocket_auto_response("ping", "pong")` in `init()`
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
-      self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
       let attachment : @workers.StructuredValue = Object({
         "device_id": String(device_id),
@@ -1124,21 +1127,13 @@ pub impl @workers.DurableObject for UserVault with fn alarm(self) {
   let pending_q = @cf.SqlQuery::new()
   pending_q <+
     "SELECT bookmark_id FROM pending_index_sync ORDER BY queued_at ASC LIMIT \{20}"
-  let raw = self.ctx.storage.sql.exec_query_raw(pending_q)
-  let ids : Array[String] = []
-  for row in raw.rows {
-    match row.get(0) {
-      Some(Text(id)) => ids.push(id)
-      _ => ()
-    }
-  }
+  let ids : Array[String] = self.ctx.storage.sql.query_as(pending_q)
   if ids.length() == 0 {
-    self.ctx.storage.delete_alarm()
     return
   }
   let queue = self.env.index_queue()
-  let jobs : Array[IndexJob] = ids.map(fn(id) {
-    { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), bookmark_id: id, }
+  let jobs : Array[IndexJob] = ids.map((id) => {
+    { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), bookmark_id: id }
   })
   let _ = queue.send_batch_values(jobs)
   let clear_q = @cf.SqlQuery::new()
@@ -1219,9 +1214,9 @@ pub async fn handle_index_batch(
 }
 ```
 
-### R2 Streaming Uploads & Conditional `304 Not Modified` (`R2GetResult`)
+### R2 Streaming Uploads & `@http.serve_r2`
 
-`R2Bucket::get_conditional` returns a three-way `R2GetResult` (`Found`, `PreconditionFailed`, `Missing`), letting you return HTTP `304 Not Modified` with the object's ETag without transferring the body:
+For standard HTTP object serving (`Range`, `If-None-Match` → `304 Not Modified`, and R2 HTTP metadata headers), call `@http.serve_r2(req, bucket, r2_key, cache_control="private, max-age=86400")`. When you need custom response branching, `R2Bucket::get_conditional` accepts `only_if=req.headers()` directly and returns a three-way `R2GetResult` (`Found`, `PreconditionFailed`, `Missing`):
 
 ```moonbit
 pub async fn archive_bookmark_assets_to_r2(
@@ -1676,16 +1671,12 @@ pub async fn send_weekly_digest_rate_limited(
   if !env.digest_limiter().is_allowed("digest:" + user_id) {
     return None
   }
-  let raw_mime =
-    #|From: digest@example.com
-    #|Subject: Your weekly Acme Bookmarks digest
-    #|Content-Type: text/plain; charset=utf-8
-    #|
-    #|You saved new bookmarks this week. Open Acme Bookmarks to keep reading!
-  let msg = @cf.EmailMessage::new(
-    "digest@example.com",
-    recipient,
-    raw_mime + "\r\nCount: \{bookmark_count}\r\n",
+  // EmailMessage::compose emits CRLF-safe RFC 5322 MIME headers and bodies
+  let msg = @cf.EmailMessage::compose(
+    from="digest@example.com",
+    to=recipient,
+    subject="Your weekly Acme Bookmarks digest",
+    text="You saved \{bookmark_count} new bookmarks this week. Open Acme Bookmarks to keep reading!",
   )
   let sent = env.mailer().send_email(msg)
   Some(sent.message_id)

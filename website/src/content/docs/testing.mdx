@@ -188,7 +188,24 @@ it("runs OrderWorkflow across do_step, sleep, and waitForEvent", async () => {
 
 ## Pure-MoonBit unit tests (`moon test` + `jmorrell/moonflare/testing`)
 
-`@testing.TestEnv` from `jmorrell/moonflare/testing` runs MoonBit unit tests without starting Miniflare or `workerd`. It provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms. Add `"jmorrell/moonflare/testing"` to `src/moon.pkg` (under `for "wbtest"` or `for "test"`) and run:
+`@testing.TestEnv` from `jmorrell/moonflare/testing` runs MoonBit unit tests without starting Miniflare or `workerd`. It provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, email builders, and Durable Object storage, SQLite, and alarms.
+
+### `*_wbtest.mbt` vs `*_test.mbt` & `import { ... } for "wbtest"`
+
+- **Whitebox tests (`*_wbtest.mbt`)** live in the same package and can access private functions and struct fields. Import test-only dependencies under `for "wbtest"` in `moon.pkg` so they never bloat production builds:
+
+```toml
+# src/moon.pkg
+import {
+  "jmorrell/moonflare/testing",
+  "moonbitlang/async",
+} for "wbtest"
+```
+
+- **Blackbox tests (`*_test.mbt`)** test only the package's public API and use `for "test"` in `moon.pkg`.
+- Add `"moonbitlang/async"` to `for "wbtest"` (or `for "test"`) whenever you write `async test "..." { ... }` blocks.
+
+Run:
 
 ```bash
 moon test --target js --deny-warn
@@ -202,12 +219,31 @@ moon test --target js --deny-warn
 ///|
 test "handler greets by name" {
   let env = @testing.TestEnv::new().with_var("GREETING", "hello")
-  let req = @testing.test_request("https://example.com/?name=Ada")
+  let req = @testing.test_request(
+    "https://example.com/?name=Ada",
+    http_method=@http.Method::Get,
+  )
   let resp = env.dispatch_request((req, env, _ctx) => {
     let name = req.query("name").unwrap_or("World")
     @http.Response::text(env.var_required("GREETING") + ", " + name)
   }, req)
   inspect(resp.body_text(), content="hello, Ada")
+}
+
+///|
+test "typed POST and email test helpers" {
+  let _post = @testing.test_request(
+    "https://example.com/items",
+    http_method=@http.Method::Post,
+    headers={ "content-type": "application/json" },
+    body=@workers.encode_utf8("{\"name\":\"widget\"}"),
+  )
+  let email = @testing.test_email(
+    from="sender@example.com",
+    to="inbox@example.com",
+    raw="From: sender@example.com\r\nTo: inbox@example.com\r\nSubject: Hi\r\n\r\nHello",
+  )
+  assert_eq(email.from, "sender@example.com")
 }
 
 ///|
@@ -258,7 +294,9 @@ test "durable object storage and SQL mocks" {
 | `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @cf.CfError` |
 | `TestEnv::run` / `run_async` | Run an async test body inside a scoped `TestEnv` |
 | `TestEnv::dispatch_request` | Dispatch an `@http.Request` through a fetch handler |
-| `test_request` / `test_json_request` | Construct test `@http.Request` values |
+| `test_request` | `(String, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Request` |
+| `test_json_request` | `(String, @json.Json, http_method? : @http.Method, headers? : &@http.ToHeaders) -> @http.Request` |
+| `test_email` | `(from~ : String, to~ : String, raw~ : String, headers? : Array[(String, String)]) -> @workers.EmailMessage` |
 
 ### Troubleshooting
 
