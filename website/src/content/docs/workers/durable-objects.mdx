@@ -1,6 +1,6 @@
 ---
 title: Durable Objects
-description: Define stateful Durable Objects with synchronous SQLite (SqlQuery <+), SyncKvStorage, alarms, typed RPC, compiler-checked configure(cfg) retryable hints, and hibernatable WebSockets with lossless StructuredValue attachments in MoonFlare.
+description: Define stateful Durable Objects with synchronous SQLite (SqlQuery <+), SyncKvStorage, alarms, typed RPC, compiler-checked configure(cfg) retryable hints, and hibernatable WebSockets with lossless StructuredValue attachments in Moonflare.
 ---
 
 A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single instance, addressed by name or ID, that owns its storage and processes requests one at a time. Requests can interleave during external I/O. For example, each user can get a dedicated `UserVault` Durable Object holding their personal SQLite bookmarks, real-time sync WebSockets, and search-index alarms.
@@ -11,7 +11,7 @@ A Durable Object binding follows a short flow:
 2. Call `get_by_name(user_id)` or `get_by_id(id)` on the namespace to get a [stub](https://developers.cloudflare.com/durable-objects/api/stub/) for one object.
 3. Call a typed RPC method (`stub.save_bookmark(...)`) or forward HTTP / WebSocket requests (`stub.fetch(req)` / `stub.fetch(url)`).
 
-MoonFlare models each Durable Object as a MoonBit struct implementing `@workers.DurableObject`. `moonflare()` (`moonflare/vite`) discovers the struct, generates the Cloudflare `extends DurableObject` wrapper and typed RPC client, and exports it.
+Moonflare models each Durable Object as a MoonBit struct implementing `@workers.DurableObject`. `moonflare()` (`moonflare/vite`) discovers the struct, generates the Cloudflare `extends DurableObject` wrapper and typed RPC client, and exports it.
 
 ## Defining a Durable Object
 
@@ -93,7 +93,7 @@ pub impl @workers.DurableObject for UserVault with configure(cfg) {
 
 Pass a single method reference (`cfg.retryable(Counter::get_count)`), a tuple (`cfg.retryable((Counter::get_count, Counter::get_stats))`), or cascade calls with `..` (`cfg..retryable(Counter::get_count)..retryable_fetch()..retryable_alarm()`). For methods with optional labelled arguments (which MoonBit requires applying directly), wrap the call in a typed arrow function such as `(s : UserVault) => s.search_bookmarks()`.
 
-`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually inside a `raise Error` function, match `@cf.CfError::_ as err if err.is_retryable() && !err.is_overloaded()` — MoonFlare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
+`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually inside a `raise Error` function, match `@cf.CfError::_ as err if err.is_retryable() && !err.is_overloaded()` — Moonflare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
 
 ## Storage
 

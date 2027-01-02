@@ -1,11 +1,11 @@
 ---
 title: From TypeScript to MoonBit
-description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1 SqlQuery, Html, Durable Objects, RPC, and Workflows.
+description: Translate Cloudflare Workers TypeScript patterns to Moonflare MoonBit, including handlers, KV, D1 SqlQuery, Html, Durable Objects, RPC, and Workflows.
 ---
 
-MoonFlare reads `cloudflare.config.ts` and turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
+Moonflare reads `cloudflare.config.ts` and turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
 
-| Cloudflare Workers TypeScript | MoonFlare MoonBit |
+| Cloudflare Workers TypeScript | Moonflare MoonBit |
 | :--- | :--- |
 | `export default { async fetch(request, env, ctx) { ... } }` | `pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @workers.ExecutionContext) -> @http.Response raise Error` |
 | `return new Response("hi", { headers: { "x-a": "1" } })` | `@http.Response::text("hi", headers=[("x-a", "1")])` (or `headers={ "x-a": "1" }`) |

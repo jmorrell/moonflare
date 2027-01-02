@@ -1,5 +1,5 @@
 /**
- * Build-time static lint checks for MoonFlare Workers (`moonflare/vite`).
+ * Build-time static lint checks for Moonflare Workers (`moonflare/vite`).
  *
  * Five high-signal rules over non-test, non-generated `.mbt` source files:
  *  1. `sql-quote-interpolation` (error) — `\{...}` inside SQL single quotes in `<+`

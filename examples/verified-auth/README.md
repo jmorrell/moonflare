@@ -1,6 +1,6 @@
-# Verified Auth Example (`moon prove` + MoonFlare)
+# Verified Auth Example (`moon prove` + Moonflare)
 
-Demonstrates a **MoonFlare Cloudflare Worker** whose core RBAC and multi-tenant isolation engine is **formally verified at proof time** with `moon prove` (Why3 + Z3).
+Demonstrates a **Moonflare Cloudflare Worker** whose core RBAC and multi-tenant isolation engine is **formally verified at proof time** with `moon prove` (Why3 + Z3).
 
 ## Architecture
 
@@ -9,7 +9,7 @@ Demonstrates a **MoonFlare Cloudflare Worker** whose core RBAC and multi-tenant 
   - `policy.mbtp` — Logic-side predicates stating the security invariants enforced on every `Allow` result.
   - `reasons.mbt` — Machine-readable denial codes and HTTP 403 messages.
   - `policy_test.mbt` — Concrete unit tests covering revocation, read-only tokens, tenant isolation, cross-tenant delegation, locks, archiving, and role permissions.
-- **`src/worker.mbt`** — MoonFlare Worker using `@router`, `@http`, and `@workers`:
+- **`src/worker.mbt`** — Moonflare Worker using `@router`, `@http`, and `@workers`:
   - Middleware parses demo auth headers (`x-tenant-id`, `x-role`, `x-revoked`, `x-read-only`, `x-delegated-tenant`) into `@policy.Actor`.
   - Routes enforce `@policy.evaluate(...)` and return structured `403` JSON on deny:
     - `GET /health`
@@ -44,7 +44,7 @@ moon prove examples/verified-auth/policy
 moon check --deny-warn --target js
 moon test --target js --deny-warn -p jmorrell/moonflare_examples/verified-auth/policy
 
-# Build the Cloudflare Worker bundle with Vite + MoonFlare
+# Build the Cloudflare Worker bundle with Vite + Moonflare
 npx vite build --config examples/verified-auth/vite.config.ts examples/verified-auth
 ```
 

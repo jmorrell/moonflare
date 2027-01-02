@@ -1,5 +1,5 @@
 /**
- * Shared MoonBit toolchain helpers for the MoonFlare Vite plugin.
+ * Shared MoonBit toolchain helpers for the Moonflare Vite plugin.
  *
  * Owns:
  *  - PATH/toolchain resolution (`withMoonPath`, `findDirUp`, `readModuleName`,
@@ -46,7 +46,7 @@ export function isWrapperGeneratedPath(file) {
 }
 
 /**
- * Merge MoonFlare's watch-ignore globs into the resolved Vite config. Preserves
+ * Merge Moonflare's watch-ignore globs into the resolved Vite config. Preserves
  * `server.watch: null` (disabled watching) and only returns ignore patterns not
  * already present in `userConfig.server.watch.ignored` (avoiding duplicates
  * when Vite merges the returned config with `userConfig`).

@@ -100,7 +100,7 @@ Define tables in SQL migrations and apply them locally with `npx cf d1 migration
 
 ### Parameterized `SqlQuery <+`
 
-MoonFlare shares `@cf.SqlQuery` (`SqlQuery <+`) across both D1 and Durable Object SQLite:
+Moonflare shares `@cf.SqlQuery` (`SqlQuery <+`) across both D1 and Durable Object SQLite:
 
 - Every `\{expr}` emits `?` and binds `expr.to_sql_value()` (`String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, `Option[T]`).
 - `write_in(values)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, preventing empty `IN ()` SQL errors.

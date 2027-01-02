@@ -1,11 +1,11 @@
 ---
 title: Workflows
-description: Define durable Cloudflare Workflows with WorkflowEntrypoint, WorkflowStep, typed payloads, NonRetryableError, and runtime instance control in MoonFlare.
+description: Define durable Cloudflare Workflows with WorkflowEntrypoint, WorkflowStep, typed payloads, NonRetryableError, and runtime instance control in Moonflare.
 ---
 
 A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a multi-step job durably. Cloudflare checkpoints each completed step's result so the workflow can resume after sleeps, transient errors, or external events. Keep side effects inside steps and make steps idempotent; see Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
 
-MoonFlare exposes `@workers.WorkflowEntrypoint` for defining workflows and `@cf.Workflow` / `@cf.WorkflowInstance` for creating and managing instances.
+Moonflare exposes `@workers.WorkflowEntrypoint` for defining workflows and `@cf.Workflow` / `@cf.WorkflowInstance` for creating and managing instances.
 
 ## Defining a Workflow
 
@@ -117,7 +117,7 @@ pub async fn EnrichBookmarkWorkflow::run(
 
 ### `WorkflowStep`
 
-| Workers API | MoonFlare | Behavior |
+| Workers API | Moonflare | Behavior |
 | :--- | :--- | :--- |
 | `step.do(name, callback)` | `step.do_step` / `step.do_step_as` / `step.do_step_structured` / `step.do_step_js` | Runs a named durable step returning `Json`, typed `T`, lossless `StructuredValue`, or raw `@cf.JsValue` |
 | `step.sleep(name, duration)` | `step.sleep(name, duration)` | Durable sleep for a duration string such as `"2 seconds"` |
@@ -128,7 +128,7 @@ pub async fn EnrichBookmarkWorkflow::run(
 
 ### Stopping retries with `NonRetryableError`
 
-Raise `@workers.NonRetryableError("reason")` inside a `step.do_step*` callback or directly in `run` to fail immediately without consuming retries. MoonFlare throws a real `NonRetryableError` imported from `"cloudflare:workflows"` into `workerd`, and you can catch `@workers.NonRetryableError(msg)` around a step inside `run` to handle permanent failures cleanly.
+Raise `@workers.NonRetryableError("reason")` inside a `step.do_step*` callback or directly in `run` to fail immediately without consuming retries. Moonflare throws a real `NonRetryableError` imported from `"cloudflare:workflows"` into `workerd`, and you can catch `@workers.NonRetryableError(msg)` around a step inside `run` to handle permanent failures cleanly.
 
 ## Configuration
 

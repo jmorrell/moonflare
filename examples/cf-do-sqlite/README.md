@@ -1,4 +1,4 @@
-# MoonFlare SQLite Durable Object Example
+# Moonflare SQLite Durable Object Example
 
 A per-board notes API backed by Cloudflare Durable Objects' built-in **SQLite storage** (`ctx.storage.sql.exec_query(...)` with `SqlQuery <+`, `transaction_sync`, `SyncKvStorage`, and `ctx.storage.sql.database_size()`).
 

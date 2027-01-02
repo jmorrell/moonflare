@@ -1,4 +1,4 @@
-# MoonFlare Multi-Package Durable Object + Workers RPC Example
+# Moonflare Multi-Package Durable Object + Workers RPC Example
 
 This example demonstrates idiomatic struct-based Durable Objects in MoonBit with real Cloudflare Workers RPC methods, alarms, and compiler-checked `configure(cfg)` retryable hints.
 

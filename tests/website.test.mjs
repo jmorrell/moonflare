@@ -17,7 +17,6 @@ const EXPECTED_ROUTES = [
   "start/from-typescript/index.html",
   "start/workers-for-moonbit/index.html",
   "start/vite/index.html",
-  "start/why-js-only/index.html",
   "workers/http-and-routing/index.html",
   "workers/entrypoints-and-rpc/index.html",
   "workers/durable-objects/index.html",
@@ -26,6 +25,8 @@ const EXPECTED_ROUTES = [
   "bindings/storage-and-data/index.html",
   "bindings/platform-and-ai/index.html",
   "bindings/observability/index.html",
+  "reference/architecture/index.html",
+  "reference/packages/index.html",
   "testing/index.html",
   "benchmarks/index.html",
 ];
@@ -43,7 +44,7 @@ function walkFiles(dir, ext) {
   return out;
 }
 
-describe("MoonFlare Astro Starlight docs site", () => {
+describe("Moonflare Astro Starlight docs site", () => {
   beforeAll(() => {
     execFileSync("npm", ["--prefix", WEBSITE_DIR, "run", "build"], {
       cwd: ROOT,
@@ -58,16 +59,12 @@ describe("MoonFlare Astro Starlight docs site", () => {
       expect(fs.existsSync(full), `missing built page: ${rel}`).toBe(true);
       const html = fs.readFileSync(full, "utf8");
       expect(html).toContain("<!DOCTYPE html>");
-      expect(html).toContain("MoonFlare");
+      expect(html).toContain("Moonflare");
     }
     expect(fs.existsSync(path.join(DIST, "pagefind/pagefind.js"))).toBe(true);
     expect(fs.existsSync(path.join(DIST, "sitemap-index.xml"))).toBe(true);
-
-    const redirectHtml = fs.readFileSync(
-      path.join(DIST, "start/targets/index.html"),
-      "utf8",
-    );
-    expect(redirectHtml).toContain("url=/moonflare/start/why-js-only/");
+    expect(fs.existsSync(path.join(DIST, "start/why-js-only/index.html"))).toBe(false);
+    expect(fs.existsSync(path.join(DIST, "start/targets/index.html"))).toBe(false);
   });
 
   it("has zero broken internal /moonflare/ links or #fragment anchors", () => {
@@ -180,7 +177,7 @@ describe("MoonFlare Astro Starlight docs site", () => {
     expect(hits).toEqual([]);
   });
 
-  it("ships a valid MoonFlare Agent Skill, package.json wiring, and starter AGENTS.md without stale references", () => {
+  it("ships a valid Moonflare Agent Skill, package.json wiring, and starter AGENTS.md without stale references", () => {
     const skillPath = path.join(ROOT, "skills/moonflare/SKILL.md");
     expect(fs.existsSync(skillPath), "missing skills/moonflare/SKILL.md").toBe(true);
     const skill = fs.readFileSync(skillPath, "utf8");

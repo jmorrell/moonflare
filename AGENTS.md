@@ -1,8 +1,8 @@
-# MoonFlare — Architecture & MoonBit v1.0-rc2 Agent Guide
+# Moonflare — Architecture & MoonBit v1.0-rc2 Agent Guide
 
-MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit** compiled exclusively to **JavaScript on V8 (`supported_targets = "js"`)**, with a single Vite plugin for Cloudflare's **`cf` CLI + `@cloudflare/vite-plugin` v2**:
+Moonflare lets developers write Cloudflare Workers in idiomatic **MoonBit** compiled exclusively to **JavaScript on V8 (`supported_targets = "js"`)**, with a single Vite plugin for Cloudflare's **`cf` CLI + `@cloudflare/vite-plugin` v2**:
 - **`moonflare()` (`moonflare/vite`)**: compiles `.mbt` packages with `--target js`, generates typed `AppEnv` / `AppExports` / RPC stubs (`moonflare.generated.mbt`), and emits a thin ESM entrypoint backed by the 317-line `runtime-js/native-js-worker.mjs` adapter.
-- **Zero-config `cf_sys` v2 (`packages/cf_sys/`, re-exported via `jmorrell/moonflare/cf`)**: direct V8 JS interop auto-generated from `@cloudflare/workers-types` + `@cloudflare/config` (**98 interfaces / 532 methods & getters, 43 enums with `Unknown(String)`/`Other(String)` fallbacks, 81 data structs, 63 option structs, 2 module singletons**), plus pure-MoonBit `SqlQuery <+` (`sql.mbt`) and ergonomic helpers (`extensions.mbt`). Depends only on `moonbitlang/core/{json,string}` — zero MoonFlare dependency.
+- **Zero-config `cf_sys` v2 (`packages/cf_sys/`, re-exported via `jmorrell/moonflare/cf`)**: direct V8 JS interop auto-generated from `@cloudflare/workers-types` + `@cloudflare/config` (**98 interfaces / 532 methods & getters, 43 enums with `Unknown(String)`/`Other(String)` fallbacks, 81 data structs, 63 option structs, 2 module singletons**), plus pure-MoonBit `SqlQuery <+` (`sql.mbt`) and ergonomic helpers (`extensions.mbt`). Depends only on `moonbitlang/core/{json,string}` — zero Moonflare dependency.
 - **No Wasm Worker targets:** Both `wasm-gc` and linear `wasm` Worker targets were removed. For CPU-heavy Wasm kernels (e.g., `moon-js`, `moonsurf`, codecs), compile a standalone Wasm module imported into a JS Worker or isolate it behind a separate Worker via a Service Binding.
 
 The repository is a **`moon.work` workspace** with members `./packages/cf_sys`, `./packages/moonflare`, `./examples`, and `./benchmarks`.

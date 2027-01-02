@@ -128,7 +128,7 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
       expect(workerMapIndices.length).toBe(1);
       const workerSourceContent = sourceMap.sourcesContent[workerMapIndices[0][1]];
       expect(workerSourceContent).toContain("pub async fn fetch(");
-      expect(workerSourceContent).toContain("Hello from MoonFlare + cf + Vite!");
+      expect(workerSourceContent).toContain("Hello from Moonflare + cf + Vite!");
       expect(workerSourceContent).not.toContain("import * as __mf_cf_workers");
 
       const workerCfgPath = path.join(
@@ -171,7 +171,7 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
       try {
         const r1 = await mf.dispatchFetch("https://example.com/");
         expect(r1.status).toBe(200);
-        expect(await r1.text()).toBe("Hello from MoonFlare + cf + Vite!");
+        expect(await r1.text()).toBe("Hello from Moonflare + cf + Vite!");
 
         const r2 = await mf.dispatchFetch("https://example.com/json");
         expect(r2.status).toBe(200);

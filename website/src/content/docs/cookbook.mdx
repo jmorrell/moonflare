@@ -1,9 +1,9 @@
 ---
 title: Cookbook
-description: Compile-checked, real-world MoonFlare recipes — routing & TypedKey middleware, zero-dependency JSON validation, auto-escaping Html <+, parameterized SqlQuery <+, typed fetch() & edge hints, SQLite Durable Objects, Queues, R2 304 caching, OTel tracing cascades, Workflows, and Email handlers.
+description: Compile-checked, real-world Moonflare recipes — routing & TypedKey middleware, zero-dependency JSON validation, auto-escaping Html <+, parameterized SqlQuery <+, typed fetch() & edge hints, SQLite Durable Objects, Queues, R2 304 caching, OTel tracing cascades, Workflows, and Email handlers.
 ---
 
-Every snippet on this page is extracted verbatim from the compile-checked MoonBit package [`examples/cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/cookbook), verified by `moon check --deny-warn --target js`, `moon test --target js --deny-warn`, and MoonFlare's build-time static lint checks.
+Every snippet on this page is extracted verbatim from the compile-checked MoonBit package [`examples/cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/cookbook), verified by `moon check --deny-warn --target js`, `moon test --target js --deny-warn`, and Moonflare's build-time static lint checks.
 
 The recipes share a generic **Bookmarks & Notes API** built on Cloudflare Workers: a hoisted `@router.Router[AppEnv]` with typed auth locals and custom `FromJson` validation, server-rendered HTML with `@http.Html <+`, per-user SQLite Durable Objects (`UserVault`), D1 + R2 + KV + Cache, Queues, OpenTelemetry tracing cascades, Cloudflare Workflows (`EnrichBookmarkWorkflow`), Workers AI + Vectorize, `WorkerEntrypoint` services (`ImageResizer`, `SessionCache`), and lazy inbound email handlers.
 
@@ -13,7 +13,7 @@ The recipes share a generic **Bookmarks & Notes API** built on Cloudflare Worker
 
 Source: [`examples/cookbook/cloudflare.config.ts`](https://github.com/jmorrell/moonflare/blob/main/examples/cookbook/cloudflare.config.ts) · [`examples/cookbook/moonflare.generated.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/cookbook/moonflare.generated.mbt)
 
-MoonFlare reads `cloudflare.config.ts` and discovers your package's `DurableObject` and `WorkerEntrypoint` structs to generate `moonflare.generated.mbt`. That gives every binding accessor (`env.sessions()`, `env.storage()`, `env.db()`), `ctx.exports` helper (`AppExports::from(ctx).user_vault()`, `.image_resizer(props=...)`), and Durable Object RPC call (`vault.save_bookmark(...)`, `vault.get_bookmark(...)`) compile-time type checking — no raw binding strings or untyped `stub.rpc("...", args=[...])` calls.
+Moonflare reads `cloudflare.config.ts` and discovers your package's `DurableObject` and `WorkerEntrypoint` structs to generate `moonflare.generated.mbt`. That gives every binding accessor (`env.sessions()`, `env.storage()`, `env.db()`), `ctx.exports` helper (`AppExports::from(ctx).user_vault()`, `.image_resizer(props=...)`), and Durable Object RPC call (`vault.save_bookmark(...)`, `vault.get_bookmark(...)`) compile-time type checking — no raw binding strings or untyped `stub.rpc("...", args=[...])` calls.
 
 ```ts
 import { bindings, defineConfig, exports } from "cf/config";
@@ -626,7 +626,7 @@ pub async fn catalog_d1_operations(
 
 ### Quote-Interpolation Safety Guard & Safe `Int64`
 
-- **Never put `\{expr}` inside SQL single quotes or comments** (e.g. `LIKE '%\{term}%'`). That would emit a literal `'?'` instead of a bound parameter. MoonFlare guards against this at **both** build time (via the `sql-quote-interpolation` lint error in `moonflare/vite`) and runtime (`SqlQuery::validate()` raises `CfError` before execution). Always build patterns outside quotes (`let pattern = "%\{term}%"`) and bind `LIKE \{pattern}`.
+- **Never put `\{expr}` inside SQL single quotes or comments** (e.g. `LIKE '%\{term}%'`). That would emit a literal `'?'` instead of a bound parameter. Moonflare guards against this at **both** build time (via the `sql-quote-interpolation` lint error in `moonflare/vite`) and runtime (`SqlQuery::validate()` raises `CfError` before execution). Always build patterns outside quotes (`let pattern = "%\{term}%"`) and bind `LIKE \{pattern}`.
 - **Safe `Int64` range:** Cloudflare's JS SQLite bridge rejects JS `BigInt`, so `SqlValue::Int(Int64)` enforces the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`) and raises rather than silently rounding. Store larger 64-bit snowflake IDs as `TEXT`.
 
 ---

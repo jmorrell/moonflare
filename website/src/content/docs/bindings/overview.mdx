@@ -3,7 +3,7 @@ title: Using @cf
 description: Zero-config MoonBit bindings for Cloudflare Workers platform APIs and Web types generated directly from @cloudflare/workers-types.
 ---
 
-`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`). It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero MoonFlare dependency and identical types.
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`). It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero Moonflare dependency and identical types.
 
 Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus hand-written ergonomic helpers (`packages/cf_sys/{sql,extensions}.mbt`), `@cf` ships **98 interfaces (532 methods and getters)**, **43 enums** with forward-compatible `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), and shared parameterized SQL (`SqlQuery <+`).
 
@@ -88,7 +88,7 @@ All 41 `cf/config` binding builders map to typed `AppEnv` accessors.
 
 ### Standalone libraries (`jmorrell/cf_sys`)
 
-Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@workers.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (zero `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
+Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@workers.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (zero `jmorrell/moonflare`, npm, or Vite) and still accept handles from Moonflare Workers seamlessly:
 
 ```moonbit
 pub async fn[E : @cf_sys.EnvLike] read_session(

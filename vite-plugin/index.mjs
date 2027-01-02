@@ -1,5 +1,5 @@
 /**
- * `moonflare/vite` — MoonFlare Vite plugin.
+ * `moonflare/vite` — Moonflare Vite plugin.
  *
  * Compiles MoonBit `.mbt` Cloudflare Workers to `--target js`, emitting the
  * zero-overhead native V8 interop entrypoint from `runtime-js/native-js-worker.mjs`.

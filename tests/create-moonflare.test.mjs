@@ -183,7 +183,7 @@ describe("create-moonflare CLI & templates", () => {
         );
 
         // Rewrite vite.config.ts to point at the local repo plugin and symlink
-        // node_modules so `vite build` + MoonFlare lints run fully offline.
+        // node_modules so `vite build` + Moonflare lints run fully offline.
         const viteConfigPath = path.join(projectDir, "vite.config.ts");
         const viteConfig = fs.readFileSync(viteConfigPath, "utf8");
         fs.writeFileSync(

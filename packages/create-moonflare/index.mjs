@@ -181,7 +181,7 @@ async function promptOptions(initial) {
 }
 
 function formatNextSteps(displayDir, ranInstall, template) {
-  const lines = ["", `Scaffolded MoonFlare (${template}) project in ${displayDir}`, "", "Next steps:"];
+  const lines = ["", `Scaffolded Moonflare (${template}) project in ${displayDir}`, "", "Next steps:"];
   if (displayDir !== "." && displayDir !== "") {
     lines.push(`  cd ${displayDir}`);
   }

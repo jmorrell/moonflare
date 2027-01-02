@@ -1,4 +1,4 @@
-# MoonFlare WebSocket Chat (Durable Object Hibernation API)
+# Moonflare WebSocket Chat (Durable Object Hibernation API)
 
 Demonstrates Cloudflare's WebSocket Hibernation API + typed Durable Object RPC in MoonBit using unified `@http.Request` / `@http.Response`:
 

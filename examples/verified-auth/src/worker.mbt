@@ -1,5 +1,5 @@
 ///|
-/// MoonFlare Worker demonstrating a formally verified RBAC + tenant-isolation
+/// Moonflare Worker demonstrating a formally verified RBAC + tenant-isolation
 /// policy (`examples/verified-auth/policy`).
 ///
 /// Demo auth headers (replace with verified JWT/session lookup in production):

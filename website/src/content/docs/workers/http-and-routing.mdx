@@ -1,9 +1,9 @@
 ---
 title: HTTP & Routing
-description: Handle unified @http.Request and @http.Response, &ToHeaders, auto-escaping Html <+, native V8 FormData, streaming/SSE, CORS, and @router.Router in MoonFlare.
+description: Handle unified @http.Request and @http.Response, &ToHeaders, auto-escaping Html <+, native V8 FormData, streaming/SSE, CORS, and @router.Router in Moonflare.
 ---
 
-MoonFlare's `@http` package provides unified [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/), WebSockets (`WebSocket`, `WebSocketPair`, `WebSocketMessage`, `websocket_upgrade_response`), and outbound `fetch(&FetchInput, ...)` types backed directly by V8 (with zero dependency on `@workers`). The same `@http.Request`, `@http.Response`, and `&@http.FetchInput` types are used across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch`, `ServiceFetcher::fetch`, and outbound `@http.fetch`.
+Moonflare's `@http` package provides unified [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/), WebSockets (`WebSocket`, `WebSocketPair`, `WebSocketMessage`, `websocket_upgrade_response`), and outbound `fetch(&FetchInput, ...)` types backed directly by V8 (with zero dependency on `@workers`). The same `@http.Request`, `@http.Response`, and `&@http.FetchInput` types are used across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch`, `ServiceFetcher::fetch`, and outbound `@http.fetch`.
 
 With `moonflare()` from `moonflare/vite`, export a top-level `fetch` function and the plugin wires it to Cloudflare's fetch handler:
 

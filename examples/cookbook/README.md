@@ -1,6 +1,6 @@
-# MoonFlare Cookbook (Compile-Checked API Recipes)
+# Moonflare Cookbook (Compile-Checked API Recipes)
 
-Real-world MoonFlare Worker recipes built around a generic bookmarks & notes API, compiled and type-checked directly by `moon check --deny-warn --target js`, verified by `moon test --target js --deny-warn`, and checked by MoonFlare's build-time lints.
+Real-world Moonflare Worker recipes built around a generic bookmarks & notes API, compiled and type-checked directly by `moon check --deny-warn --target js`, verified by `moon test --target js --deny-warn`, and checked by Moonflare's build-time lints.
 
 ## Configuration & Generated Types
 

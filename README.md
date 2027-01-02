@@ -1,10 +1,10 @@
-# MoonFlare
+# Moonflare
 
 **Write Cloudflare Workers in idiomatic MoonBit targeting JavaScript on V8 (`--target js`)** — with full async support (`fetch`, KV, D1, R2, Durable Objects + SQLite + WebSocket Hibernation, Cloudflare Workflows, Queues, Cron, Streaming/SSE, Service Bindings RPC, Pipelines, Tail, Email) via MoonBit's native CPS `async` transform, zero-config direct V8 JS bindings (`cf_sys` v2), and a single 317-line JS entrypoint adapter (`runtime-js/native-js-worker.mjs`).
 
-MoonFlare ships as a thin MoonBit library plus a single Vite plugin (`import { moonflare } from "moonflare/vite"`): your Worker is pure MoonBit (`pub async fn fetch(...)`), compiling straight to V8's native `Request`/`Response`/`Promise`/`ReadableStream`/`FormData`/Cloudflare bindings with zero host dispatcher or JSON envelope overhead.
+Moonflare ships as a thin MoonBit library plus a single Vite plugin (`import { moonflare } from "moonflare/vite"`): your Worker is pure MoonBit (`pub async fn fetch(...)`), compiling straight to V8's native `Request`/`Response`/`Promise`/`ReadableStream`/`FormData`/Cloudflare bindings with zero host dispatcher or JSON envelope overhead.
 
-> **Need CPU-heavy WebAssembly?** MoonFlare intentionally compiles Workers to JS only (`supported_targets = "js"`). For pure-compute Wasm kernels (e.g., `moon-js`, `moonsurf`, parsers, or media codecs), compile the kernel as a standalone Wasm module imported into your JS Worker or isolate it in a dedicated Worker behind a Cloudflare Service Binding.
+> **Need CPU-heavy WebAssembly?** Moonflare intentionally compiles Workers to JS only (`supported_targets = "js"`). For pure-compute Wasm kernels (e.g., `moon-js`, `moonsurf`, parsers, or media codecs), compile the kernel as a standalone Wasm module imported into your JS Worker or isolate it in a dedicated Worker behind a Cloudflare Service Binding.
 
 ---
 
@@ -74,19 +74,19 @@ See the [runnable examples](#examples), the compile-checked [Cookbook](examples/
 
 ### Agent Skill
 
-Install the MoonFlare coding-agent skill with:
+Install the Moonflare coding-agent skill with:
 
 ```bash
 npx skills add jmorrell/moonflare
 ```
 
-MoonFlare also ships the skill in the npm package at `node_modules/moonflare/skills/moonflare/SKILL.md` (exported as `moonflare/skill`) and automatically points agents to it from `moonflare.generated.mbt` headers and build-time lint diagnostics.
+Moonflare also ships the skill in the npm package at `node_modules/moonflare/skills/moonflare/SKILL.md` (exported as `moonflare/skill`) and automatically points agents to it from `moonflare.generated.mbt` headers and build-time lint diagnostics.
 
 ---
 
 ## Highlights: `SqlQuery <+` and Auto-Escaping `Html <+`
 
-MoonFlare uses MoonBit 1.0's `<+` string-builder templates for injection-safe SQL and XSS-safe HTML:
+Moonflare uses MoonBit 1.0's `<+` string-builder templates for injection-safe SQL and XSS-safe HTML:
 
 ```moonbit
 // Parameterized SQLite across both D1 and Durable Object SqlStorage
@@ -121,7 +121,7 @@ doc <+
 | **Durable Objects + SQLite + WebSocket Hibernation** | Struct-based DOs (`pub using @notes { type Notes }`) implementing `@workers.DurableObject` with `fetch(Self, @http.Request) -> @http.Response`, synchronous SQLite, `SyncKvStorage`, `new_unique_id`, and WebSocket hibernation methods (`accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response`), atomic `transaction_sync`, `block_concurrency_while`, `alarm`, compiler-checked `configure(cfg)` / `cfg.retryable(...)` (`cloudflare:durable-objects`), and lossless `StructuredValue` / `JsValue` attachments |
 | **`WorkerEntrypoint`, Service RPC & Pipelines** | `@workers.WorkerEntrypoint` trait with `AppEnv`-native `::init`, typed RPC methods and `fetch()`, `@workers.PipelineTransformationEntrypoint`, `ctx.props()` / `ctx.props_as()`, loopback `ctx.exports`, `@cf.RpcStub` / `@cf.RpcTarget`, and `ServiceFetcher::{fetch(&@http.FetchInput), rpc, rpc_structured, rpc_js}` |
 | **Cloudflare Workflows** | `@workers.WorkflowEntrypoint` trait (`AppEnv`-native `::init(ctx, env)` + `run(self, event, step)`), `WorkflowStep` (`do_step`, `do_step_as`, `do_step_structured`, `sleep`, `sleep_until`, `wait_for_event`), typed `RetryBackoff`, `@workers.NonRetryableError`, and instance management via `@cf.Workflow` / `WorkflowInstance` |
-| **Zero-Config `cf_sys` v2 (`@cf`)** | Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency; standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` (zero MoonFlare dep). Generated directly from `@cloudflare/workers-types` + `@cloudflare/config`: **98 interfaces (532 methods/getters)**, **43 enums** with `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), plus `StructuredValue` and ergonomic helpers in `extensions.mbt` and `sql.mbt` |
+| **Zero-Config `cf_sys` v2 (`@cf`)** | Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency; standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` (zero Moonflare dep). Generated directly from `@cloudflare/workers-types` + `@cloudflare/config`: **98 interfaces (532 methods/getters)**, **43 enums** with `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), plus `StructuredValue` and ergonomic helpers in `extensions.mbt` and `sql.mbt` |
 | **Ergonomic Storage & Platform Helpers** | `R2Bucket::{get_object, get_conditional -> R2GetResult, get_text, get_bytes, get_json, get_as, put_text, put_bytes, put_json, put_value, put_stream, delete_key, delete_keys}`, `KVNamespace::{get_text, put_text, get_json, get_as, put_value, get_bytes, put_bytes, get_with_metadata_{text,json,as}}`, `Ai::{run_json, run_as, run_bytes}`, `Vectorize::{query_vector, upsert_vectors, insert_vectors}`, `Queue::{send_text, send_json, send_value, send_bytes, send_batch_values}`, `Cache::{match_url, put_url, delete_url}`, `RateLimit::is_allowed`, `EmailMessage::new` |
 | **Queues, Cron, Tail, Email & TCP** | Immediate native `MessageBatch::{ack, retry, ack_all, retry_all}` ordering, `@workers.on_scheduled`, typed `TailEvent` (`logs: Array[@cf.TraceLog]`, `exceptions: Array[@cf.TraceException]`), lazy inbound `on_email` (`raw_stream`, `raw_bytes`, multi-recipient `forward`, immediate `set_reject`, `reply`), unified rich `CfError` (`is_retryable`, `is_overloaded`, `name`, `stack`, `cause`, `raw`), `@workers.{tracing, cache, wait_until, env, exports}`, outbound `RequestInitCfProperties` on `@http.fetch`, and `@workers.connect_tcp` |
 | **Typed `AppEnv` & RPC Codegen** | Generates `src/moonflare.generated.mbt` from `cloudflare.config.ts` for all 41 `cf@1.2` bindings, `AppExports`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` |
@@ -149,7 +149,7 @@ doc <+
       Workflows · Pipelines · WorkerEntrypoint · KV/D1/R2/AI/Vectorize
 ```
 
-On `--target js`, MoonFlare compiles directly to V8's native Web and Cloudflare Workers APIs with zero host shim, zero linear-memory serialization, and a `4.38 KiB` gzipped minimal Worker bundle (`14.15 KiB` gz for the full 8-workload benchmark Worker).
+On `--target js`, Moonflare compiles directly to V8's native Web and Cloudflare Workers APIs with zero host shim, zero linear-memory serialization, and a `4.38 KiB` gzipped minimal Worker bundle (`14.15 KiB` gz for the full 8-workload benchmark Worker).
 
 ---
 
@@ -193,11 +193,12 @@ See the [Benchmarks page](https://jmorrell.github.io/moonflare/benchmarks/) for 
 Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.github.io/moonflare/)** (source in [website/src/content/docs/](website/src/content/docs/)):
 
 - [Quickstart](https://jmorrell.github.io/moonflare/start/quickstart/) — project setup, `cf dev`, KV bindings, Vitest, and `cf deploy`.
-- [Cookbook](https://jmorrell.github.io/moonflare/cookbook/) — compile-checked, real-world recipes for every MoonFlare API.
+- [Cookbook](https://jmorrell.github.io/moonflare/cookbook/) — compile-checked, real-world recipes for every Moonflare API.
 - [From TypeScript to MoonBit](https://jmorrell.github.io/moonflare/start/from-typescript/) — side-by-side translation table for Workers developers.
 - [Workers for MoonBit Developers](https://jmorrell.github.io/moonflare/start/workers-for-moonbit/) — isolates, bindings, storage choices, and `workerd` mental model.
 - [Vite & Configuration](https://jmorrell.github.io/moonflare/start/vite/) — `moonflare()` plugin options and `AppEnv` / `AppExports` codegen.
-- [Why JS Only](https://jmorrell.github.io/moonflare/start/why-js-only/) — why MoonFlare targets JS exclusively and how to integrate standalone Wasm kernels.
+- [How Moonflare Works](https://jmorrell.github.io/moonflare/reference/architecture/) — 3-layer JS-only architecture, `.mbti` codegen, and build-time lints.
+- [Package & Namespace Reference](https://jmorrell.github.io/moonflare/reference/packages/) — public API surface across `@cf`, `@http`, `@workers`, `@router`, `@testing`, Vite plugin options, and `create-moonflare`.
 - [Writing Workers](https://jmorrell.github.io/moonflare/workers/http-and-routing/) — HTTP & Routing, Entrypoints & RPC, Durable Objects, and Workflows.
 - [Bindings (`@cf`)](https://jmorrell.github.io/moonflare/bindings/overview/) — Storage & Data (KV, D1, R2, Cache, Hyperdrive), Platform & AI, and Observability.
 - [Testing](https://jmorrell.github.io/moonflare/testing/) — `@cloudflare/vitest-plugin` integration tests and `TestEnv` unit tests.

@@ -5,16 +5,13 @@ export default defineConfig({
   site: "https://jmorrell.github.io",
   base: "/moonflare",
   outDir: "./dist",
-  redirects: {
-    "/start/targets": "/moonflare/start/why-js-only/",
-  },
   integrations: [
     starlight({
-      title: "MoonFlare",
+      title: "Moonflare",
       logo: {
         dark: "./src/assets/logo-dark.svg",
         light: "./src/assets/logo-light.svg",
-        alt: "MoonFlare",
+        alt: "Moonflare",
       },
       favicon: "/favicon.svg",
       description:
@@ -63,10 +60,8 @@ export default defineConfig({
               slug: "start/workers-for-moonbit",
             },
             { label: "Vite & Configuration", slug: "start/vite" },
-            { label: "Why JS Only", slug: "start/why-js-only" },
           ],
         },
-        { label: "Cookbook", slug: "cookbook" },
         {
           label: "Writing Workers",
           items: [
@@ -77,6 +72,7 @@ export default defineConfig({
             },
             { label: "Durable Objects", slug: "workers/durable-objects" },
             { label: "Workflows", slug: "workers/workflows" },
+            { label: "Cookbook", slug: "cookbook" },
           ],
         },
         {
@@ -86,6 +82,19 @@ export default defineConfig({
             { label: "Storage & Data", slug: "bindings/storage-and-data" },
             { label: "Platform & AI", slug: "bindings/platform-and-ai" },
             { label: "Observability", slug: "bindings/observability" },
+          ],
+        },
+        {
+          label: "Reference",
+          items: [
+            {
+              label: "How Moonflare Works",
+              slug: "reference/architecture",
+            },
+            {
+              label: "Package & Namespace Reference",
+              slug: "reference/packages",
+            },
           ],
         },
         {

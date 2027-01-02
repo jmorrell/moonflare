@@ -25,7 +25,7 @@ Your code runs in a V8 isolate, a lightweight sandbox with its own memory. Cloud
 | Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
 | Queue batch | `pub async fn queue(batch, env, ctx) -> Unit` | [Queues Consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
 
-MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, `WorkflowEntrypoint`, and `PipelineTransformationEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
+Moonflare also discovers `tail`, `email`, `WorkerEntrypoint`, `WorkflowEntrypoint`, and `PipelineTransformationEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
 
 Inside `async fn`, call asynchronous Workers APIs without `await`. To use generated binding accessors such as `let value = env.kv().get_text(key)`, change the `env` parameter to `env : AppEnv`.
 
@@ -53,7 +53,7 @@ export default defineConfig({
 });
 ```
 
-`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. MoonFlare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
+`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. Moonflare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
 - `env.api_key()` returns `String` (synchronous, raises `@cf.CfError` / `@workers.CfError` if the secret is missing).
 - `env.db()` returns `@cf.D1Database`.
@@ -112,7 +112,7 @@ Cloudflare extends the request lifetime by at most 30 seconds after the response
 
 Every `cloudflare.config.ts` requires a `compatibilityDate` in `yyyy-mm-dd` format. It selects which Workers runtime behavior changes your Worker receives, so bumping the date can change behavior. See [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) and [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
 
-MoonFlare compiles directly to native V8 JavaScript and requires **no special compatibility flags**.
+Moonflare compiles directly to native V8 JavaScript and requires **no special compatibility flags**.
 
 ### `cf` CLI instead of Wrangler
 

@@ -6,7 +6,7 @@ export default defineConfig({
     entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     env: {
-      GREETING: bindings.text("Hello from MoonFlare!"),
+      GREETING: bindings.text("Hello from Moonflare!"),
     },
   },
 });

@@ -1,11 +1,11 @@
 ---
 name: moonflare
-description: Write, build, lint, and test Cloudflare Workers in MoonBit with MoonFlare (`--target js`, Vite plugin, typed `AppEnv`/`AppExports` codegen, `@workers`/`@http`/`@router`/`@cf`, `SqlQuery <+`, `Html <+`, and Miniflare 5).
+description: Write, build, lint, and test Cloudflare Workers in MoonBit with Moonflare (`--target js`, Vite plugin, typed `AppEnv`/`AppExports` codegen, `@workers`/`@http`/`@router`/`@cf`, `SqlQuery <+`, `Html <+`, and Miniflare 5).
 ---
 
-# MoonFlare
+# Moonflare
 
-MoonFlare compiles Cloudflare Workers in **idiomatic MoonBit 1.0 targeting JavaScript on V8 (`--target js`)** directly against native Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, `URL`, bindings). There is no Wasm Worker target and no JSON host-shim envelope.
+Moonflare compiles Cloudflare Workers in **idiomatic MoonBit 1.0 targeting JavaScript on V8 (`--target js`)** directly against native Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, `URL`, bindings). There is no Wasm Worker target and no JSON host-shim envelope.
 
 For pure-compute Wasm kernels, compile the kernel separately as a standalone Wasm module imported into your JS Worker or behind a Service Binding.
 
@@ -40,7 +40,7 @@ Note: raw `fetch_request` exists only on low-level `cf_sys` — always use `@htt
 4. Point `cloudflare.config.ts` `entrypoint` directly at `./src/worker.mbt` for normal Workers. Use a thin `entry.mjs` re-exporting named classes only when static export analysis is required (`ctx.exports`, `WorkflowEntrypoint`, or silencing Vitest's `guessWorkerExports` warning).
 5. In `src/moon.pkg`, import every package referenced in `src/moonflare.generated.mbt` (`workers`, `http`, `cf`, plus `core/json` when RPC marshaling uses `@json.from_json`).
 
-## Idiomatic MoonBit 1.0 + MoonFlare Patterns
+## Idiomatic MoonBit 1.0 + Moonflare Patterns
 
 ### Parameterized SQL (`SqlQuery <+`)
 

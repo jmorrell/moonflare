@@ -209,7 +209,7 @@ function isLocalWorkerTarget(def, workerName) {
 
 /**
  * Project an evaluated `cloudflare.config` value into the structured worker
- * metadata used by MoonFlare's codegen and export validation.
+ * metadata used by Moonflare's codegen and export validation.
  */
 export function normalizeWorkerConfig(config) {
   const worker =
@@ -273,7 +273,7 @@ export function normalizeWorkerConfig(config) {
  *
  * Resolves `@cloudflare/config` from `options.projectRoot` (defaulting to
  * `path.dirname(configPath)`) first so local `file:` symlink installs pick up
- * the consumer project's `@cloudflare/config`, then falls back to MoonFlare's
+ * the consumer project's `@cloudflare/config`, then falls back to Moonflare's
  * own dependency.
  *
  * @param {string} configPath

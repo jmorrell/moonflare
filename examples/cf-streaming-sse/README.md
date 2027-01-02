@@ -1,4 +1,4 @@
-# MoonFlare Streaming, SSE, Forms, Cookies & `request.cf`
+# Moonflare Streaming, SSE, Forms, Cookies & `request.cf`
 
 Demonstrates streaming HTTP primitives in MoonBit on Cloudflare Workers (`--target js`):
 

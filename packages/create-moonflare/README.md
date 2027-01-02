@@ -1,6 +1,6 @@
 # create-moonflare
 
-Zero-dependency scaffolder for [MoonFlare](https://github.com/jmorrell/moonflare) Cloudflare Workers (MoonBit `--target js` + Vite + Cloudflare's `cf` CLI).
+Zero-dependency scaffolder for [Moonflare](https://github.com/jmorrell/moonflare) Cloudflare Workers (MoonBit `--target js` + Vite + Cloudflare's `cf` CLI).
 
 ## Usage
 

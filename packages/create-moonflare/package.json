@@ -1,7 +1,7 @@
 {
   "name": "create-moonflare",
   "version": "0.1.0",
-  "description": "Scaffold a MoonBit Cloudflare Worker with MoonFlare, Vite, and the cf CLI",
+  "description": "Scaffold a MoonBit Cloudflare Worker with Moonflare, Vite, and the cf CLI",
   "type": "module",
   "license": "MIT",
   "bin": {

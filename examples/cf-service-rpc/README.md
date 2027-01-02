@@ -1,4 +1,4 @@
-# MoonFlare Service Binding RPC (`WorkerEntrypoint`)
+# Moonflare Service Binding RPC (`WorkerEntrypoint`)
 
 Demonstrates typed Cloudflare Workers Service Binding RPC in MoonBit:
 

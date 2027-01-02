@@ -688,7 +688,7 @@ function waitForWsEvent(ws, eventName, timeoutMs = 5_000) {
   });
 }
 
-describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
+describe("Moonflare ergonomics E2E (Miniflare 5 / workerd)", () => {
   let tmpDir = null;
   let mf = null;
 

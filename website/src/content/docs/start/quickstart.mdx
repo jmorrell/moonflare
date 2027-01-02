@@ -17,7 +17,7 @@ If you know MoonBit but haven't used Cloudflare Workers, start with [Workers for
 
 ## 1. Scaffold and run your project
 
-Create a new MoonFlare Worker in three commands:
+Create a new Moonflare Worker in three commands:
 
 ```bash
 npm create moonflare my-worker
@@ -25,7 +25,7 @@ cd my-worker
 npm run dev
 ```
 
-Open the URL Vite prints (usually `http://localhost:5173/`). You should see `Hello from MoonFlare!`. Save a change to `src/worker.mbt` to reload the Worker inside local `workerd`.
+Open the URL Vite prints (usually `http://localhost:5173/`). You should see `Hello from Moonflare!`. Save a change to `src/worker.mbt` to reload the Worker inside local `workerd`.
 
 Pick a template with `--template` (`starter` is the default):
 
@@ -314,9 +314,9 @@ my-moonbit-worker/
 
 ## Next steps
 
-- [Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every MoonFlare API
+- [Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every Moonflare API
 - [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
 - [Vite & Configuration](/moonflare/start/vite/): `moonflare()` options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
 - [HTTP & Routing](/moonflare/workers/http-and-routing/): unified `@http.Request`/`@http.Response`, `&ToHeaders`, `Html <+`, streaming/SSE, CORS, and `@router.Router`
 - [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite (`SqlQuery <+`) and WebSocket hibernation
-- [Why JS Only](/moonflare/start/why-js-only/): architecture rationale and standalone Wasm kernel integration
+- [How Moonflare Works](/moonflare/reference/architecture/): 3-layer JS-only architecture, `.mbti` codegen, and build-time lints

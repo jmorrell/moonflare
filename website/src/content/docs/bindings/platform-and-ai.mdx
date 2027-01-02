@@ -334,7 +334,7 @@ pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
   let msg = @cf.EmailMessage::new(
     "noreply@example.com",
     to,
-    "From: noreply@example.com\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from MoonFlare!",
+    "From: noreply@example.com\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from Moonflare!",
   )
   let res = env.mailer().send_email(msg)
   res.message_id

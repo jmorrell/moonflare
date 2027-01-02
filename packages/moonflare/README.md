@@ -10,4 +10,4 @@ Packages (strict linear acyclic DAG):
 - `jmorrell/moonflare/router` (`@router`, optional async HTTP router with `:params`, `*wildcards`, `mount`, middleware, `TypedKey` locals, and OTel span route tracing)
 - `jmorrell/moonflare/testing` (`@testing`, pure-MoonBit in-memory `TestEnv` doubles for `moon test`)
 
-Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero MoonFlare dependency and identical types.
+Workers import `"jmorrell/moonflare/cf"` (`@cf`) with a single `"jmorrell/moonflare@0.1.0"` dependency in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero Moonflare dependency and identical types.

@@ -1,5 +1,5 @@
 /**
- * `.mbti` (MoonBit compiler interface) discovery for MoonFlare Vite plugins.
+ * `.mbti` (MoonBit compiler interface) discovery for Moonflare Vite plugins.
  *
  * Parses `pkg.generated.mbti` files (MoonBit v1.0-rc2 syntax) to discover:
  *  - top-level handlers: `fetch` (incl. `AppEnv` vs `@workers.Env`), `scheduled`,

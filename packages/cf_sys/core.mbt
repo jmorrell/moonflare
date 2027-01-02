@@ -1,5 +1,5 @@
 ///|
-/// Rich error raised by `cf_sys` and MoonFlare host/runtime calls, preserving
+/// Rich error raised by `cf_sys` and Moonflare host/runtime calls, preserving
 /// Cloudflare / V8 JS error metadata (`name`, `stack`, `retryable`,
 /// `overloaded`, `cause`, and the original `raw` JS value when caught from JS).
 pub(all) suberror CfError {

@@ -119,7 +119,7 @@ pub async fn fetch(
     }
     (Get, "/") =>
       @http.Response::text(
-        "MoonFlare WorkerEntrypoint RPC demo",
+        "Moonflare WorkerEntrypoint RPC demo",
         status=200,
       )
     _ => @http.Response::not_found()

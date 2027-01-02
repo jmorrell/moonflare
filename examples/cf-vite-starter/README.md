@@ -1,6 +1,6 @@
-# MoonFlare + `cf` + Vite Starter (Zero-CLI)
+# Moonflare + `cf` + Vite Starter (Zero-CLI)
 
-This starter demonstrates using **MoonFlare strictly as a library + Vite plugin** with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin` v2 — no Wrangler and no custom MoonFlare CLI required.
+This starter demonstrates using **Moonflare strictly as a library + Vite plugin** with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin` v2 — no Wrangler and no custom Moonflare CLI required.
 
 ## Files
 

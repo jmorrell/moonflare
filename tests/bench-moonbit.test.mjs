@@ -106,7 +106,7 @@ describe("MoonBit benchmark worker parity (moonbit-js vs typescript)", () => {
   }, 30000);
 
   it("POST /json matches across workers", async () => {
-    const message = "Hello MoonFlare benchmarking payload!";
+    const message = "Hello Moonflare benchmarking payload!";
     const values = Array.from({ length: 50 }, (_, i) => i + 1);
     const payload = JSON.stringify({ id: 42, message, values });
     const responses = await requestAll("/json", {
@@ -191,7 +191,7 @@ describe("MoonBit benchmark worker parity (moonbit-js vs typescript)", () => {
     const baseline = assertExactParity(responses);
     expect(baseline.contentType).toBe("text/html; charset=utf-8");
     const html = decoder.decode(baseline.bytes);
-    expect(html.startsWith("<h1>MoonFlare Benchmark Document</h1>")).toBe(true);
+    expect(html.startsWith("<h1>Moonflare Benchmark Document</h1>")).toBe(true);
     expect(html).toContain("<strong>Cloudflare Workers</strong>");
     expect(html).toContain("<em>MoonBit</em>");
     expect(html).toContain("<blockquote>");
@@ -214,7 +214,7 @@ describe("MoonBit benchmark worker parity (moonbit-js vs typescript)", () => {
     const payloads = [
       ["empty", new Uint8Array(0)],
       ["1kb", pattern(1024)],
-      ["1kb-utf8", encoder.encode("MoonFlare echo payload 🚀 ".repeat(40))],
+      ["1kb-utf8", encoder.encode("Moonflare echo payload 🚀 ".repeat(40))],
       ["binary-all-bytes", allBytes],
     ];
     for (const [label, payload] of payloads) {

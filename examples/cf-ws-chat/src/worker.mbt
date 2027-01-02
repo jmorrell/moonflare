@@ -223,7 +223,7 @@ pub async fn fetch(
         }
       } else {
         @http.Response::text(
-          "MoonFlare WebSocket chat — connect to /room/<name> or GET /room/<name>/stats",
+          "Moonflare WebSocket chat — connect to /room/<name> or GET /room/<name>/stats",
           status=200,
         )
       }

@@ -1,5 +1,5 @@
 ///|
-/// In-memory, target-agnostic test environment for MoonFlare Workers.
+/// In-memory, target-agnostic test environment for Moonflare Workers.
 struct TestEnv {
   vars : Map[String, String]
   do_storage : Map[String, Map[String, @workers.StructuredValue]]
