@@ -467,12 +467,6 @@
     let simTime = STATIC_TIME;
     let tunerInteracted = false;
 
-    // Soft damped pointer parallax (±6px X, ±4px Y)
-    let targetPx = 0;
-    let targetPy = 0;
-    let curPx = 0;
-    let curPy = 0;
-
     function shouldAnimate(): boolean {
       return (
         isVisible &&
@@ -525,8 +519,8 @@
         ? Math.max(RInner + ringBand + coronaTail + 14, 126)
         : h * 0.5;
 
-      const cx = cxBase + curPx;
-      const cy = cyBase + curPy;
+      const cx = cxBase;
+      const cy = cyBase;
 
       // Grid origin centered cleanly across the full-bleed hero
       const cols = Math.ceil(w / pitch) + 1;
@@ -1009,8 +1003,6 @@
       const dt = Math.min((now - lastNow) * 0.001, 0.05);
       lastNow = now;
       simTime += dt * params.speed;
-      curPx = lerp(curPx, targetPx, 0.045);
-      curPy = lerp(curPy, targetPy, 0.045);
       render(simTime, now);
       rafId = requestAnimationFrame(tick);
     }
@@ -1021,8 +1013,6 @@
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
-        curPx = 0;
-        curPy = 0;
         render(simTime, performance.now());
         return;
       }
@@ -1041,10 +1031,6 @@
       const rect = host.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const nx = x / Math.max(1, rect.width) - 0.5;
-      const ny = y / Math.max(1, rect.height) - 0.5;
-      targetPx = nx * 12; // subtle ±6px
-      targetPy = ny * 8; // subtle ±4px
 
       if (params.fxCursorWake && params.cursorWakeStrength > 0.005) {
         const last = wakeTrail[wakeTrail.length - 1];
@@ -1061,11 +1047,6 @@
           }
         }
       }
-    });
-
-    host.addEventListener("pointerleave", () => {
-      targetPx = 0;
-      targetPy = 0;
     });
 
     // Wire up TEMPORARY live tuner drawer
