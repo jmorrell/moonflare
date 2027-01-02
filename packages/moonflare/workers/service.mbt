@@ -33,14 +33,28 @@ extern "js" fn js_service_resolve_export(
 
 ///|
 pub fn ServiceFetcher::from_exports(
-  ctx : ExecutionContext,
+  ctx : &ExportsContext,
   export_name : String,
   props? : Json,
 ) -> ServiceFetcher {
   {
     binding: "",
     env: Env::new(),
-    export_ctx: Some(ctx),
+    export_ctx: Some(ctx.raw_exports_ctx()),
+    export_name: Some(export_name),
+    props,
+  }
+}
+
+///|
+pub fn ServiceFetcher::from_ambient_exports(
+  export_name : String,
+  props? : Json,
+) -> ServiceFetcher {
+  {
+    binding: "",
+    env: Env::new(),
+    export_ctx: None,
     export_name: Some(export_name),
     props,
   }
@@ -51,22 +65,17 @@ fn ServiceFetcher::resolve_js(
   self : ServiceFetcher,
 ) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match self.export_name {
-    Some(name) =>
-      match self.export_ctx {
-        Some(ctx) => {
-          let props_js = match self.props {
-            Some(p) => @cf_sys.json_to_js_value(p)
-            None => @cf_sys.js_undefined()
-          }
-          unwrap_sync_envelope(
-            js_service_resolve_export(ctx.raw_js(), name, props_js),
-          )
-        }
-        None =>
-          raise @cf_sys.CfError::from_message(
-            "Missing ExecutionContext for export binding",
-          )
+    Some(name) => {
+      let raw_ctx = match self.export_ctx {
+        Some(ctx) => ctx
+        None => @cf_sys.js_undefined()
       }
+      let props_js = match self.props {
+        Some(p) => @cf_sys.json_to_js_value(p)
+        None => @cf_sys.js_undefined()
+      }
+      unwrap_sync_envelope(js_service_resolve_export(raw_ctx, name, props_js))
+    }
     None => self.env.js_binding(self.binding)
   }
 }

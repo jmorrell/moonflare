@@ -241,14 +241,14 @@ export function createNativeDurableObjectClass(
       return await fn(this.state, request, this.env, this);
     }
 
-    async alarm() {
+    async alarm(alarmInfo) {
       const fn = getClassHandler(getHandlers, "doAlarm", className);
       if (!fn) {
         throw new Error(
           `No Durable Object alarm handler registered for ${className}`,
         );
       }
-      await fn(this.state, this.env, this);
+      await fn(this.state, this.env, this, alarmInfo);
     }
   }
 

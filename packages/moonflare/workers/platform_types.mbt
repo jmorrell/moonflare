@@ -10,7 +10,7 @@ pub(open) trait WorkerEntrypoint {}
 pub struct ServiceFetcher {
   binding : String
   priv env : Env
-  priv export_ctx : ExecutionContext?
+  priv export_ctx : @cf_sys.JsValue?
   priv export_name : String?
   priv props : Json?
 }
@@ -28,8 +28,13 @@ pub fn assets(env : Env, binding~ : String = "ASSETS") -> ServiceFetcher {
 ///|
 pub(all) struct TailEvent {
   script_name : String?
+  script_version : @cf_sys.ScriptVersion?
+  entrypoint : String?
   outcome : String
-  event_timestamp : Int64
+  event_timestamp : Int64?
+  cpu_time : Int32?
+  wall_time : Int32?
+  truncated : Bool
   logs : Array[@cf_sys.TraceLog]
   exceptions : Array[@cf_sys.TraceException]
   raw : @cf_sys.JsValue

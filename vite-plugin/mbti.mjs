@@ -679,7 +679,11 @@ function extractDurableObjectRetryableMethods(
   if (!m) return [];
   const openParen = re.lastIndex - 1;
   const paramBody = extractBalancedBlock(rawCommentStripped, openParen, "(", ")");
-  if (paramBody === null) return [];
+  if (paramBody === null) {
+    throw new Error(
+      `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure" signature.`,
+    );
+  }
   const closeParen = openParen + paramBody.length + 1;
   const paramMatch = /^\s*([A-Za-z_][A-Za-z0-9_]*)(?:\s*:|$)/.exec(paramBody);
   if (!paramMatch) {
@@ -690,10 +694,18 @@ function extractDurableObjectRetryableMethods(
   const cfgParam = paramMatch[1];
   const afterParen = rawCommentStripped.slice(closeParen + 1);
   const braceRel = afterParen.indexOf("{");
-  if (braceRel < 0) return [];
+  if (braceRel < 0) {
+    throw new Error(
+      `[moonflare/vite] Missing body block in DurableObject "${name}::configure".`,
+    );
+  }
   const openBrace = closeParen + 1 + braceRel;
   const body = extractBalancedBlock(rawCommentStripped, openBrace, "{", "}");
-  if (body === null) return [];
+  if (body === null) {
+    throw new Error(
+      `[moonflare/vite] Unbalanced braces in DurableObject "${name}::configure".`,
+    );
+  }
   if (cfgParam === "_") return [];
 
   const methods = [];
@@ -742,57 +754,60 @@ function extractDurableObjectRetryableMethods(
     }
   };
 
-  const isIdent = (ch) => /[A-Za-z0-9_$]/.test(ch || "");
   const headRe = new RegExp(
     `^${cfgParam}\\s*(\\.\\.|\\.)(retryable_fetch|retryable_alarm|retryable)\\s*\\(`,
   );
-  const cascadeRe = /^\s*\.\.(retryable_fetch|retryable_alarm|retryable)\s*\(/;
+  const cascadeRe = /^\s*(\.\.|\.)(retryable_fetch|retryable_alarm|retryable)\s*\(/;
 
   let i = 0;
   while (i < body.length) {
-    const ch = body[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(body, i);
+    if (/\s/.test(body[i]) || body[i] === ";") {
+      i++;
       continue;
     }
-    if ((ch === "#" || ch === "$") && body[i + 1] === "|") {
-      while (i < body.length && body[i] !== "\n") i++;
-      continue;
+    if (body[i] === "(") {
+      const unitInner = extractBalancedBlock(body, i, "(", ")");
+      if (unitInner !== null && unitInner.trim() === "") {
+        i += unitInner.length + 2;
+        continue;
+      }
     }
-    if (!isIdent(body[i - 1]) && body[i - 1] !== ".") {
-      const hm = headRe.exec(body.slice(i));
-      if (hm) {
-        const op = hm[1];
-        const callee = hm[2];
-        const callOpen = i + hm[0].length - 1;
-        const argsBody = extractBalancedBlock(body, callOpen, "(", ")");
-        if (argsBody === null) {
+    const hm = headRe.exec(body.slice(i));
+    if (!hm) {
+      const snippet = body.slice(i).trim().slice(0, 60);
+      throw new Error(
+        `[moonflare/vite] DurableObject "${name}::configure" contains unsupported or unparseable statement near ${JSON.stringify(snippet)}. Only ${cfgParam}.retryable(...), ${cfgParam}.retryable_fetch(), and ${cfgParam}.retryable_alarm() calls (and ".." cascades) are supported.`,
+      );
+    }
+    const op = hm[1];
+    const callee = hm[2];
+    const callOpen = i + hm[0].length - 1;
+    const argsBody = extractBalancedBlock(body, callOpen, "(", ")");
+    if (argsBody === null) {
+      throw new Error(
+        `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure".`,
+      );
+    }
+    handleCall(callee, argsBody);
+    i = callOpen + argsBody.length + 2;
+    if (op === "..") {
+      while (i < body.length) {
+        const cm = cascadeRe.exec(body.slice(i));
+        if (!cm) break;
+        const cOp = cm[1];
+        const cCallee = cm[2];
+        const cOpen = i + cm[0].length - 1;
+        const cArgs = extractBalancedBlock(body, cOpen, "(", ")");
+        if (cArgs === null) {
           throw new Error(
             `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure".`,
           );
         }
-        handleCall(callee, argsBody);
-        i = callOpen + argsBody.length + 2;
-        if (op === "..") {
-          while (i < body.length) {
-            const cm = cascadeRe.exec(body.slice(i));
-            if (!cm) break;
-            const cCallee = cm[1];
-            const cOpen = i + cm[0].length - 1;
-            const cArgs = extractBalancedBlock(body, cOpen, "(", ")");
-            if (cArgs === null) {
-              throw new Error(
-                `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure".`,
-              );
-            }
-            handleCall(cCallee, cArgs);
-            i = cOpen + cArgs.length + 2;
-          }
-        }
-        continue;
+        handleCall(cCallee, cArgs);
+        i = cOpen + cArgs.length + 2;
+        if (cOp === ".") break;
       }
     }
-    i++;
   }
   return methods;
 }

@@ -16,6 +16,7 @@ import {
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
 import {
   loadCloudflareWorkerConfig,
+  normalizeWorkerConfig,
   resolvePackageFromRoot,
 } from "../vite-plugin/config-loader.mjs";
 import {
@@ -4089,19 +4090,31 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       });
       expect(gen.content).toContain("struct AppExports {");
       expect(gen.content).toContain(
-        "pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports",
+        "ctx : (&@workers.ExportsContext)?",
+      );
+      expect(gen.content).toContain(
+        "pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports",
+      );
+      expect(gen.content).toContain(
+        "pub fn AppExports::ambient() -> AppExports",
       );
       expect(gen.content).toContain(
         "pub fn AppExports::counter(self : AppExports) -> CounterNamespace",
       );
       expect(gen.content).toContain(
-        '@workers.DurableObjectNamespace::from_exports(self.ctx, "Counter")',
+        '@workers.DurableObjectNamespace::from_exports(ctx, "Counter")',
+      );
+      expect(gen.content).toContain(
+        '@workers.DurableObjectNamespace::from_ambient_exports("Counter")',
       );
       expect(gen.content).toContain(
         "pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient",
       );
       expect(gen.content).toContain(
-        '@workers.ServiceFetcher::from_exports(self.ctx, "Greeter", props?)',
+        '@workers.ServiceFetcher::from_exports(ctx, "Greeter", props?)',
+      );
+      expect(gen.content).toContain(
+        '@workers.ServiceFetcher::from_ambient_exports("Greeter", props?)',
       );
       expect(gen.content).not.toContain("AppExports::gone");
       expect(gen.content).toContain(
@@ -4992,6 +5005,36 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         }),
       ).not.toThrow();
 
+      // P0 #7: PipelineTransformationEntrypoint is excluded from AppExports so no bogus ServiceFetcher is emitted.
+      const pipeTypes = await generateMoonflareTypes({
+        pkgDir: appDir,
+        moduleRoot: appDir,
+        moduleName: "pipeline_ep_worker",
+        config: {
+          worker: {
+            name: "pipeline-ep-worker",
+            env: [],
+            exports: [
+              { key: "EnrichEvents", kind: "worker", type: "worker" },
+              { key: "NormalSvc", kind: "worker", type: "worker" },
+            ],
+          },
+        },
+        discovery: discovered,
+        write: false,
+      });
+      expect(pipeTypes.content).not.toContain("AppExports::enrich_events");
+      expect(pipeTypes.content).toContain("AppExports::normal_svc");
+
+      // P0 #7: moonflare() externalizes "cloudflare:pipelines" via resolve.builtins
+      // (avoiding ssr.external which @cloudflare/vite-plugin rejects).
+      const plugin = moonflare({ release: false });
+      const viteCfg = plugin.config({}, { command: "build" });
+      expect(viteCfg.resolve?.builtins).toContain("cloudflare:pipelines");
+      expect(viteCfg.ssr?.external).toBeUndefined();
+      const envCfg = plugin.configEnvironment("my_worker", {});
+      expect(envCfg.optimizeDeps?.exclude).toContain("cloudflare:pipelines");
+
       const ctx = { addWatchFile() {} };
       const jsOut = await moonflare({ release: false }).load.call(
         ctx,
@@ -5253,6 +5296,106 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           moduleRoot: appDir,
         }),
       ).toThrow(/references "helper", which is not an exported method/);
+
+      // P0 #4: `..` cascade terminated by a trailing single `.` must keep ALL methods.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter with configure(cfg) {",
+          "  cfg..retryable(Counter::get_count)..retryable(Counter::get_stats).retryable(Counter::search)",
+          "}",
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "pub fn Counter::get_stats(self : Counter) -> String { ignore(self); \"ok\" }",
+          "pub fn Counter::search(self : Counter) -> String { ignore(self); \"\" }",
+          "",
+        ].join("\n"),
+      );
+      const trailingDot = discoverPackage({
+        pkgDir: appDir,
+        moduleName: "do_retryable_worker",
+        moduleRoot: appDir,
+      });
+      expect(trailingDot.durableObjects[0].retryableMethods).toEqual([
+        "get_count",
+        "get_stats",
+        "search",
+      ]);
+
+      // P0 #4: Continuing `..` after a single `.` or any unparseable statement must throw a hard error.
+      for (const badBody of [
+        "cfg..retryable(Counter::get_count).retryable(Counter::get_stats)..retryable(Counter::search)",
+        "cfg..retryable(Counter::get_count)..unknown()",
+        "cfg.unknown()",
+        "let x = cfg; x.retryable(Counter::get_count)",
+      ]) {
+        fs.writeFileSync(
+          path.join(appDir, "worker.mbt"),
+          [
+            "pub struct Counter { _ctx : @workers.DurableObjectContext }",
+            "pub impl @workers.DurableObject for Counter",
+            "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
+            `pub impl @workers.DurableObject for Counter with configure(cfg) { ${badBody} }`,
+            "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+            "pub fn Counter::get_stats(self : Counter) -> String { ignore(self); \"ok\" }",
+            "pub fn Counter::search(self : Counter) -> String { ignore(self); \"\" }",
+            "",
+          ].join("\n"),
+        );
+        expect(() =>
+          discoverPackage({
+            pkgDir: appDir,
+            moduleName: "do_retryable_worker",
+            moduleRoot: appDir,
+          }),
+        ).toThrow(/configure/);
+      }
+
+      // P0 #8: normalizeWorkerConfig drops phantom env container binding and preserves def.container on DO export.
+      const normalizedContainer = normalizeWorkerConfig({
+        name: "container-worker",
+        env: {
+          MY_CONTAINER: { type: "container" },
+        },
+        exports: {
+          Counter: {
+            type: "durable-object",
+            container: { className: "MyContainer" },
+          },
+        },
+      });
+      expect(normalizedContainer.exports).toEqual([
+        {
+          key: "Counter",
+          kind: "durableObject",
+          type: "durable-object",
+          state: null,
+          container: { className: "MyContainer" },
+        },
+      ]);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const containerTypes = await generateMoonflareTypes({
+          pkgDir: appDir,
+          moduleRoot: appDir,
+          moduleName: "do_retryable_worker",
+          config: { worker: normalizedContainer },
+          discovery: {
+            ...trailingDot,
+            durableObjects: [],
+            serviceEntrypoints: [],
+            pipelineEntrypoints: [],
+          },
+          write: false,
+        });
+        expect(containerTypes.content).not.toContain("my_container");
+        expect(containerTypes.content).not.toContain("Container::from_env");
+        expect(containerTypes.warnings.some((w) => w.includes("container"))).toBe(true);
+      } finally {
+        warnSpy.mockRestore();
+      }
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }

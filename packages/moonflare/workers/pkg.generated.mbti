@@ -111,6 +111,12 @@ pub fn NonRetryableError::to_string(Self) -> String
 pub impl Show for NonRetryableError
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AlarmInfo {
+  retry_count : Int32
+  is_retry : Bool
+}
+
 type DurableObjectConfig
 pub fn DurableObjectConfig::new() -> Self
 pub fn[F] DurableObjectConfig::retryable(Self, F) -> Unit
@@ -125,19 +131,23 @@ pub struct DurableObjectContext {
   // private fields
 }
 pub fn DurableObjectContext::accept_websocket(Self, @http.WebSocket, tags? : Array[String]) -> Unit raise @cf_sys.CfError
+pub fn DurableObjectContext::alarm_info(Self) -> AlarmInfo?
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
+pub fn DurableObjectContext::container(Self) -> @cf_sys.Container?
 pub fn DurableObjectContext::from_js_state(String, @cf_sys.JsValue) -> Self
 pub async fn[T] DurableObjectContext::get_or_init(Self, async () -> T) -> T
 pub fn DurableObjectContext::get_tags(Self, @http.WebSocket) -> Array[String] raise @cf_sys.CfError
 pub fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[@http.WebSocket] raise @cf_sys.CfError
 pub fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @cf_sys.CfError
 pub fn DurableObjectContext::wait_until(Self, async () -> Unit noraise) -> Unit
+pub impl ExportsContext for DurableObjectContext
 
 pub struct DurableObjectNamespace {
   binding : String
   // private fields
 }
-pub fn DurableObjectNamespace::from_exports(ExecutionContext, String) -> Self
+pub fn DurableObjectNamespace::from_ambient_exports(String) -> Self
+pub fn DurableObjectNamespace::from_exports(&ExportsContext, String) -> Self
 pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
@@ -209,6 +219,7 @@ pub fn ExecutionContext::props(Self) -> @json.Json
 pub fn[T : @json.FromJson] ExecutionContext::props_as(Self) -> T raise @json.JsonDecodeError
 pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
+pub impl ExportsContext for ExecutionContext
 
 pub(all) struct MessageBatch {
   queue_name : String
@@ -265,7 +276,8 @@ pub struct ServiceFetcher {
   // private fields
 }
 pub async fn ServiceFetcher::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub fn ServiceFetcher::from_exports(ExecutionContext, String, props? : @json.Json) -> Self
+pub fn ServiceFetcher::from_ambient_exports(String, props? : @json.Json) -> Self
+pub fn ServiceFetcher::from_exports(&ExportsContext, String, props? : @json.Json) -> Self
 pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @cf_sys.CfError
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
 pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
@@ -320,8 +332,13 @@ pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise
 
 pub(all) struct TailEvent {
   script_name : String?
+  script_version : @cf_sys.ScriptVersion?
+  entrypoint : String?
   outcome : String
-  event_timestamp : Int64
+  event_timestamp : Int64?
+  cpu_time : Int32?
+  wall_time : Int32?
+  truncated : Bool
   logs : Array[@cf_sys.TraceLog]
   exceptions : Array[@cf_sys.TraceException]
   raw : @cf_sys.JsValue
@@ -406,6 +423,10 @@ pub(open) trait DurableObject {
   async fn web_socket_close(Self, @http.WebSocket, Int32, String, Bool) -> Unit = _
   async fn web_socket_error(Self, @http.WebSocket, String) -> Unit = _
   fn configure(DurableObjectConfig) -> Unit = _
+}
+
+pub(open) trait ExportsContext {
+  fn raw_exports_ctx(Self) -> @cf_sys.JsValue
 }
 
 pub(open) trait FromEnv {

@@ -153,6 +153,19 @@ pub fn Env::var_json(self : Env, name : String) -> Json? raise CfError {
 }
 
 ///|
+/// Trait implemented by execution contexts that expose Cloudflare loopback
+/// exports (`ctx.exports`), including both `ExecutionContext` and
+/// `DurableObjectContext`.
+pub(open) trait ExportsContext {
+  raw_exports_ctx(Self) -> @cf_sys.JsValue
+}
+
+///|
+pub impl ExportsContext for ExecutionContext with raw_exports_ctx(self) {
+  self.raw
+}
+
+///|
 /// Native Cloudflare Workers `ExecutionContext` handle.
 struct ExecutionContext {
   raw : @cf_sys.JsValue

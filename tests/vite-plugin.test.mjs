@@ -1382,12 +1382,12 @@ describe("moonflare sourcemap defaults and opt-out", () => {
     const def = moonflare();
     const defCfg = def.config({}, { command: "build" });
     expect(defCfg.environments?.ssr?.build?.sourcemap).toBe(true);
-    expect(def.configEnvironment("ssr", { build: { ssr: true } })).toEqual({
-      build: { sourcemap: true },
+    expect(def.configEnvironment("ssr", { build: { ssr: true } })?.build).toEqual({
+      sourcemap: true,
     });
     expect(
-      def.configEnvironment("aux_worker", { build: { ssr: true } }),
-    ).toEqual({ build: { sourcemap: true } });
+      def.configEnvironment("aux_worker", { build: { ssr: true } })?.build,
+    ).toEqual({ sourcemap: true });
     expect(
       def.configEnvironment("client", { build: { ssr: false } }),
     ).toBeUndefined();
@@ -1397,10 +1397,10 @@ describe("moonflare sourcemap defaults and opt-out", () => {
     const offCfg = off.config({}, { command: "build" });
     expect(offCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
     expect(
-      off.configEnvironment("ssr", { build: { ssr: true } }),
+      off.configEnvironment("ssr", { build: { ssr: true } })?.build,
     ).toBeUndefined();
     expect(
-      off.configEnvironment("aux_worker", { build: { ssr: true } }),
+      off.configEnvironment("aux_worker", { build: { ssr: true } })?.build,
     ).toBeUndefined();
 
     // User top-level `build.sourcemap: false`
@@ -1411,10 +1411,10 @@ describe("moonflare sourcemap defaults and opt-out", () => {
     );
     expect(userTopOffCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
     expect(
-      userTopOff.configEnvironment("ssr", { build: { ssr: true } }),
+      userTopOff.configEnvironment("ssr", { build: { ssr: true } })?.build,
     ).toBeUndefined();
     expect(
-      userTopOff.configEnvironment("aux_worker", { build: { ssr: true } }),
+      userTopOff.configEnvironment("aux_worker", { build: { ssr: true } })?.build,
     ).toBeUndefined();
 
     // User top-level `build.sourcemap: "hidden"`
@@ -1425,7 +1425,7 @@ describe("moonflare sourcemap defaults and opt-out", () => {
     );
     expect(userHiddenCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
     expect(
-      userHidden.configEnvironment("ssr", { build: { ssr: true } }),
+      userHidden.configEnvironment("ssr", { build: { ssr: true } })?.build,
     ).toBeUndefined();
 
     // User per-environment `environments.ssr.build.sourcemap: false`
@@ -1436,11 +1436,11 @@ describe("moonflare sourcemap defaults and opt-out", () => {
     );
     expect(userEnvOffCfg.environments?.ssr?.build?.sourcemap).toBeUndefined();
     expect(
-      userEnvOff.configEnvironment("ssr", { build: { ssr: true } }),
+      userEnvOff.configEnvironment("ssr", { build: { ssr: true } })?.build,
     ).toBeUndefined();
     expect(
-      userEnvOff.configEnvironment("aux_worker", { build: { ssr: true } }),
-    ).toEqual({ build: { sourcemap: true } });
+      userEnvOff.configEnvironment("aux_worker", { build: { ssr: true } })?.build,
+    ).toEqual({ sourcemap: true });
   });
 
   it("passes --no-strip for release sourcemaps by default and omits it when sourcemap: false", () => {

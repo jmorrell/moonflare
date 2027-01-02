@@ -98,7 +98,6 @@ const CF_SYS_KINDS = {
   pipeline: "Pipeline",
   secretsStore: "SecretsStoreSecret",
   stream: "StreamBinding",
-  container: "Container",
   dispatchNamespace: "DispatchNamespace",
   sendEmail: "SendEmail",
   workerLoader: "WorkerLoader",
@@ -393,9 +392,15 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   return items;
 }
 
-function renderAppExports(configExports, doNames, svcNames) {
+function renderAppExports(
+  configExports,
+  doNames,
+  svcNames,
+  pipelineNames = new Set(),
+) {
   const liveExports = (configExports || []).filter((entry) => {
     if (!entry || entry.key === "default") return false;
+    if (pipelineNames.has(entry.key)) return false;
     return entry.kind === "durableObject" || entry.kind === "worker" || entry.kind === "entrypoint";
   });
   if (liveExports.length === 0) return [];
@@ -417,10 +422,13 @@ function renderAppExports(configExports, doNames, svcNames) {
 
   const items = [
     `struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }`,
-    `pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+    `pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}`,
+    `pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }`,
   ];
   for (const entry of liveExports) {
@@ -429,20 +437,20 @@ function renderAppExports(configExports, doNames, svcNames) {
     if (entry.kind === "durableObject") {
       if (doNames.has(entry.key)) {
         items.push(`pub fn AppExports::${method}(self : AppExports) -> ${entry.key}Namespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, ${exportKey}), }
+  { ns: match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, ${exportKey}); None => @workers.DurableObjectNamespace::from_ambient_exports(${exportKey}) }, }
 }`);
       } else {
         items.push(`pub fn AppExports::${method}(self : AppExports) -> @workers.DurableObjectNamespace {
-  @workers.DurableObjectNamespace::from_exports(self.ctx, ${exportKey})
+  match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, ${exportKey}); None => @workers.DurableObjectNamespace::from_ambient_exports(${exportKey}) }
 }`);
       }
     } else if (svcNames.has(entry.key)) {
       items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> ${entry.key}Client {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?), }
+  { svc: match self.ctx { Some(ctx) => @workers.ServiceFetcher::from_exports(ctx, ${exportKey}, props?); None => @workers.ServiceFetcher::from_ambient_exports(${exportKey}, props?) }, }
 }`);
     } else {
       items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> @workers.ServiceFetcher {
-  @workers.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?)
+  match self.ctx { Some(ctx) => @workers.ServiceFetcher::from_exports(ctx, ${exportKey}, props?); None => @workers.ServiceFetcher::from_ambient_exports(${exportKey}, props?) }
 }`);
     }
   }
@@ -454,6 +462,7 @@ function assembleContent({
   configExports = [],
   doNames,
   svcNames,
+  pipelineNames = new Set(),
   durableObjects,
   serviceEntrypoints,
   workerName,
@@ -522,7 +531,7 @@ function assembleContent({
   for (const spec of serviceEntrypoints) {
     items.push(...renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias));
   }
-  items.push(...renderAppExports(configExports, doNames, svcNames));
+  items.push(...renderAppExports(configExports, doNames, svcNames, pipelineNames));
 
   return {
     content: `${GENERATED_HEADER}
@@ -655,16 +664,23 @@ export async function generateMoonflareTypes({
       pkgDir,
       target,
     });
-  const { durableObjects, serviceEntrypoints, importedAliases } = discovery;
+  const {
+    durableObjects,
+    serviceEntrypoints,
+    pipelineEntrypoints = [],
+    importedAliases,
+  } = discovery;
 
   const doNames = new Set(durableObjects.map((d) => d.name));
   const svcNames = new Set(serviceEntrypoints.map((s) => s.name));
+  const pipelineNames = new Set(pipelineEntrypoints.map((p) => p.name));
 
   const { content, warnings } = assembleContent({
     envBindings,
     configExports,
     doNames,
     svcNames,
+    pipelineNames,
     durableObjects,
     serviceEntrypoints,
     workerName,

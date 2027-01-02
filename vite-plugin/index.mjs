@@ -61,7 +61,11 @@ export function moonflare(options = {}) {
         }
       }
 
-      const result = {};
+      const result = {
+        resolve: {
+          builtins: ["cloudflare:pipelines"],
+        },
+      };
       if (command === "build") {
         const ssrBuild = {};
         if (minify) ssrBuild.minify = true;
@@ -84,19 +88,24 @@ export function moonflare(options = {}) {
     },
 
     configEnvironment(name, envConfig) {
-      if (!isBuild || !sourcemap) return undefined;
-      if (name !== "ssr" && envConfig?.build?.ssr !== true) return undefined;
-      if (
-        userBuildSourcemap !== undefined ||
-        userEnvBuildSourcemaps[name] !== undefined
-      ) {
-        return undefined;
+      const envResult = {};
+      if (name !== "client") {
+        envResult.optimizeDeps = {
+          exclude: ["cloudflare:pipelines"],
+        };
       }
-      return {
-        build: {
+      if (
+        isBuild &&
+        sourcemap &&
+        (name === "ssr" || envConfig?.build?.ssr === true) &&
+        userBuildSourcemap === undefined &&
+        userEnvBuildSourcemaps[name] === undefined
+      ) {
+        envResult.build = {
           sourcemap: true,
-        },
-      };
+        };
+      }
+      return Object.keys(envResult).length > 0 ? envResult : undefined;
     },
 
     async load(id) {

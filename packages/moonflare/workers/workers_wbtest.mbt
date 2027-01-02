@@ -556,6 +556,12 @@ async test "on_tail delivers typed TraceLog, TraceException, and raw JsValue" {
   let ev = captured.val[0]
   assert_eq(ev.script_name, Some("tail-target"))
   assert_eq(ev.outcome, "exception")
+  assert_eq(ev.event_timestamp, Some(1700000000000L))
+  assert_eq(ev.cpu_time, Some(1))
+  assert_eq(ev.wall_time, Some(2))
+  assert_eq(ev.truncated, false)
+  assert_eq(ev.entrypoint, None)
+  assert_eq(ev.script_version is None, true)
   assert_eq(ev.logs.length(), 1)
   assert_eq(ev.logs[0].level, "warn")
   assert_eq(ev.exceptions.length(), 1)
@@ -975,4 +981,178 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
     err => wf_err.val = Some(err.message())
   }
   assert_eq(wf_err.val, Some("wf-post-await-boom"))
+}
+
+///|
+extern "js" fn js_make_tail_events_missing_ts_and_meta() -> @cf_sys.JsValue =
+  #| () => ([{
+  #|   eventTimestamp: null,
+  #|   logs: [],
+  #|   exceptions: [],
+  #|   scriptName: "worker-b",
+  #|   scriptVersion: { id: "v123", tag: "canary", message: "deploy" },
+  #|   entrypoint: "ApiEntrypoint",
+  #|   outcome: "ok",
+  #|   truncated: true,
+  #|   cpuTime: 12,
+  #|   wallTime: 34,
+  #| }])
+
+///|
+async test "P0 #12a: on_tail preserves null event_timestamp and TraceItem metadata" {
+  let sink_state = js_install_queue_sink()
+  let captured : Ref[Array[TailEvent]] = { val: [], }
+  on_tail((events, _env, _ctx) => captured.val = events)
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_invoke_registered_tail(
+        sink_state,
+        js_make_tail_events_missing_ts_and_meta(),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+      ),
+    ),
+  )
+  js_restore_queue_sink(sink_state)
+  assert_eq(captured.val.length(), 1)
+  let ev = captured.val[0]
+  assert_eq(ev.event_timestamp, None)
+  assert_eq(ev.script_name, Some("worker-b"))
+  assert_eq(ev.entrypoint, Some("ApiEntrypoint"))
+  assert_eq(ev.cpu_time, Some(12))
+  assert_eq(ev.wall_time, Some(34))
+  assert_eq(ev.truncated, true)
+  match ev.script_version {
+    Some(sv) => {
+      assert_eq(sv.id, Some("v123"))
+      assert_eq(sv.tag, Some("canary"))
+      assert_eq(sv.message, Some("deploy"))
+    }
+    None => assert_true(false)
+  }
+}
+
+///|
+extern "js" fn js_make_do_state_with_exports_and_container(
+  with_container : Bool,
+) -> @cf_sys.JsValue =
+  #| (withContainer) => ({
+  #|   id: { toString: () => "do-1" },
+  #|   storage: {},
+  #|   container: withContainer ? { running: true } : undefined,
+  #|   exports: {
+  #|     PeerDo: {
+  #|       newUniqueId: () => "peer-id-1",
+  #|     },
+  #|     PeerSvc: {
+  #|       async fetch() { return new Response("ok"); },
+  #|     },
+  #|   },
+  #| })
+
+///|
+extern "js" fn js_install_ambient_exports() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const prev = globalThis.__mf_cf_workers;
+  #|   globalThis.__mf_cf_workers = {
+  #|     exports: {
+  #|       AmbientDo: { newUniqueId: () => "ambient-id-1" },
+  #|       AmbientSvc: { async fetch() { return new Response("ambient"); } },
+  #|     },
+  #|   };
+  #|   return prev;
+  #| }
+
+///|
+extern "js" fn js_restore_ambient_exports(prev : @cf_sys.JsValue) -> Unit =
+  #| (prev) => {
+  #|   if (prev === undefined) delete globalThis.__mf_cf_workers;
+  #|   else globalThis.__mf_cf_workers = prev;
+  #| }
+
+///|
+extern "js" fn js_invoke_do_alarm_with_info(
+  state : @cf_sys.JsValue,
+  class_name : String,
+  do_state : @cf_sys.JsValue,
+  env : @cf_sys.JsValue,
+  owner : @cf_sys.JsValue,
+  alarm_info : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (state, cls, doState, env, owner, info) => {
+  #|   const fn = state.sink && state.sink.doAlarm && state.sink.doAlarm[cls];
+  #|   if (typeof fn !== "function") throw new Error("No doAlarm handler");
+  #|   return fn(doState, env, owner, info);
+  #| }
+
+///|
+extern "js" fn js_make_alarm_info(
+  retry_count : Int32,
+  is_retry : Bool,
+) -> @cf_sys.JsValue =
+  #| (retryCount, isRetry) => ({ retryCount, isRetry })
+
+///|
+async test "P0 #8/#11/#12a: DO container(), ExportsContext, ambient exports, and alarm_info()" {
+  let no_container_ctx = DurableObjectContext::from_js_state(
+    "MyDo",
+    js_make_do_state_with_exports_and_container(false),
+  )
+  assert_eq(no_container_ctx.container() is None, true)
+  assert_eq(no_container_ctx.alarm_info(), None)
+
+  let with_container_ctx = DurableObjectContext::from_js_state(
+    "MyDo",
+    js_make_do_state_with_exports_and_container(true),
+  )
+  assert_eq(with_container_ctx.container() is Some(_), true)
+
+  // DO-to-DO and DO-to-Service via ExportsContext trait on DurableObjectContext
+  let peer_id = DurableObjectNamespace::from_exports(
+    with_container_ctx, "PeerDo",
+  ).new_unique_id()
+  assert_eq(peer_id, "peer-id-1")
+  let _ = ServiceFetcher::from_exports(with_container_ctx, "PeerSvc").raw_fetcher()
+
+  // Ambient exports
+  let prev = js_install_ambient_exports()
+  let ambient_id = DurableObjectNamespace::from_ambient_exports("AmbientDo").new_unique_id()
+  let _ = ServiceFetcher::from_ambient_exports("AmbientSvc").raw_fetcher()
+  js_restore_ambient_exports(prev)
+  assert_eq(ambient_id, "ambient-id-1")
+
+  // alarm_info captured from doAlarm 4th argument
+  let sink_state = js_install_queue_sink()
+  let seen_info : Ref[AlarmInfo?] = { val: None, }
+  on_durable_object_alarm("AlarmDo", fn(ctx) {
+    seen_info.val = ctx.alarm_info()
+  })
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_invoke_do_alarm_with_info(
+        sink_state,
+        "AlarmDo",
+        js_make_do_state_with_exports_and_container(false),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+        js_make_alarm_info(3, true),
+      ),
+    ),
+  )
+  assert_eq(seen_info.val, Some({ retry_count: 3, is_retry: true, }))
+
+  let _ = @cf_sys.await_promise(
+    @cf_sys.JsPromise::from_js_value(
+      js_invoke_do_alarm_with_info(
+        sink_state,
+        "AlarmDo",
+        js_make_do_state_with_exports_and_container(false),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+        @cf_sys.js_undefined(),
+      ),
+    ),
+  )
+  assert_eq(seen_info.val, None)
+  js_restore_queue_sink(sink_state)
 }

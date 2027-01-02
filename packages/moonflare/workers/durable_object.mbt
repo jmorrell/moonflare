@@ -395,7 +395,7 @@ extern "js" fn js_do_state_is_stale(state : @cf_sys.JsValue) -> Bool =
 pub struct DurableObjectNamespace {
   binding : String
   priv env : Env
-  priv ctx : ExecutionContext?
+  priv ctx : @cf_sys.JsValue?
   priv export_name : String?
 }
 
@@ -406,34 +406,39 @@ pub fn durable_object(env : Env, binding : String) -> DurableObjectNamespace {
 
 ///|
 pub fn DurableObjectNamespace::from_exports(
-  ctx : ExecutionContext,
+  ctx : &ExportsContext,
   export_name : String,
 ) -> DurableObjectNamespace {
   {
     binding: "",
     env: Env::new(),
-    ctx: Some(ctx),
+    ctx: Some(ctx.raw_exports_ctx()),
     export_name: Some(export_name),
   }
+}
+
+///|
+pub fn DurableObjectNamespace::from_ambient_exports(
+  export_name : String,
+) -> DurableObjectNamespace {
+  { binding: "", env: Env::new(), ctx: None, export_name: Some(export_name) }
 }
 
 ///|
 fn resolve_do_namespace_js(
   binding : String,
   env : Env,
-  ctx : ExecutionContext?,
+  ctx : @cf_sys.JsValue?,
   export_name : String?,
 ) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match export_name {
-    Some(name) =>
-      match ctx {
-        Some(c) =>
-          unwrap_sync_envelope(js_do_namespace_from_exports(c.raw_js(), name))
-        None =>
-          raise @cf_sys.CfError::from_message(
-            "Missing ExecutionContext for export binding",
-          )
+    Some(name) => {
+      let raw_ctx = match ctx {
+        Some(c) => c
+        None => @cf_sys.js_undefined()
       }
+      unwrap_sync_envelope(js_do_namespace_from_exports(raw_ctx, name))
+    }
     None => env.js_binding(binding)
   }
 }
@@ -442,7 +447,7 @@ fn resolve_do_namespace_js(
 fn resolve_do_stub_js(
   binding : String,
   env : Env,
-  ctx : ExecutionContext?,
+  ctx : @cf_sys.JsValue?,
   export_name : String?,
   name : String?,
   id : String?,
@@ -471,7 +476,7 @@ pub struct DurableObjectStub {
   id : String?
   location_hint : String?
   priv env : Env
-  priv ctx : ExecutionContext?
+  priv ctx : @cf_sys.JsValue?
   priv export_name : String?
   priv mut cached_stub : @cf_sys.JsValue?
 }
@@ -1191,6 +1196,14 @@ pub fn[T] DurableObjectStorage::transaction_sync(
 }
 
 ///|
+/// Metadata passed by Cloudflare to a Durable Object `alarm(alarmInfo)` hook.
+#derive(Eq, Debug)
+pub(all) struct AlarmInfo {
+  retry_count : Int32
+  is_retry : Bool
+}
+
+///|
 pub struct DurableObjectContext {
   class_name : String
   do_id : String
@@ -1198,6 +1211,12 @@ pub struct DurableObjectContext {
   storage : DurableObjectStorage
   priv raw_state : @cf_sys.JsValue
   priv raw_owner : @cf_sys.JsValue
+  priv raw_alarm_info : @cf_sys.JsValue?
+}
+
+///|
+pub impl ExportsContext for DurableObjectContext with raw_exports_ctx(self) {
+  self.raw_state
 }
 
 ///|
@@ -1205,6 +1224,7 @@ fn DurableObjectContext::from_js_state_owner(
   class_name : String,
   state : @cf_sys.JsValue,
   owner : @cf_sys.JsValue,
+  alarm_info? : @cf_sys.JsValue,
 ) -> DurableObjectContext {
   let do_id = js_do_state_id(state)
   let name_v = js_do_state_name(state)
@@ -1225,6 +1245,7 @@ fn DurableObjectContext::from_js_state_owner(
     storage,
     raw_state: state,
     raw_owner: resolved_owner,
+    raw_alarm_info: alarm_info,
   }
 }
 
@@ -1234,6 +1255,42 @@ pub fn DurableObjectContext::from_js_state(
   state : @cf_sys.JsValue,
 ) -> DurableObjectContext {
   DurableObjectContext::from_js_state_owner(class_name, state, state)
+}
+
+///|
+/// Return the Cloudflare Container handle attached to this Durable Object
+/// context (`ctx.container`), or `None` if no container is configured for this
+/// Durable Object class.
+pub fn DurableObjectContext::container(
+  self : DurableObjectContext,
+) -> @cf_sys.Container? {
+  let c = @cf_sys.js_object_get(self.raw_state, "container")
+  if @cf_sys.js_is_nullish(c) {
+    None
+  } else {
+    Some(@cf_sys.Container::from_js_value(c))
+  }
+}
+
+///|
+/// Return the Cloudflare `AlarmInvocationInfo` (`retryCount`, `isRetry`) when
+/// called inside a Durable Object `alarm()` invocation, or `None` otherwise
+/// (or when the host did not supply `alarmInfo`).
+pub fn DurableObjectContext::alarm_info(
+  self : DurableObjectContext,
+) -> AlarmInfo? {
+  match self.raw_alarm_info {
+    None => None
+    Some(raw) =>
+      if @cf_sys.js_is_nullish(raw) {
+        None
+      } else {
+        Some({
+          retry_count: js_prop_int_or(raw, "retryCount", 0),
+          is_retry: js_prop_bool_or(raw, "isRetry", false),
+        })
+      }
+  }
 }
 
 ///|
@@ -1422,10 +1479,19 @@ pub fn on_durable_object_alarm_with_env(
     state : @cf_sys.JsValue,
     env : @cf_sys.JsValue,
     owner : @cf_sys.JsValue,
+    raw_alarm_info : @cf_sys.JsValue,
   ) {
     run_js_promise(async fn() {
+      let alarm_info = if @cf_sys.js_is_nullish(raw_alarm_info) {
+        None
+      } else {
+        Some(raw_alarm_info)
+      }
       let ctx = DurableObjectContext::from_js_state_owner(
-        class_name, state, owner,
+        class_name,
+        state,
+        owner,
+        alarm_info?,
       )
       handler(ctx, Env::from_js(env))
       @cf_sys.js_undefined()

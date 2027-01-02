@@ -59,6 +59,22 @@ describe("native-js-worker.mjs", () => {
     expect(seenOwners[0]).not.toBe(seenOwners[1]);
   });
 
+  it("forwards alarmInfo to Durable Object alarm handlers", async () => {
+    let seen = null;
+    const getHandlers = initNativeJsHandlers(() => {
+      globalThis.__mf_js_sink.doAlarm = {
+        Room: async (state, env, owner, alarmInfo) => {
+          seen = { state, env, owner, alarmInfo };
+        },
+      };
+    });
+    const Room = createNativeDurableObjectClass("Room", getHandlers);
+    const inst = new Room({ id: "1" }, { TAG: "x" });
+    await inst.alarm({ retryCount: 2, isRetry: true });
+    expect(seen.owner).toBe(inst);
+    expect(seen.alarmInfo).toEqual({ retryCount: 2, isRetry: true });
+  });
+
   it("dispatches scheduled, queue, tail, and email handlers", async () => {
     const seen = [];
     const worker = createNativeJsWorker(() => {

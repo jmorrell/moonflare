@@ -1,17 +1,34 @@
 ///|
-extern "js" fn js_tail_timestamp_ms(event : @cf_sys.JsValue) -> Double =
+extern "js" fn js_tail_timestamp_ms(event : @cf_sys.JsValue) -> @cf_sys.JsValue =
   #| (e) => {
-  #|   if (!e || typeof e !== "object") return 0;
+  #|   if (!e || typeof e !== "object") return null;
   #|   const v = e.eventTimestamp ?? e.event_timestamp ?? e.timestamp;
-  #|   if (v instanceof Date) return v.getTime();
-  #|   if (typeof v === "number") return v;
+  #|   if (v === null || v === undefined) return null;
+  #|   if (v instanceof Date) {
+  #|     const t = v.getTime();
+  #|     return Number.isNaN(t) ? null : t;
+  #|   }
+  #|   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   #|   if (typeof v === "string") {
   #|     const parsed = Date.parse(v);
   #|     if (!Number.isNaN(parsed)) return parsed;
   #|     const num = Number(v);
-  #|     return Number.isNaN(num) ? 0 : num;
+  #|     return Number.isFinite(num) ? num : null;
   #|   }
-  #|   return 0;
+  #|   return null;
+  #| }
+
+///|
+extern "js" fn js_tail_opt_int(
+  event : @cf_sys.JsValue,
+  camel : String,
+  snake : String,
+) -> @cf_sys.JsValue =
+  #| (e, camel, snake) => {
+  #|   if (!e || typeof e !== "object") return null;
+  #|   const v = e[camel] ?? e[snake];
+  #|   if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  #|   return Math.trunc(v);
   #| }
 
 ///|
@@ -87,10 +104,55 @@ pub fn on_tail(
       } else {
         Some(@cf_sys.js_as_string(sn2))
       }
+      let raw_sv = @cf_sys.js_object_get(item, "scriptVersion")
+      let raw_sv2 = if @cf_sys.js_is_nullish(raw_sv) {
+        @cf_sys.js_object_get(item, "script_version")
+      } else {
+        raw_sv
+      }
+      let script_version : @cf_sys.ScriptVersion? = if @cf_sys.js_is_nullish(
+          raw_sv2,
+        ) {
+        None
+      } else {
+        Some(@cf_sys.ScriptVersion::from_js_value(raw_sv2)) catch {
+          _ => None
+        }
+      }
+      let raw_ep = @cf_sys.js_object_get(item, "entrypoint")
+      let entrypoint = if @cf_sys.js_is_nullish(raw_ep) {
+        None
+      } else {
+        Some(@cf_sys.js_as_string(raw_ep))
+      }
+      let raw_ts = js_tail_timestamp_ms(item)
+      let event_timestamp = if @cf_sys.js_is_nullish(raw_ts) {
+        None
+      } else {
+        Some(@cf_sys.js_as_double(raw_ts).to_int64())
+      }
+      let raw_cpu = js_tail_opt_int(item, "cpuTime", "cpu_time")
+      let cpu_time : Int32? = if @cf_sys.js_is_nullish(raw_cpu) {
+        None
+      } else {
+        Some(@cf_sys.js_as_int(raw_cpu))
+      }
+      let raw_wall = js_tail_opt_int(item, "wallTime", "wall_time")
+      let wall_time : Int32? = if @cf_sys.js_is_nullish(raw_wall) {
+        None
+      } else {
+        Some(@cf_sys.js_as_int(raw_wall))
+      }
+      let truncated = js_prop_bool_or(item, "truncated", false)
       events.push({
         script_name,
+        script_version,
+        entrypoint,
         outcome: js_prop_str_or(item, "outcome", ""),
-        event_timestamp: js_tail_timestamp_ms(item).to_int64(),
+        event_timestamp,
+        cpu_time,
+        wall_time,
+        truncated,
         logs: js_trace_logs_prop(item),
         exceptions: js_trace_exceptions_prop(item),
         raw: item,

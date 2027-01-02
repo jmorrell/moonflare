@@ -312,7 +312,10 @@ pub async fn tail(
         None => Json::null()
       },
       "outcome": ev.outcome,
-      "timestamp": ToJson::to_json(ev.event_timestamp.to_double()),
+      "timestamp": match ev.event_timestamp {
+        Some(ts) => ToJson::to_json(ts.to_double())
+        None => Json::null()
+      },
       "logs": Json::array(logs),
       "exceptions": Json::array(excs),
       "has_raw": !@cf.js_is_nullish(ev.raw),
@@ -744,7 +747,7 @@ describe("Compiled MoonBit JS cf_sys v2 + bindings E2E", () => {
       { script_name: null, outcome: "ok", timestamp: 1700000000003, logs: [], exceptions: [], has_raw: true },
       { script_name: null, outcome: "ok", timestamp: 1700000000000, logs: [], exceptions: [], has_raw: true },
       { script_name: null, outcome: "ok", timestamp: 1700000000000, logs: [], exceptions: [], has_raw: true },
-      { script_name: null, outcome: "unknown", timestamp: 0, logs: [], exceptions: [], has_raw: true },
+      { script_name: null, outcome: "unknown", timestamp: null, logs: [], exceptions: [], has_raw: true },
     ]);
   });
 

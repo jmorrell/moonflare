@@ -170,7 +170,6 @@ const ENV_BINDING_KINDS = {
   pipeline: "pipeline",
   "secrets-store-secret": "secretsStore",
   stream: "stream",
-  container: "container",
   "dispatch-namespace": "dispatchNamespace",
   "send-email": "sendEmail",
   "worker-loader": "workerLoader",
@@ -244,12 +243,16 @@ export function normalizeWorkerConfig(config) {
     if (!def || typeof def !== "object" || typeof def.type !== "string") continue;
     if (def.type === "durable-object") {
       if (HISTORICAL_DURABLE_OBJECT_STATES.has(def.state)) continue;
-      exports.push({
+      const exportEntry = {
         key,
         kind: "durableObject",
         type: def.type,
         state: def.state ?? null,
-      });
+      };
+      if (def.container !== undefined) {
+        exportEntry.container = def.container;
+      }
+      exports.push(exportEntry);
     } else if (def.type === "worker") {
       exports.push({ key, kind: "worker", type: def.type });
     } else if (def.type === "workflow") {
