@@ -61,6 +61,24 @@ extern "js" fn js_resp_body_used(raw : @cf_sys.JsValue) -> Bool =
   #| (r) => Boolean(r && r.bodyUsed)
 
 ///|
+extern "js" fn js_resp_body_locked(raw : @cf_sys.JsValue) -> Bool =
+  #| (r) => Boolean(r && r.body && r.body.locked)
+
+///|
+extern "js" fn js_resp_clone(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
+  #| (r) => {
+  #|   try { return { ok: true, value: r.clone() }; }
+  #|   catch (err) { return { ok: false, error: err }; }
+  #| }
+
+///|
+extern "js" fn js_stream_tee(stream : @cf_sys.JsValue) -> @cf_sys.JsValue =
+  #| (s) => {
+  #|   try { return { ok: true, value: s.tee() }; }
+  #|   catch (err) { return { ok: false, error: err }; }
+  #| }
+
+///|
 extern "js" fn js_resp_text_promise(
   raw : @cf_sys.JsValue,
 ) -> @cf_sys.JsPromise =
@@ -117,9 +135,9 @@ priv enum Body {
 pub struct Response {
   status : Int32
   priv status_text : String
-  priv content_type : String?
-  priv extra_headers : Headers?
-  priv body : Body
+  priv mut content_type : String?
+  priv mut extra_headers : Headers?
+  priv mut body : Body
   priv url : String
   priv redirected : Bool
 }
@@ -603,6 +621,83 @@ pub async fn Response::read_json(
   self : Response,
 ) -> @json.Json raise @cf_sys.CfError {
   @cf_sys.parse_json(self.read_text())
+}
+
+///|
+/// Clone this response so both `self` and the returned copy can be consumed
+/// independently (for example, caching one copy while returning the other).
+///
+/// Buffered responses (`Empty`, `Text`, `Bytes`) clone directly with copied
+/// headers. Stream responses are teed via `ReadableStream.tee()`, and native
+/// JS `Response` handles are cloned via `response.clone()` (falling back to
+/// stream teeing when a mock lacks `.clone()`).
+pub fn Response::clone(self : Response) -> Response raise @cf_sys.CfError {
+  let cloned_headers = match self.extra_headers {
+    Some(h) => Some(Headers::from(h))
+    None => None
+  }
+  match self.body {
+    Empty | Text(_) | Bytes(_) =>
+      { ..self, extra_headers: cloned_headers }
+    WebSocket(_) =>
+      raise @cf_sys.CfError::from_message(
+        "Cannot clone a WebSocket upgrade response",
+      )
+    Stream(s) => {
+      let pair = unwrap_http_envelope(js_stream_tee(s.as_js_value()))
+      let left = ReadableStream::from_js_value(@cf_sys.js_array_get(pair, 0))
+      let right = ReadableStream::from_js_value(@cf_sys.js_array_get(pair, 1))
+      self.body = Body::Stream(left)
+      { ..self, body: Body::Stream(right), extra_headers: cloned_headers }
+    }
+    Native(raw) => {
+      let ws = @cf_sys.js_object_get(raw, "webSocket")
+      if !@cf_sys.js_is_nullish(ws) {
+        raise @cf_sys.CfError::from_message(
+          "Cannot clone a WebSocket upgrade response",
+        )
+      }
+      if js_resp_body_used(raw) {
+        raise @cf_sys.CfError::from_message(
+          "Response body has already been consumed",
+        )
+      }
+      if js_resp_body_locked(raw) {
+        raise @cf_sys.CfError::from_message("Response body is locked")
+      }
+      if js_resp_has_fn(raw, "clone") {
+        let cloned_raw = unwrap_http_envelope(js_resp_clone(raw))
+        {
+          ..self,
+          body: Body::Native(cloned_raw),
+          extra_headers: cloned_headers,
+        }
+      } else {
+        let raw_body = @cf_sys.js_object_get(raw, "body")
+        if is_null_body_status(self.status) || @cf_sys.js_is_nullish(raw_body) {
+          { ..self, extra_headers: cloned_headers }
+        } else {
+          let pair = unwrap_http_envelope(js_stream_tee(raw_body))
+          let left = ReadableStream::from_js_value(
+            @cf_sys.js_array_get(pair, 0),
+          )
+          let right = ReadableStream::from_js_value(
+            @cf_sys.js_array_get(pair, 1),
+          )
+          let headers = self.materialize_headers()
+          self.content_type = None
+          self.extra_headers = Some(headers)
+          self.body = Body::Stream(left)
+          {
+            ..self,
+            content_type: None,
+            extra_headers: Some(Headers::from(headers)),
+            body: Body::Stream(right),
+          }
+        }
+      }
+    }
+  }
 }
 
 ///|

@@ -34,7 +34,8 @@ pub impl FetchInput for Request with to_fetch_js(self) {
 }
 
 ///|
-extern "js" fn js_global_fetch_unified(
+extern "js" fn js_fetch_unified(
+  fetcher : @cf_sys.JsValue,
   input : @cf_sys.JsValue,
   http_method : @cf_sys.JsValue,
   headers : @cf_sys.JsValue,
@@ -43,7 +44,13 @@ extern "js" fn js_global_fetch_unified(
   timeout_ms : @cf_sys.JsValue,
   redirect : @cf_sys.JsValue,
 ) -> @cf_sys.JsPromise =
-  #| (input, method, headers, body, cf, timeoutMs, redirect) => {
+  #| (fetcher, input, method, headers, body, cf, timeoutMs, redirect) => {
+  #|   const callFetch = (target, init) => {
+  #|     if (fetcher !== undefined && fetcher !== null) {
+  #|       return init === undefined ? fetcher.fetch(target) : fetcher.fetch(target, init);
+  #|     }
+  #|     return init === undefined ? fetch(target) : fetch(target, init);
+  #|   };
   #|   try {
   #|     const isReq =
   #|       (typeof Request === "function" && input instanceof Request) ||
@@ -60,7 +67,7 @@ extern "js" fn js_global_fetch_unified(
   #|     const hasRedirect = typeof redirect === "string" && redirect.length > 0;
   #|     if (isReq) {
   #|       if (!hasMethod && !hasHeaders && !hasBody && !hasCf && !hasTimeout && !hasRedirect) {
-  #|         return fetch(input);
+  #|         return callFetch(input);
   #|       }
   #|       const init = {};
   #|       const m = hasMethod ? String(method).toUpperCase() : undefined;
@@ -79,9 +86,9 @@ extern "js" fn js_global_fetch_unified(
   #|       if (hasRedirect) init.redirect = redirect;
   #|       if (hasMethod && (m === "GET" || m === "HEAD") && !hasBody && input.body != null) {
   #|         if (!hasHeaders && input.headers) init.headers = input.headers;
-  #|         return fetch(input.url, init);
+  #|         return callFetch(input.url, init);
   #|       }
-  #|       return fetch(input, init);
+  #|       return callFetch(input, init);
   #|     }
   #|     const m = (hasMethod ? String(method) : "GET").toUpperCase();
   #|     const init = { method: m };
@@ -92,7 +99,7 @@ extern "js" fn js_global_fetch_unified(
   #|     if (hasCf) init.cf = cf;
   #|     if (hasTimeout) init.signal = AbortSignal.timeout(Number(timeoutMs));
   #|     if (hasRedirect) init.redirect = redirect;
-  #|     return fetch(input, init);
+  #|     return callFetch(input, init);
   #|   } catch (err) {
   #|     return Promise.reject(err);
   #|   }
@@ -169,9 +176,82 @@ pub async fn fetch(
     None => @cf_sys.js_undefined()
   }
   let resp = @cf_sys.await_promise(
-    js_global_fetch_unified(
-      js_input, method_arg, headers_arg, body_arg, cf_arg, timeout_arg, redirect_arg,
+    js_fetch_unified(
+      @cf_sys.js_undefined(),
+      js_input,
+      method_arg,
+      headers_arg,
+      body_arg,
+      cf_arg,
+      timeout_arg,
+      redirect_arg,
     ),
   )
   Response::from_js(resp)
+}
+
+///|
+/// Send an HTTP request through a Cloudflare `@cf_sys.Fetcher` binding and
+/// return the native streaming `Response`. Accepts any `&FetchInput` (`String`,
+/// `Url`, or `Request`).
+pub async fn fetch_via(
+  fetcher : @cf_sys.Fetcher,
+  input : &FetchInput,
+  http_method? : Method,
+  headers? : &ToHeaders,
+  body? : Bytes,
+) -> Response raise @cf_sys.CfError {
+  let js_input = input.to_fetch_js()
+  let method_arg = match http_method {
+    Some(m) => @cf_sys.js_from_string(m.to_string())
+    None => @cf_sys.js_undefined()
+  }
+  let headers_arg = match headers {
+    Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
+    None => @cf_sys.js_undefined()
+  }
+  let body_arg = match body {
+    Some(b) => @cf_sys.js_from_bytes(b)
+    None => @cf_sys.js_undefined()
+  }
+  let resp = @cf_sys.await_promise(
+    js_fetch_unified(
+      fetcher.as_js_value(),
+      js_input,
+      method_arg,
+      headers_arg,
+      body_arg,
+      @cf_sys.js_undefined(),
+      @cf_sys.js_undefined(),
+      @cf_sys.js_undefined(),
+    ),
+  )
+  Response::from_js(resp)
+}
+
+///|
+/// Look up a cached response in a Cloudflare `@cf_sys.Cache` using any
+/// `&FetchInput` (`String`, `Url`, or `Request`).
+pub async fn cache_match(
+  cache : @cf_sys.Cache,
+  input : &FetchInput,
+  options? : @cf_sys.CacheQueryOptions,
+) -> Response? raise @cf_sys.CfError {
+  let js_input = input.to_fetch_js()
+  match cache.match_(js_input, options?) {
+    Some(resp) => Some(Response::from_cf(resp))
+    None => None
+  }
+}
+
+///|
+/// Store an `@http.Response` in a Cloudflare `@cf_sys.Cache` under any
+/// `&FetchInput` (`String`, `Url`, or `Request`).
+pub async fn cache_put(
+  cache : @cf_sys.Cache,
+  input : &FetchInput,
+  resp : Response,
+) -> Unit raise @cf_sys.CfError {
+  let js_input = input.to_fetch_js()
+  cache.put(js_input, resp.to_cf())
 }

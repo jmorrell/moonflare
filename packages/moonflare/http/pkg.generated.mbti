@@ -8,13 +8,25 @@ import {
 }
 
 // Values
+pub async fn cache_match(@cf_sys.Cache, &FetchInput, options? : @cf_sys.CacheQueryOptions) -> Response? raise @cf_sys.CfError
+
+pub async fn cache_put(@cf_sys.Cache, &FetchInput, Response) -> Unit raise @cf_sys.CfError
+
 pub async fn create_stream_pair() -> (@cf_sys.ReadableStream, StreamWriter) raise @cf_sys.CfError
 
+pub fn[T : @json.FromJson] decode_json_bytes(Bytes, strip_nulls? : Bool) -> T raise
+
 pub async fn fetch(&FetchInput, http_method? : Method, headers? : &ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : FetchRedirect) -> Response raise @cf_sys.CfError
+
+pub async fn fetch_via(@cf_sys.Fetcher, &FetchInput, http_method? : Method, headers? : &ToHeaders, body? : Bytes) -> Response raise @cf_sys.CfError
 
 pub fn parse_cookies(String) -> Map[String, String]
 
 pub fn percent_decode(String) -> String
+
+pub fn percent_encode(String) -> String
+
+pub async fn serve_r2(Request, @cf_sys.R2Bucket, String, cache_control? : String, fallback_content_type? : String, headers? : &ToHeaders) -> Response raise @cf_sys.CfError
 
 pub fn websocket_upgrade_response(WebSocket, headers? : &ToHeaders) -> Response
 
@@ -23,6 +35,8 @@ pub(all) suberror HttpError {
   HttpError(status~ : Int32, message~ : String, response~ : Response?)
 }
 pub fn HttpError::from_response(Response) -> Self
+pub fn HttpError::json(Int32, @json.Json, headers? : &ToHeaders) -> Self
+pub fn[T : @json.ToJson] HttpError::json_value(Int32, T, headers? : &ToHeaders) -> Self
 pub fn HttpError::message(Self) -> String
 pub fn HttpError::new(Int32, message? : String, headers? : &ToHeaders) -> Self
 pub fn HttpError::status(Self) -> Int32
@@ -84,6 +98,8 @@ pub impl @json.FromJson for Headers
 pub impl @json.ToJson for Headers
 
 type Html
+pub fn Html::append(Self, Self) -> Unit
+pub fn Html::attr_if(String, Bool) -> HtmlRaw
 pub fn Html::new() -> Self
 pub fn Html::raw(String) -> HtmlRaw
 pub fn Html::safe_url(String) -> String
@@ -119,6 +135,7 @@ pub struct Request {
   url : Url
   // private fields
 }
+pub fn Request::bearer_token(Self) -> String?
 pub fn Request::body_stream(Self) -> @cf_sys.ReadableStream? raise @cf_sys.CfError
 pub async fn Request::bytes(Self) -> Bytes raise @cf_sys.CfError
 pub fn Request::cf(Self) -> @cf_sys.IncomingRequestCfProperties
@@ -132,17 +149,23 @@ pub fn Request::headers(Self) -> Headers
 pub fn Request::headers_all(Self, String) -> Array[String]
 pub async fn Request::json(Self) -> @json.Json raise @cf_sys.CfError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
+pub async fn[T : @json.FromJson] Request::json_or_400(Self, strip_nulls? : Bool) -> T
 pub fn Request::new(Method, Url, headers? : &ToHeaders, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
+pub fn Request::param_required(Self, String) -> String raise HttpError
 pub fn Request::query(Self, String) -> String?
 pub fn Request::query_all(Self, String) -> Array[String]
-pub fn Request::query_int(Self, String, Int32) -> Int32
+pub fn Request::query_int(Self, String, Int32, min? : Int32, max? : Int32) -> Int32
+pub fn Request::query_int64(Self, String, Int64) -> Int64
 pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
+pub fn[T] Request::require_local(Self, TypedKey[T], status? : Int32) -> T raise HttpError
 pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
 pub async fn Request::text(Self) -> String raise @cf_sys.CfError
 pub fn Request::to_js_request(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
+pub fn Request::with_header(Self, String, String) -> Self
 pub fn Request::with_pathname(Self, String) -> Self
+pub fn Request::with_query(Self, Array[(String, String)]) -> Self
 pub impl FetchInput for Request
 
 pub struct Response {
@@ -154,6 +177,7 @@ pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String, headers? : &ToHeaders) -> Self
 pub async fn Response::cancel(Self) -> Unit raise @cf_sys.CfError
+pub fn Response::clone(Self) -> Self raise @cf_sys.CfError
 pub fn Response::error(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::from_cf(@cf_sys.Response) -> Self
 pub fn Response::from_js(@cf_sys.JsValue) -> Self
@@ -211,6 +235,7 @@ pub(all) struct SetCookie {
   secure : Bool
   same_site : SameSite?
 }
+pub fn SetCookie::clear(String, path? : String, domain? : String, secure? : Bool, same_site? : SameSite) -> Self
 pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age? : Int32, expires? : String, http_only? : Bool, secure? : Bool, same_site? : SameSite) -> Self
 pub fn SetCookie::to_header_value(Self) -> String
 pub fn SetCookie::to_header_value_checked(Self) -> String raise @cf_sys.CfError
@@ -219,6 +244,8 @@ type SseWriter
 pub async fn SseWriter::close(Self) -> Unit raise @cf_sys.CfError
 pub async fn SseWriter::comment(Self, String) -> Unit raise @cf_sys.CfError
 pub async fn SseWriter::send(Self, String, event? : String, id? : String, retry? : Int32) -> Unit raise @cf_sys.CfError
+pub async fn SseWriter::send_json(Self, @json.Json, event? : String, id? : String, retry? : Int32) -> Unit raise @cf_sys.CfError
+pub async fn[T : @json.ToJson] SseWriter::send_value(Self, T, event? : String, id? : String, retry? : Int32) -> Unit raise @cf_sys.CfError
 
 type StreamWriter
 pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @cf_sys.CfError
@@ -249,6 +276,7 @@ pub impl FetchInput for Url
 
 type WebSocket
 pub fn WebSocket::accept(Self) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::acknowledge_close(Self, code? : Int32, reason? : String) -> Unit
 pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @cf_sys.CfError
 pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @cf_sys.CfError
 pub fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T? raise
@@ -257,11 +285,14 @@ pub fn WebSocket::deserialize_attachment_structured(Self) -> @cf_sys.StructuredV
 pub fn WebSocket::from_js(@cf_sys.JsValue) -> Self
 pub fn WebSocket::raw(Self) -> @cf_sys.WebSocket
 pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::send_json(Self, @json.Json) -> Unit raise @cf_sys.CfError
 pub fn WebSocket::send_text(Self, String) -> Unit raise @cf_sys.CfError
+pub fn[T : @json.ToJson] WebSocket::send_value(Self, T) -> Unit raise @cf_sys.CfError
 pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @cf_sys.CfError
 pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @cf_sys.CfError
 pub fn WebSocket::serialize_attachment_structured(Self, @cf_sys.StructuredValue) -> Unit raise @cf_sys.CfError
 pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @cf_sys.CfError
+pub impl Eq for WebSocket
 
 pub(all) enum WebSocketMessage {
   Text(String)

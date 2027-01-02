@@ -85,6 +85,30 @@ pub async fn SseWriter::send(
 }
 
 ///|
+/// Write a single SSE event with a JSON-serialized `data:` payload.
+pub async fn SseWriter::send_json(
+  self : SseWriter,
+  payload : @json.Json,
+  event? : String,
+  id? : String,
+  retry? : Int32,
+) -> Unit raise @cf_sys.CfError {
+  self.send(@cf_sys.stringify_json(payload), event?, id?, retry?)
+}
+
+///|
+/// Write a single SSE event with a typed value serialized via `ToJson`.
+pub async fn[T : @json.ToJson] SseWriter::send_value(
+  self : SseWriter,
+  value : T,
+  event? : String,
+  id? : String,
+  retry? : Int32,
+) -> Unit raise @cf_sys.CfError {
+  self.send_json(@json.ToJson::to_json(value), event?, id?, retry?)
+}
+
+///|
 /// Write an SSE comment line (commonly used for keep-alives).
 pub async fn SseWriter::comment(
   self : SseWriter,

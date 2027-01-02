@@ -40,6 +40,46 @@ pub fn percent_decode(input : String) -> String {
 }
 
 ///|
+fn hex_upper(n : Int) -> Char {
+  if n < 10 {
+    (48 + n).unsafe_to_char()
+  } else {
+    (55 + n).unsafe_to_char()
+  }
+}
+
+///|
+fn is_rfc3986_unreserved(b : Int) -> Bool {
+  (b >= 0x41 && b <= 0x5A) ||
+  (b >= 0x61 && b <= 0x7A) ||
+  (b >= 0x30 && b <= 0x39) ||
+  b == 0x2D ||
+  b == 0x2E ||
+  b == 0x5F ||
+  b == 0x7E
+}
+
+///|
+/// Percent-encode a string using RFC 3986 UTF-8 encoding (`A-Z`, `a-z`, `0-9`,
+/// `-`, `.`, `_`, `~` unescaped; all other UTF-8 bytes encoded as uppercase
+/// `%XX`).
+pub fn percent_encode(input : String) -> String {
+  let bytes = @cf_sys.encode_utf8(input)
+  let buf = StringBuilder()
+  for i = 0; i < bytes.length(); i = i + 1 {
+    let b = bytes[i].to_int()
+    if is_rfc3986_unreserved(b) {
+      buf.write_char(b.unsafe_to_char())
+    } else {
+      buf.write_char('%')
+      buf.write_char(hex_upper(b >> 4))
+      buf.write_char(hex_upper(b & 0x0F))
+    }
+  }
+  buf.to_string()
+}
+
+///|
 fn has_invalid_url_char(s : String) -> Bool {
   for c in s {
     let code = c.to_int()

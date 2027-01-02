@@ -118,13 +118,15 @@ extern "js" fn js_is_native_request(v : @cf_sys.JsValue) -> Bool =
   #| (v) => typeof Request === "function" && v instanceof Request
 
 ///|
-extern "js" fn js_req_pathname_matches(
+extern "js" fn js_req_url_matches(
   raw : @cf_sys.JsValue,
   pathname : String,
+  search : String,
 ) -> Bool =
-  #| (r, pathname) => {
+  #| (r, pathname, search) => {
   #|   try {
-  #|     return new URL(r.url || "https://localhost/").pathname === pathname;
+  #|     const u = new URL(r.url || "https://localhost/");
+  #|     return u.pathname === pathname && u.search === search;
   #|   } catch (_) {
   #|     return false;
   #|   }
@@ -134,15 +136,19 @@ extern "js" fn js_req_pathname_matches(
 extern "js" fn js_clone_native_request(
   raw : @cf_sys.JsValue,
   pathname : String,
+  search : String,
   buffered_body : @cf_sys.JsValue,
+  override_headers : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (raw, pathname, bufferedBody) => {
+  #| (raw, pathname, search, bufferedBody, overrideHeaders) => {
   #|   try {
   #|     const u = new URL(raw.url || "https://localhost/");
   #|     u.pathname = pathname;
+  #|     u.search = search;
+  #|     const headers = overrideHeaders !== undefined ? new Headers(overrideHeaders) : raw.headers;
   #|     if (bufferedBody !== undefined) {
   #|       const method = (raw.method || "GET").toUpperCase();
-  #|       const init = { method, headers: raw.headers };
+  #|       const init = { method, headers };
   #|       if (method !== "GET" && method !== "HEAD" && bufferedBody.byteLength > 0) {
   #|         init.body = bufferedBody;
   #|       }
@@ -155,6 +161,15 @@ extern "js" fn js_clone_native_request(
   #|         });
   #|       }
   #|       return { ok: true, value: req };
+  #|     }
+  #|     if (overrideHeaders !== undefined) {
+  #|       const method = (raw.method || "GET").toUpperCase();
+  #|       const init = { method, headers };
+  #|       if (method !== "GET" && method !== "HEAD" && raw.body != null) {
+  #|         init.body = raw.body;
+  #|         init.duplex = "half";
+  #|       }
+  #|       return { ok: true, value: new Request(u.toString(), init) };
   #|     }
   #|     return { ok: true, value: new Request(u.toString(), raw) };
   #|   } catch (err) {
@@ -285,7 +300,11 @@ pub fn Request::to_js_request(
     raise @cf_sys.CfError::from_message("Body already used")
   }
   match self.raw_req {
-    Some(raw) =>
+    Some(raw) => {
+      let override_headers_js = match self.fallback_headers {
+        Some(h) => @cf_sys.headers_init_to_js(h.entries())
+        None => @cf_sys.js_undefined()
+      }
       if self.body_cell.state == Buffered {
         let bytes = match self.body_cell.cached_bytes {
           Some(b) => b
@@ -299,11 +318,14 @@ pub fn Request::to_js_request(
           js_clone_native_request(
             raw,
             self.url.pathname,
+            self.url.search,
             @cf_sys.js_from_bytes(bytes),
+            override_headers_js,
           ),
         )
-      } else if js_is_native_request(raw) &&
-        js_req_pathname_matches(raw, self.url.pathname) {
+      } else if self.fallback_headers is None &&
+        js_is_native_request(raw) &&
+        js_req_url_matches(raw, self.url.pathname, self.url.search) {
         if !@cf_sys.js_is_nullish(@cf_sys.js_object_get(raw, "body")) {
           self.body_cell.state = Streaming
         }
@@ -313,7 +335,9 @@ pub fn Request::to_js_request(
           js_clone_native_request(
             raw,
             self.url.pathname,
+            self.url.search,
             @cf_sys.js_undefined(),
+            override_headers_js,
           ),
         )
         if !@cf_sys.js_is_nullish(@cf_sys.js_object_get(raw, "body")) {
@@ -321,6 +345,7 @@ pub fn Request::to_js_request(
         }
         cloned
       }
+    }
     None => {
       let full_url = if self.url.scheme.length() > 0 &&
         self.url.host.length() > 0 {
@@ -445,18 +470,18 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @cf_sys.CfError {
 /// Look up a request header by name (case-insensitive, RFC Fetch semantics:
 /// repeated values are joined with `", "`, or `"; "` for `cookie`).
 pub fn Request::header(self : Request, name : String) -> String? {
-  match self.raw_req {
-    Some(raw) => {
-      let v = js_obj_header_get(raw, name)
-      if @cf_sys.js_is_nullish(v) {
-        None
-      } else {
-        Some(@cf_sys.js_as_string(v))
-      }
-    }
+  match self.fallback_headers {
+    Some(h) => combine_header_values(name, h.get_all(name))
     None =>
-      match self.fallback_headers {
-        Some(h) => combine_header_values(name, h.get_all(name))
+      match self.raw_req {
+        Some(raw) => {
+          let v = js_obj_header_get(raw, name)
+          if @cf_sys.js_is_nullish(v) {
+            None
+          } else {
+            Some(@cf_sys.js_as_string(v))
+          }
+        }
         None => None
       }
   }
@@ -465,15 +490,15 @@ pub fn Request::header(self : Request, name : String) -> String? {
 ///|
 /// Return all values for a request header by name (case-insensitive).
 pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
-  match self.raw_req {
-    Some(raw) => {
-      let out : Array[String] = []
-      js_obj_headers_all(raw, name, fn(v) { out.push(v) })
-      out
-    }
+  match self.fallback_headers {
+    Some(h) => h.get_all(name)
     None =>
-      match self.fallback_headers {
-        Some(h) => h.get_all(name)
+      match self.raw_req {
+        Some(raw) => {
+          let out : Array[String] = []
+          js_obj_headers_all(raw, name, fn(v) { out.push(v) })
+          out
+        }
         None => []
       }
   }
@@ -484,18 +509,46 @@ pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
 /// individual `set-cookie` entries.
 pub fn Request::headers(self : Request) -> Headers {
   let out = Headers::new()
-  match self.raw_req {
-    Some(raw) => js_obj_headers_for_each(raw, fn(k, v) { out.append(k, v) })
+  match self.fallback_headers {
+    Some(h) =>
+      for pair in h.items {
+        out.append(pair.0, pair.1)
+      }
     None =>
-      match self.fallback_headers {
-        Some(h) =>
-          for pair in h.items {
-            out.append(pair.0, pair.1)
-          }
+      match self.raw_req {
+        Some(raw) => js_obj_headers_for_each(raw, fn(k, v) { out.append(k, v) })
         None => ()
       }
   }
   out
+}
+
+///|
+/// Extract a Bearer token from the `Authorization` header (case-insensitive
+/// `Bearer` scheme prefix), trimming surrounding whitespace and returning
+/// `None` when absent, non-Bearer, or empty.
+pub fn Request::bearer_token(self : Request) -> String? {
+  match self.header("authorization") {
+    None => None
+    Some(raw) => {
+      let trimmed = raw.trim().to_owned()
+      if trimmed.length() < 7 {
+        return None
+      }
+      let prefix = trimmed[:6].to_owned()
+      let sep = trimmed[6:7]
+      if !prefix.equal_ignore_ascii_case("bearer") ||
+        (sep != " " && sep != "\t") {
+        return None
+      }
+      let token = trimmed[7:].to_owned().trim().to_owned()
+      if token.length() == 0 {
+        None
+      } else {
+        Some(token)
+      }
+    }
+  }
 }
 
 ///|
@@ -517,6 +570,23 @@ pub fn Request::param(self : Request, name : String) -> String? {
 }
 
 ///|
+/// Look up a required route parameter, raising `HttpError::json(400, ...)` if
+/// missing or empty.
+pub fn Request::param_required(
+  self : Request,
+  name : String,
+) -> String raise HttpError {
+  match self.param(name) {
+    Some(v) if v.length() > 0 => v
+    _ =>
+      raise HttpError::json(400, {
+        "error": "missing_param",
+        "message": "Missing required parameter: \{name}",
+      })
+  }
+}
+
+///|
 /// Look up a query parameter from the request URL.
 pub fn Request::query(self : Request, name : String) -> String? {
   self.url.query_get(name)
@@ -529,13 +599,39 @@ pub fn Request::query_all(self : Request, name : String) -> Array[String] {
 }
 
 ///|
-/// Look up an integer query parameter from the request URL, falling back to `default`.
+/// Look up an integer query parameter from the request URL, falling back to
+/// `default` and optionally clamping to `[min, max]`.
 pub fn Request::query_int(
   self : Request,
   name : String,
-  default : Int,
-) -> Int {
-  self.url.query_int(name, default)
+  default : Int32,
+  min? : Int32,
+  max? : Int32,
+) -> Int32 {
+  let mut val = self.url.query_int(name, default)
+  match min {
+    Some(lo) if val < lo => val = lo
+    _ => ()
+  }
+  match max {
+    Some(hi) if val > hi => val = hi
+    _ => ()
+  }
+  val
+}
+
+///|
+/// Look up a 64-bit integer query parameter from the request URL using
+/// `@cf_sys.parse_int64`, falling back to `default`.
+pub fn Request::query_int64(
+  self : Request,
+  name : String,
+  default : Int64,
+) -> Int64 {
+  match self.query(name) {
+    Some(raw) => @cf_sys.parse_int64(raw).unwrap_or(default)
+    None => default
+  }
 }
 
 ///|
@@ -564,6 +660,20 @@ pub fn[T] Request::get_local(self : Request, key : TypedKey[T]) -> T? {
 }
 
 ///|
+/// Look up a required typed value from this request's locals, raising
+/// `HttpError::new(status)` (default `401`) if absent.
+pub fn[T] Request::require_local(
+  self : Request,
+  key : TypedKey[T],
+  status? : Int32 = 401,
+) -> T raise HttpError {
+  match self.get_local(key) {
+    Some(val) => val
+    None => raise HttpError::new(status)
+  }
+}
+
+///|
 /// Remove a typed value from this request's per-request locals map.
 pub fn[T] Request::remove_local(self : Request, key : TypedKey[T]) -> Unit {
   self.locals.remove(key.id)
@@ -575,6 +685,51 @@ pub fn[T] Request::remove_local(self : Request, key : TypedKey[T]) -> Unit {
 /// per-request locals.
 pub fn Request::with_pathname(self : Request, pathname : String) -> Request {
   { ..self, url: { ..self.url, pathname, }, }
+}
+
+///|
+/// Return a request view with header `name` set to `value` while preserving
+/// method, URL, other headers, shared body consumption state/caches, and
+/// shared per-request locals.
+pub fn Request::with_header(
+  self : Request,
+  name : String,
+  value : String,
+) -> Request {
+  let headers = self.headers()
+  headers.set(name, value)
+  { ..self, fallback_headers: Some(headers) }
+}
+
+///|
+/// Return a request view with its query string replaced by `params`
+/// (RFC 3986 percent-encoded) while preserving method, scheme, host, pathname,
+/// headers, shared body consumption state/caches, and shared per-request locals.
+pub fn Request::with_query(
+  self : Request,
+  params : Array[(String, String)],
+) -> Request {
+  let search = if params.length() == 0 {
+    ""
+  } else {
+    let buf = StringBuilder()
+    buf.write_char('?')
+    for i = 0; i < params.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_char('&')
+      }
+      buf.write_string(percent_encode(params[i].0))
+      buf.write_char('=')
+      buf.write_string(percent_encode(params[i].1))
+    }
+    buf.to_string()
+  }
+  let raw_url = if self.url.scheme.length() > 0 && self.url.host.length() > 0 {
+    "\{self.url.scheme}://\{self.url.host}\{self.url.pathname}\{search}"
+  } else {
+    "\{self.url.pathname}\{search}"
+  }
+  { ..self, url: Url::parse(raw_url) }
 }
 
 ///|

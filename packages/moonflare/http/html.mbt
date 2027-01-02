@@ -44,6 +44,19 @@ pub fn Html::raw(markup : String) -> HtmlRaw {
 }
 
 ///|
+/// Emit a leading space and boolean attribute name (`" " + name`) when `cond`
+/// is `true`, otherwise emit an empty fragment.
+pub fn Html::attr_if(name : String, cond : Bool) -> HtmlRaw {
+  { raw: if cond { " \{name}" } else { "" }, }
+}
+
+///|
+/// Append the contents of another `Html` builder into `self`.
+pub fn Html::append(self : Html, other : Html) -> Unit {
+  self.buf.write_string(other.buf.to_string())
+}
+
+///|
 /// Write template literal markup verbatim (used by MoonBit `<+`).
 pub fn Html::write_string(self : Html, s : String) -> Unit {
   self.buf.write_string(s)

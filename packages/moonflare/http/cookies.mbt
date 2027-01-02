@@ -117,6 +117,28 @@ pub fn SetCookie::new(
 }
 
 ///|
+/// Construct a `Set-Cookie` descriptor that clears an existing cookie by
+/// setting an empty value, `Max-Age=0`, and `HttpOnly`.
+pub fn SetCookie::clear(
+  name : String,
+  path? : String = "/",
+  domain? : String,
+  secure? : Bool = true,
+  same_site? : SameSite,
+) -> SetCookie {
+  SetCookie::new(
+    name,
+    "",
+    path~,
+    domain?,
+    max_age=0,
+    http_only=true,
+    secure~,
+    same_site?,
+  )
+}
+
+///|
 /// RFC 6265 `token` character (no whitespace, separators, or control chars).
 fn is_token_char(c : Char) -> Bool {
   if c >= 'a' && c <= 'z' {

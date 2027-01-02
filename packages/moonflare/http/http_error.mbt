@@ -52,6 +52,39 @@ pub fn HttpError::from_response(response : Response) -> HttpError {
 }
 
 ///|
+/// Construct an `HttpError` whose response is a JSON payload.
+pub fn HttpError::json(
+  status : Int32,
+  body : @json.Json,
+  headers? : &ToHeaders,
+) -> HttpError {
+  let response = Response::json(body, status~, headers?)
+  let message = match body {
+    Object(m) =>
+      match m.get("message") {
+        Some(String(s)) => s
+        _ =>
+          match m.get("error") {
+            Some(String(s)) => s
+            _ => default_status_phrase(status)
+          }
+      }
+    _ => default_status_phrase(status)
+  }
+  HttpError(status~, message~, response=Some(response))
+}
+
+///|
+/// Construct an `HttpError` whose response is a JSON-encoded value.
+pub fn[T : @json.ToJson] HttpError::json_value(
+  status : Int32,
+  body : T,
+  headers? : &ToHeaders,
+) -> HttpError {
+  HttpError::json(status, @json.ToJson::to_json(body), headers?)
+}
+
+///|
 /// Return the HTTP status code.
 pub fn HttpError::status(self : HttpError) -> Int32 {
   match self {

@@ -50,11 +50,42 @@ pub fn WebSocket::accept(self : WebSocket) -> Unit raise @cf_sys.CfError {
 }
 
 ///|
+extern "js" fn js_ws_strict_eq(
+  a : @cf_sys.JsValue,
+  b : @cf_sys.JsValue,
+) -> Bool =
+  #| (a, b) => a === b
+
+///|
+/// Strict JS reference equality (`===`) between two WebSocket handles.
+pub impl Eq for WebSocket with equal(self, other) {
+  js_ws_strict_eq(self.raw.as_js_value(), other.raw.as_js_value())
+}
+
+///|
 pub fn WebSocket::send_text(
   self : WebSocket,
   text : String,
 ) -> Unit raise @cf_sys.CfError {
   self.raw.send(@cf_sys.js_from_string(text))
+}
+
+///|
+/// Serialize a JSON payload and send it as a text WebSocket frame.
+pub fn WebSocket::send_json(
+  self : WebSocket,
+  payload : @json.Json,
+) -> Unit raise @cf_sys.CfError {
+  self.send_text(@cf_sys.stringify_json(payload))
+}
+
+///|
+/// Serialize a typed value via `ToJson` and send it as a text WebSocket frame.
+pub fn[T : @json.ToJson] WebSocket::send_value(
+  self : WebSocket,
+  value : T,
+) -> Unit raise @cf_sys.CfError {
+  self.send_json(@json.ToJson::to_json(value))
 }
 
 ///|
@@ -72,6 +103,30 @@ pub fn WebSocket::close(
   reason~ : String = "",
 ) -> Unit raise @cf_sys.CfError {
   self.raw.close(code~, reason~)
+}
+
+///|
+fn normalize_ws_close_code(code : Int32) -> Int32 {
+  if code == 1004 || code == 1005 || code == 1006 || code == 1015 {
+    1000
+  } else if (code >= 1000 && code <= 1014) || (code >= 3000 && code <= 4999) {
+    code
+  } else {
+    1000
+  }
+}
+
+///|
+/// Safely acknowledge a WebSocket close handshake per RFC 6455: clamps
+/// reserved codes (`1004`/`1005`/`1006`/`1015`) and out-of-range codes to
+/// `1000`, and swallows already-closed errors cleanly.
+pub fn WebSocket::acknowledge_close(
+  self : WebSocket,
+  code? : Int32 = 1000,
+  reason? : String = "",
+) -> Unit {
+  let safe_code = normalize_ws_close_code(code)
+  let _ = self.close(code=safe_code, reason~) catch { _ => () }
 }
 
 ///|
