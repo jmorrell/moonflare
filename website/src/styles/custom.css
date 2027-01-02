@@ -32,18 +32,16 @@
 }
 
 /* Custom HeroEclipse replaces Starlight's default hero on the splash homepage */
+html[data-has-hero] body {
+  overflow-x: clip;
+}
+
 [data-has-hero] .hero {
   display: none;
 }
 
 [data-has-hero] .content-panel {
-  padding-top: 1.5rem;
-}
-
-@media (max-width: 50rem) {
-  [data-has-hero] .content-panel {
-    padding-top: 1rem;
-  }
+  padding-top: 0;
 }
 
 [data-has-hero] .sl-markdown-content {
@@ -121,6 +119,19 @@
 
 .mf-tab-footer a:hover {
   text-decoration: underline;
+}
+
+/* Prevent inline code tokens from breaking mid-word in narrow table columns */
+.sl-markdown-content table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sl-markdown-content table td:first-child code,
+.sl-markdown-content table td:nth-child(2) code {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
 }
 
 /* Benchmark tables & bar charts (bounded cleanly within Starlight prose column) */

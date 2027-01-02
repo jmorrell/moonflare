@@ -3,71 +3,353 @@
 
 <section class="mf-hero-eclipse not-content" aria-labelledby="mf-hero-heading">
   <canvas class="mf-hero-canvas" data-hero-eclipse aria-hidden="true"></canvas>
-  <div class="mf-hero-scrim" aria-hidden="true"></div>
 
-  <div class="mf-hero-content">
-    <h1 id="mf-hero-heading" class="mf-hero-title">
-      Cloudflare Workers in MoonBit
-    </h1>
-    <p class="mf-hero-subtitle">
-      Compile MoonBit straight to native V8 JavaScript. Build and deploy with a
-      single Vite plugin and Cloudflare&rsquo;s&nbsp;<code>cf</code>&nbsp;CLI.
-    </p>
+  <div class="mf-hero-inner">
+    <div class="mf-hero-content">
+      <h1 id="mf-hero-heading" class="mf-hero-title">
+        Cloudflare Workers in MoonBit
+      </h1>
+      <p class="mf-hero-subtitle">
+        Compile MoonBit straight to native V8 JavaScript. Build and deploy with
+        a single Vite plugin and Cloudflare&rsquo;s&nbsp;<code>cf</code>&nbsp;CLI.
+      </p>
 
-    <div class="mf-hero-actions">
-      <a class="mf-hero-btn mf-hero-btn-primary" href="/moonflare/start/quickstart/">
-        Quickstart <span aria-hidden="true">&rarr;</span>
-      </a>
-      <a class="mf-hero-btn mf-hero-btn-secondary" href="/moonflare/cookbook/">
-        Cookbook
-      </a>
+      <div class="mf-hero-actions">
+        <a
+          class="mf-hero-btn mf-hero-btn-primary"
+          href="/moonflare/start/quickstart/"
+        >
+          Quickstart <span aria-hidden="true">&rarr;</span>
+        </a>
+        <a
+          class="mf-hero-btn mf-hero-btn-secondary"
+          href="/moonflare/cookbook/"
+        >
+          Cookbook
+        </a>
+      </div>
+
+      <p class="mf-hero-links">
+        <a href="/moonflare/start/from-typescript/">From TypeScript?</a>
+        <span class="mf-hero-sep" aria-hidden="true">&middot;</span>
+        <a href="/moonflare/start/workers-for-moonbit/">New to Workers?</a>
+      </p>
     </div>
-
-    <p class="mf-hero-links">
-      <a href="/moonflare/start/from-typescript/">From TypeScript?</a>
-      <span class="mf-hero-sep" aria-hidden="true">&middot;</span>
-      <a href="/moonflare/start/workers-for-moonbit/">New to Workers?</a>
-    </p>
   </div>
+
+  <!-- TEMPORARY HERO TUNER — remove this block and tuner CSS/JS once values are finalized -->
+  <div class="mf-hero-tuner" data-hero-tuner>
+    <button
+      type="button"
+      class="mf-tuner-launch"
+      data-tuner-open
+      aria-expanded="false"
+      aria-controls="mf-tuner-panel"
+    >
+      <span class="mf-tuner-dot" aria-hidden="true"></span>
+      Tune Hero
+    </button>
+
+    <aside
+      id="mf-tuner-panel"
+      class="mf-tuner-panel"
+      data-tuner-panel
+      aria-label="Hero animation tuner"
+      hidden
+    >
+      <header class="mf-tuner-header">
+        <div class="mf-tuner-title-row">
+          <span class="mf-tuner-title">Hero Tuner</span>
+          <span class="mf-tuner-badge">temp</span>
+        </div>
+        <button type="button" class="mf-tuner-hide" data-tuner-hide>
+          Hide
+        </button>
+      </header>
+
+      <div class="mf-tuner-section mf-tuner-toggles">
+        <label class="mf-tuner-check">
+          <input type="checkbox" data-param-toggle="fxGlyphRamp" />
+          <span>1. Multi-glyph ramp (. : + &#x2726;)</span>
+        </label>
+        <label class="mf-tuner-check">
+          <input type="checkbox" data-param-toggle="fxBreathingFlare" checked />
+          <span>2. Breathing 10 o&rsquo;clock flare</span>
+        </label>
+        <label class="mf-tuner-check">
+          <input type="checkbox" data-param-toggle="fxSolarWind" checked />
+          <span>3. Solar-wind ripples &amp; rim beads</span>
+        </label>
+        <label class="mf-tuner-check">
+          <input type="checkbox" data-param-toggle="fxCursorWake" checked />
+          <span>4. Cursor wake</span>
+        </label>
+      </div>
+
+      <div class="mf-tuner-section mf-tuner-sliders">
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Overall speed</span>
+            <output data-param-out="speed">1.00&times;</output>
+          </span>
+          <input
+            type="range"
+            min="0.2"
+            max="2.5"
+            step="0.05"
+            value="1.0"
+            data-param-range="speed"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Grid spacing</span>
+            <output data-param-out="gridSpacing">12px</output>
+          </span>
+          <input
+            type="range"
+            min="10"
+            max="18"
+            step="1"
+            value="12"
+            data-param-range="gridSpacing"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Ring thickness</span>
+            <output data-param-out="ringThickness">1.35</output>
+          </span>
+          <input
+            type="range"
+            min="0.5"
+            max="1.8"
+            step="0.05"
+            value="1.35"
+            data-param-range="ringThickness"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Glyph weight</span>
+            <output data-param-out="glyphWeight">1.15</output>
+          </span>
+          <input
+            type="range"
+            min="0.5"
+            max="2.2"
+            step="0.05"
+            value="1.15"
+            data-param-range="glyphWeight"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Flare breath amp</span>
+            <output data-param-out="flareBreathAmp">0.90</output>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1.5"
+            step="0.05"
+            value="0.9"
+            data-param-range="flareBreathAmp"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Streak length</span>
+            <output data-param-out="streakLength">1.45</output>
+          </span>
+          <input
+            type="range"
+            min="0.3"
+            max="2.0"
+            step="0.05"
+            value="1.45"
+            data-param-range="streakLength"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Ripple strength</span>
+            <output data-param-out="rippleStrength">0.40</output>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1.5"
+            step="0.05"
+            value="0.4"
+            data-param-range="rippleStrength"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Glow intensity</span>
+            <output data-param-out="glowIntensity">1.30</output>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1.5"
+            step="0.05"
+            value="1.3"
+            data-param-range="glowIntensity"
+          />
+        </label>
+
+        <label class="mf-tuner-slider">
+          <span class="mf-tuner-slider-head">
+            <span>Cursor wake</span>
+            <output data-param-out="cursorWakeStrength">0.70</output>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1.5"
+            step="0.05"
+            value="0.7"
+            data-param-range="cursorWakeStrength"
+          />
+        </label>
+      </div>
+
+      <footer class="mf-tuner-actions">
+        <button type="button" class="mf-tuner-btn" data-tuner-reset>
+          Reset
+        </button>
+        <button
+          type="button"
+          class="mf-tuner-btn mf-tuner-btn-primary"
+          data-tuner-copy
+        >
+          Copy preset
+        </button>
+      </footer>
+    </aside>
+  </div>
+  <!-- /TEMPORARY HERO TUNER -->
 </section>
 
 <script>
   (() => {
-    const canvas = document.querySelector<HTMLCanvasElement>("[data-hero-eclipse]");
+    const canvas =
+      document.querySelector<HTMLCanvasElement>("[data-hero-eclipse]");
     if (!canvas) return;
     const host = canvas.closest<HTMLElement>(".mf-hero-eclipse");
     if (!host) return;
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return;
 
-    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    );
 
-    // Concept B diagonal gradient stops: gold -> amber -> Cloudflare orange -> magenta -> violet
-    const RING_STOPS: Array<[number, [number, number, number]]> = [
-      [0.0, [255, 226, 138]], // #FFE28A
-      [0.24, [255, 162, 46]], // #FFA22E
-      [0.56, [243, 128, 32]], // #F38020 (~65% dominant orange/amber)
-      [0.79, [223, 56, 136]], // #DF3888
-      [1.0, [139, 92, 246]], // #8B5CF6
-    ];
+    type RGB = [number, number, number];
 
-    const WHITE_GOLD: [number, number, number] = [255, 253, 245];
-    const MOON_TINT: [number, number, number] = [148, 134, 198];
-    const FIELD_TINT: [number, number, number] = [180, 184, 214];
-    const FLARE_ANGLE = Math.atan2(-30, -33); // ~10 o'clock, matches Concept B SVG
+    interface HeroParams {
+      // Feature toggles
+      fxGlyphRamp: boolean;
+      fxBreathingFlare: boolean;
+      fxSolarWind: boolean;
+      fxCursorWake: boolean;
+      // Tunable parameters
+      speed: number;
+      gridSpacing: number;
+      ringThickness: number;
+      glyphWeight: number;
+      flareBreathAmp: number;
+      flareBreathSpeed: number;
+      streakLength: number;
+      rippleSpeed: number;
+      rippleStrength: number;
+      prominenceStrength: number;
+      glowIntensity: number;
+      cursorWakeRadius: number;
+      cursorWakeStrength: number;
+    }
 
-    const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+    const DEFAULT_PARAMS: HeroParams = {
+      fxGlyphRamp: false,
+      fxBreathingFlare: true,
+      fxSolarWind: true,
+      fxCursorWake: true,
+      speed: 1,
+      gridSpacing: 12,
+      ringThickness: 1.35,
+      glyphWeight: 1.15,
+      flareBreathAmp: 0.9,
+      flareBreathSpeed: 1.15, // ~5.5s full breath cycle
+      streakLength: 1.45,
+      rippleSpeed: 1.0,
+      rippleStrength: 0.4,
+      prominenceStrength: 0.75,
+      glowIntensity: 1.3,
+      cursorWakeRadius: 88,
+      cursorWakeStrength: 0.7,
+    };
+
+    const params: HeroParams = { ...DEFAULT_PARAMS };
+
+    // Always-dark obsidian-slate hero palette in both light & dark Starlight themes
+    const PALETTE = {
+      dotRGB: [255, 255, 255] as RGB,
+      dotAlpha: 0.115,
+      ringStops: [
+        [0.0, [255, 198, 72]], // warm gold
+        [0.2, [255, 158, 44]], // #FF9E2C
+        [0.44, [243, 128, 32]], // #F38020
+        [0.58, [255, 107, 26]], // #FF6B1A
+        [0.76, [244, 63, 142]], // #F43F8E
+        [0.91, [168, 85, 247]], // #A855F7
+        [1.0, [124, 58, 237]], // #7C3AED
+      ] as Array<[number, RGB]>,
+      flareCore: [255, 255, 246] as RGB,
+      flareInner: [255, 232, 168] as RGB,
+      flareMid: [255, 158, 44] as RGB,
+      flareHaloRGB: [243, 128, 32] as RGB,
+      streakCore: [255, 252, 238] as RGB,
+      streakMid: [255, 190, 92] as RGB,
+      streakEdge: [243, 128, 32] as RGB,
+      wakeWarm: [255, 146, 56] as RGB,
+      wakeViolet: [192, 96, 255] as RGB,
+      beadCore: [255, 224, 150] as RGB,
+    };
+
+    const FLARE_ANGLE = -2.42; // ~10 o'clock position on the rim
+    const WAKE_DECAY_SEC = 0.82;
+    const WAKE_MAX_POINTS = 36;
+    const STATIC_TIME = 1.45; // Rich mid-inhale snapshot for reduced-motion
+
+    const clamp = (v: number, lo: number, hi: number) =>
+      v < lo ? lo : v > hi ? hi : v;
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
     const smoothstep = (e0: number, e1: number, x: number) => {
       const t = clamp((x - e0) / (e1 - e0), 0, 1);
       return t * t * (3 - 2 * t);
     };
 
-    function sampleRingColor(u: number): [number, number, number] {
+    function wrapAngle(a: number): number {
+      let d = a % (Math.PI * 2);
+      if (d > Math.PI) d -= Math.PI * 2;
+      if (d < -Math.PI) d += Math.PI * 2;
+      return d;
+    }
+
+    function sampleStop(stops: Array<[number, RGB]>, u: number): RGB {
       const x = clamp(u, 0, 1);
-      for (let i = 0; i < RING_STOPS.length - 1; i++) {
-        const [t0, c0] = RING_STOPS[i];
-        const [t1, c1] = RING_STOPS[i + 1];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, c0] = stops[i];
+        const [t1, c1] = stops[i + 1];
         if (x <= t1) {
           const f = (x - t0) / (t1 - t0);
           return [
@@ -77,14 +359,10 @@
           ];
         }
       }
-      return RING_STOPS[RING_STOPS.length - 1][1];
+      return stops[stops.length - 1][1];
     }
 
-    function mixColor(
-      a: [number, number, number],
-      b: [number, number, number],
-      t: number,
-    ): [number, number, number] {
+    function mixColor(a: RGB, b: RGB, t: number): RGB {
       return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
     }
 
@@ -93,7 +371,68 @@
       return s - Math.floor(s);
     }
 
-    function drawFourPointStar(
+    // Crisp hand-drawn technical glyphs
+    function drawDot(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      r: number,
+    ) {
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    function drawColon(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      offset: number,
+      r: number,
+    ) {
+      const px = Math.round(x) + 0.5;
+      const py = Math.round(y) + 0.5;
+      c.beginPath();
+      c.arc(px, py - offset, r, 0, Math.PI * 2);
+      c.arc(px, py + offset, r, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    function drawDash(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      halfLen: number,
+      strokeWidth: number,
+    ) {
+      const px = Math.round(x) + 0.5;
+      const py = Math.round(y) + 0.5;
+      c.lineWidth = strokeWidth;
+      c.beginPath();
+      c.moveTo(px - halfLen, py);
+      c.lineTo(px + halfLen, py);
+      c.stroke();
+    }
+
+    function drawPlus(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      arm: number,
+      strokeWidth: number,
+    ) {
+      const px = Math.round(x) + 0.5;
+      const py = Math.round(y) + 0.5;
+      c.lineWidth = strokeWidth;
+      c.beginPath();
+      c.moveTo(px - arm, py);
+      c.lineTo(px + arm, py);
+      c.moveTo(px, py - arm);
+      c.lineTo(px, py + arm);
+      c.stroke();
+    }
+
+    function drawDiamondStar(
       c: CanvasRenderingContext2D,
       x: number,
       y: number,
@@ -102,26 +441,39 @@
     ) {
       c.beginPath();
       c.moveTo(x, y - outer);
-      c.quadraticCurveTo(x + inner * 0.32, y - inner * 0.32, x + outer, y);
-      c.quadraticCurveTo(x + inner * 0.32, y + inner * 0.32, x, y + outer);
-      c.quadraticCurveTo(x - inner * 0.32, y + inner * 0.32, x - outer, y);
-      c.quadraticCurveTo(x - inner * 0.32, y - inner * 0.32, x, y - outer);
+      c.quadraticCurveTo(x + inner * 0.28, y - inner * 0.28, x + outer, y);
+      c.quadraticCurveTo(x + inner * 0.28, y + inner * 0.28, x, y + outer);
+      c.quadraticCurveTo(x - inner * 0.28, y + inner * 0.28, x - outer, y);
+      c.quadraticCurveTo(x - inner * 0.28, y - inner * 0.28, x, y - outer);
       c.closePath();
       c.fill();
     }
+
+    interface WakePoint {
+      x: number;
+      y: number;
+      born: number; // performance.now() ms
+      weight: number;
+    }
+
+    let wakeTrail: WakePoint[] = [];
 
     let width = 0;
     let height = 0;
     let dpr = 1;
     let rafId = 0;
     let isVisible = true;
-    let startTime = performance.now();
+    let lastNow = performance.now();
+    let simTime = STATIC_TIME;
+    let tunerInteracted = false;
 
-    // Heavily damped pointer parallax (subtle 6–9px drift)
-    let targetPx = 0;
-    let targetPy = 0;
-    let curPx = 0;
-    let curPy = 0;
+    function shouldAnimate(): boolean {
+      return (
+        isVisible &&
+        !document.hidden &&
+        (!prefersReduced.matches || tunerInteracted)
+      );
+    }
 
     function resize() {
       const rect = host.getBoundingClientRect();
@@ -131,311 +483,692 @@
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (prefersReduced.matches) {
-        render(0.4);
-      }
+      render(simTime, performance.now());
     }
 
-    function render(t: number) {
+    function pruneWakeTrail(nowMs: number) {
+      const cutoff = nowMs - WAKE_DECAY_SEC * 1000;
+      let firstKeep = 0;
+      while (firstKeep < wakeTrail.length && wakeTrail[firstKeep].born < cutoff) {
+        firstKeep++;
+      }
+      if (firstKeep > 0) wakeTrail.splice(0, firstKeep);
+    }
+
+    function render(t: number, nowMs: number) {
       const w = width;
       const h = height;
       if (w <= 0 || h <= 0) return;
 
+      pruneWakeTrail(nowMs);
       const isMobile = w < 768;
-      const pitch = isMobile ? 11.5 : 12;
+      const pitch = clamp(params.gridSpacing, 10, 18);
 
       ctx.clearRect(0, 0, w, h);
 
-      // Base Concept B eclipse geometry
-      const cxBase = isMobile ? w * 0.5 : w * 0.73;
-      const cyBase = isMobile ? h * 0.255 : h * 0.5;
-      const R = isMobile
-        ? Math.min(w * 0.24, h * 0.195)
-        : Math.min(h * 0.355, w * 0.18);
+      // Eclipse geometry: bold airy framing on desktop, fully clear of headline on mobile
+      const cxBase = isMobile ? w * 0.5 : Math.min(w * 0.69, w * 0.5 + 320);
+      const RInner = isMobile
+        ? clamp(w * 0.16, 54, 68)
+        : Math.min(h * 0.252, w * 0.122);
+      const thickness = clamp(params.ringThickness, 0.5, 1.8);
+      const ringBand = RInner * (isMobile ? 0.3 : 0.31) * thickness;
+      const coronaTail =
+        RInner * (isMobile ? 0.38 : 0.42) * lerp(0.68, 1.32, (thickness - 0.5) / 1.3);
+      const cyBase = isMobile
+        ? Math.max(RInner + ringBand + coronaTail + 14, 126)
+        : h * 0.5;
 
-      const cx = cxBase + curPx;
-      const cy = cyBase + curPy;
+      const cx = cxBase;
+      const cy = cyBase;
 
-      // Offset dark lunar disc (matches Concept B: cx 68->70.6, cy 66->68.0, r 50->41.4)
-      const mx = cx + R * 0.052;
-      const my = cy + R * 0.04;
-      const mr = R * 0.828;
-
-      // Diamond-ring flare position (~10 o'clock)
-      const flareDist = R * 0.96;
-      const fx = cx + Math.cos(FLARE_ANGLE) * flareDist;
-      const fy = cy + Math.sin(FLARE_ANGLE) * flareDist;
-      const flarePulse = 0.9 + 0.1 * Math.sin(t * 0.27);
-
-      // Quiet atmospheric radial halo behind the glyph grid
-      const haloGrad = ctx.createRadialGradient(cx, cy, mr * 0.78, cx, cy, R * 2.25);
-      haloGrad.addColorStop(0, "rgba(243, 128, 32, 0.20)");
-      haloGrad.addColorStop(0.32, "rgba(223, 56, 136, 0.10)");
-      haloGrad.addColorStop(0.62, "rgba(124, 58, 237, 0.07)");
-      haloGrad.addColorStop(1, "rgba(12, 13, 21, 0)");
-      ctx.fillStyle = haloGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      // Subtle diamond-ring warm contact bloom
-      const flareBloom = ctx.createRadialGradient(fx, fy, 0, fx, fy, R * 0.52);
-      flareBloom.addColorStop(0, `rgba(255, 244, 212, ${(0.22 * flarePulse).toFixed(3)})`);
-      flareBloom.addColorStop(0.34, `rgba(255, 162, 46, ${(0.12 * flarePulse).toFixed(3)})`);
-      flareBloom.addColorStop(1, "rgba(243, 128, 32, 0)");
-      ctx.fillStyle = flareBloom;
-      ctx.beginPath();
-      ctx.arc(fx, fy, R * 0.52, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Razor-delicate anamorphic horizontal streak line behind glyphs
-      const streakLeft = Math.max(fx - R * 1.15, w * 0.18);
-      const streakRight = Math.min(fx + R * 2.05, w - 8);
-      const streakGrad = ctx.createLinearGradient(streakLeft, fy, streakRight, fy);
-      const fxStop = clamp((fx - streakLeft) / Math.max(1, streakRight - streakLeft), 0.1, 0.9);
-      streakGrad.addColorStop(0, "rgba(243, 128, 32, 0)");
-      streakGrad.addColorStop(fxStop * 0.72, `rgba(255, 179, 71, ${(0.22 * flarePulse).toFixed(3)})`);
-      streakGrad.addColorStop(fxStop, `rgba(255, 253, 245, ${(0.52 * flarePulse).toFixed(3)})`);
-      streakGrad.addColorStop(Math.min(1, fxStop + (1 - fxStop) * 0.28), `rgba(243, 128, 32, ${(0.24 * flarePulse).toFixed(3)})`);
-      streakGrad.addColorStop(Math.min(1, fxStop + (1 - fxStop) * 0.68), `rgba(223, 56, 136, ${(0.1 * flarePulse).toFixed(3)})`);
-      streakGrad.addColorStop(1, "rgba(124, 58, 237, 0)");
-      ctx.fillStyle = streakGrad;
-      ctx.fillRect(streakLeft, Math.round(fy) - 0.5, streakRight - streakLeft, 1.25);
-
-      // Deep obsidian-violet lunar disc silhouette so eclipse cutout reads crisply
-      const moonGrad = ctx.createRadialGradient(
-        mx - mr * 0.25,
-        my - mr * 0.25,
-        mr * 0.08,
-        mx,
-        my,
-        mr * 1.01,
-      );
-      moonGrad.addColorStop(0, "rgba(24, 18, 44, 0.88)");
-      moonGrad.addColorStop(0.75, "rgba(11, 9, 21, 0.96)");
-      moonGrad.addColorStop(1, "rgba(11, 9, 21, 0.98)");
-      ctx.fillStyle = moonGrad;
-      ctx.beginPath();
-      ctx.arc(mx, my, mr, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Micro-glyph grid centered cleanly across the card
-      const cols = Math.floor(w / pitch);
-      const rows = Math.floor(h / pitch);
+      // Grid origin centered cleanly across the full-bleed hero
+      const cols = Math.ceil(w / pitch) + 1;
+      const rows = Math.ceil(h / pitch) + 1;
       const ox = (w - (cols - 1) * pitch) * 0.5;
       const oy = (h - (rows - 1) * pitch) * 0.5;
+
+      // Snap 10 o'clock flare center to nearest grid cell outside the lunar rim
+      const idealFx = cx + Math.cos(FLARE_ANGLE) * (RInner + pitch * 0.72);
+      const idealFy = cy + Math.sin(FLARE_ANGLE) * (RInner + pitch * 0.72);
+      const fCol = Math.round((idealFx - ox) / pitch);
+      const fRow = Math.round((idealFy - oy) / pitch);
+      const fx = ox + fCol * pitch;
+      const fy = oy + fRow * pitch;
+
+      // Effect 2: Breathing 10 o'clock flare (~5.5s smooth inhale/exhale cycle)
+      const rawBreath = 0.5 + 0.5 * Math.sin(t * params.flareBreathSpeed);
+      const easedBreath = rawBreath * rawBreath * (3 - 2 * rawBreath);
+      const breathDelta = params.fxBreathingFlare
+        ? (easedBreath - 0.5) * 2 * params.flareBreathAmp
+        : 0;
+      const flarePulse = clamp(1 + breathDelta * 0.46, 0.35, 1.85);
+      const streakScale = clamp(
+        params.streakLength * (1 + breathDelta * 0.42),
+        0.25,
+        2.6,
+      );
+      const glowMult = clamp(params.glowIntensity / 0.65, 0, 2.35);
+
+      // Optical halos, bloom & diffraction cross streaks sit cleanly IN FRONT of the dark moon rim
+      if (glowMult > 0.01) {
+        // Subtle wide warm halo behind the 10 o'clock flare peak
+        const haloR = RInner * (0.95 + 0.24 * (flarePulse - 1));
+        const subtleHalo = ctx.createRadialGradient(fx, fy, 0, fx, fy, Math.max(8, haloR));
+        const haloA = clamp(0.068 * flarePulse * glowMult, 0, 0.32);
+        subtleHalo.addColorStop(
+          0,
+          `rgba(${PALETTE.flareHaloRGB[0]},${PALETTE.flareHaloRGB[1]},${PALETTE.flareHaloRGB[2]},${haloA.toFixed(3)})`,
+        );
+        subtleHalo.addColorStop(
+          0.52,
+          `rgba(${PALETTE.flareHaloRGB[0]},${PALETTE.flareHaloRGB[1]},${PALETTE.flareHaloRGB[2]},${(haloA * 0.28).toFixed(3)})`,
+        );
+        subtleHalo.addColorStop(
+          1,
+          `rgba(${PALETTE.flareHaloRGB[0]},${PALETTE.flareHaloRGB[1]},${PALETTE.flareHaloRGB[2]},0)`,
+        );
+        ctx.fillStyle = subtleHalo;
+        ctx.fillRect(0, 0, w, h);
+
+        // Tight optical bloom directly at the 10 o'clock flare cell
+        const tightBloomR = Math.max(6, RInner * 0.31 * (0.85 + 0.28 * flarePulse));
+        const flareBloom = ctx.createRadialGradient(fx, fy, 0, fx, fy, tightBloomR);
+        const bloomA = clamp(0.46 * flarePulse * glowMult, 0, 0.85);
+        flareBloom.addColorStop(
+          0,
+          `rgba(${PALETTE.flareCore[0]},${PALETTE.flareCore[1]},${PALETTE.flareCore[2]},${bloomA.toFixed(3)})`,
+        );
+        flareBloom.addColorStop(
+          0.36,
+          `rgba(${PALETTE.flareMid[0]},${PALETTE.flareMid[1]},${PALETTE.flareMid[2]},${(bloomA * 0.44).toFixed(3)})`,
+        );
+        flareBloom.addColorStop(
+          1,
+          `rgba(${PALETTE.flareMid[0]},${PALETTE.flareMid[1]},${PALETTE.flareMid[2]},0)`,
+        );
+        ctx.fillStyle = flareBloom;
+        ctx.beginPath();
+        ctx.arc(fx, fy, tightBloomR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Thin horizontal anamorphic flare line cutting cleanly across the flare row (and into the moon)
+      const lineY = Math.round(fy) + 0.5;
+      const streakLeftDist = RInner * 1.48 * streakScale;
+      const streakRightDist = RInner * 1.08 * streakScale;
+      const streakLeft = fx - streakLeftDist;
+      const streakRight = fx + streakRightDist;
+      const streakGrad = ctx.createLinearGradient(streakLeft, lineY, streakRight, lineY);
+      const fxStop = clamp(
+        (fx - streakLeft) / Math.max(1, streakRight - streakLeft),
+        0.1,
+        0.9,
+      );
+      const streakAlphaBoost = clamp(0.55 + 0.45 * glowMult, 0.25, 1.4);
+      streakGrad.addColorStop(
+        0,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      streakGrad.addColorStop(
+        fxStop * 0.58,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.42 * flarePulse * streakAlphaBoost, 0, 0.9).toFixed(3)})`,
+      );
+      streakGrad.addColorStop(
+        fxStop,
+        `rgba(${PALETTE.streakCore[0]},${PALETTE.streakCore[1]},${PALETTE.streakCore[2]},${clamp(0.88 * flarePulse * streakAlphaBoost, 0, 1).toFixed(3)})`,
+      );
+      streakGrad.addColorStop(
+        fxStop + (1 - fxStop) * 0.42,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.32 * flarePulse * streakAlphaBoost, 0, 0.8).toFixed(3)})`,
+      );
+      streakGrad.addColorStop(
+        1,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      ctx.fillStyle = streakGrad;
+      ctx.fillRect(streakLeft, lineY - 0.65, streakRight - streakLeft, 1.3);
+
+      // Thin vertical diffraction spike through the flare column (~60% of horizontal reach)
+      const lineX = Math.round(fx) + 0.5;
+      const streakVertDist = RInner * 0.78 * streakScale;
+      const streakTop = fy - streakVertDist;
+      const streakBottom = fy + streakVertDist;
+      const vStreakGrad = ctx.createLinearGradient(lineX, streakTop, lineX, streakBottom);
+      vStreakGrad.addColorStop(
+        0,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      vStreakGrad.addColorStop(
+        0.28,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.34 * flarePulse * streakAlphaBoost, 0, 0.82).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        0.5,
+        `rgba(${PALETTE.streakCore[0]},${PALETTE.streakCore[1]},${PALETTE.streakCore[2]},${clamp(0.82 * flarePulse * streakAlphaBoost, 0, 1).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        0.72,
+        `rgba(${PALETTE.streakMid[0]},${PALETTE.streakMid[1]},${PALETTE.streakMid[2]},${clamp(0.34 * flarePulse * streakAlphaBoost, 0, 0.82).toFixed(3)})`,
+      );
+      vStreakGrad.addColorStop(
+        1,
+        `rgba(${PALETTE.streakEdge[0]},${PALETTE.streakEdge[1]},${PALETTE.streakEdge[2]},0)`,
+      );
+      ctx.fillStyle = vStreakGrad;
+      ctx.fillRect(lineX - 0.65, streakTop, 1.3, streakBottom - streakTop);
+
+      // Effect 3: Precompute solar-wind radial waves & 3 slow-drifting rim prominences
+      const rippleActive = params.fxSolarWind && params.rippleStrength > 0.005;
+      const maxWaveTravel = ringBand + coronaTail * 2.5;
+      const wavePhase1 = (t * 0.21 * params.rippleSpeed) % 1;
+      const wavePhase2 = (t * 0.21 * params.rippleSpeed + 0.5) % 1;
+      const waveCenter1 = wavePhase1 * maxWaveTravel;
+      const waveCenter2 = wavePhase2 * maxWaveTravel;
+      const waveEnv1 = Math.sin(wavePhase1 * Math.PI);
+      const waveEnv2 = Math.sin(wavePhase2 * Math.PI);
+      const waveWidth = Math.max(12, RInner * 0.26);
+      const invTwoWaveSq = 1 / (2 * waveWidth * waveWidth);
+
+      const beadsActive = params.fxSolarWind && params.prominenceStrength > 0.005;
+      const beadScale = params.prominenceStrength * (0.45 + 0.55 * clamp(params.rippleStrength / 0.7, 0, 1.5));
+      const beads = beadsActive
+        ? [
+            { ang: 0.48 + t * 0.13, w: 0.27, str: 1.0 },
+            { ang: 2.52 - t * 0.085, w: 0.24, str: 0.85 },
+            { ang: -0.92 + t * 0.068, w: 0.21, str: 0.76 },
+          ]
+        : [];
+
+      // Effect 4: Precompute active cursor wake points (decay ~0.82s)
+      const wakeActive =
+        params.fxCursorWake &&
+        params.cursorWakeStrength > 0.005 &&
+        wakeTrail.length > 0;
+      const wakeRadius = params.cursorWakeRadius;
+      const wakeRadiusSq = wakeRadius * wakeRadius;
+      let wakePoints: Array<{ x: number; y: number; power: number }> = [];
+      let wakeMinX = Infinity;
+      let wakeMaxX = -Infinity;
+      let wakeMinY = Infinity;
+      let wakeMaxY = -Infinity;
+      if (wakeActive) {
+        wakePoints = new Array(wakeTrail.length);
+        for (let i = 0; i < wakeTrail.length; i++) {
+          const wp = wakeTrail[i];
+          const age = clamp((nowMs - wp.born) * 0.001, 0, WAKE_DECAY_SEC);
+          const fade = Math.pow(1 - age / WAKE_DECAY_SEC, 1.75) * wp.weight;
+          wakePoints[i] = { x: wp.x, y: wp.y, power: fade };
+          if (wp.x < wakeMinX) wakeMinX = wp.x;
+          if (wp.x > wakeMaxX) wakeMaxX = wp.x;
+          if (wp.y < wakeMinY) wakeMinY = wp.y;
+          if (wp.y > wakeMaxY) wakeMaxY = wp.y;
+        }
+        wakeMinX -= wakeRadius;
+        wakeMaxX += wakeRadius;
+        wakeMinY -= wakeRadius;
+        wakeMaxY += wakeRadius;
+      }
+
+      // Draw crisp uniform glyph field (pure negative space inside moon disc)
+      const [dr, dg, db] = PALETTE.dotRGB;
+      const dotBaseStyle = `rgba(${dr},${dg},${db},${PALETTE.dotAlpha.toFixed(3)})`;
+      ctx.lineCap = "butt";
+
+      const useRamp = params.fxGlyphRamp;
+      const gw = clamp(params.glyphWeight, 0.5, 2.2);
+      const armWeight = lerp(0.84, 1.18, (gw - 0.5) / 1.7);
+      const dotWeight = lerp(0.76, 1.24, (gw - 0.5) / 1.7);
+      const streakLeftFalloff = Math.max(18, RInner * 1.1 * streakScale);
+      const streakRightFalloff = Math.max(14, RInner * 0.86 * streakScale);
+      const streakVertFalloff = Math.max(12, RInner * 0.62 * streakScale);
+      const flareSigmaSq = 2 * Math.pow(RInner * 0.145, 2);
 
       for (let row = 0; row < rows; row++) {
         const gy = oy + row * pitch;
         const dy = gy - cy;
-        const mdy = gy - my;
-        const dyFlare = Math.abs(gy - fy);
+        const dyF = gy - fy;
+        const isFlareRow = row === fRow;
+        const rowInWake = wakeActive && gy >= wakeMinY && gy <= wakeMaxY;
 
         for (let col = 0; col < cols; col++) {
           const gx = ox + col * pitch;
           const dx = gx - cx;
-          const mdx = gx - mx;
-          const d = Math.hypot(dx, dy);
-          const dMoon = Math.hypot(mdx, mdy);
+          const dxF = gx - fx;
+          const r = Math.hypot(dx, dy);
+          const insideMoon = r < RInner;
+          const isFlareCol = col === fCol;
 
-          // Left-side fade keeps headline copy crisp and calm
-          const textClearFade = isMobile
-            ? 0.28 + 0.72 * smoothstep(h * 0.62, h * 0.42, gy)
-            : smoothstep(w * 0.14, w * 0.49, gx);
+          // Effect 2 contribution: 10 o'clock flare hotspot & horizontal + vertical diffraction cross
+          const dFlareSq = dxF * dxF + dyF * dyF;
+          const flareSpot =
+            dFlareSq < flareSigmaSq * 8
+              ? Math.exp(-dFlareSq / flareSigmaSq) * flarePulse
+              : 0;
 
-          const h01 = cellHash(col, row);
+          const flareHorizStreak = isFlareRow
+            ? dxF < 0
+              ? Math.exp(-Math.pow(Math.abs(dxF) / streakLeftFalloff, 1.28)) *
+                flarePulse
+              : Math.exp(-Math.pow(dxF / streakRightFalloff, 1.32)) *
+                flarePulse
+            : 0;
+
+          const flareVertStreak = isFlareCol
+            ? Math.exp(-Math.pow(Math.abs(dyF) / streakVertFalloff, 1.32)) *
+              flarePulse
+            : 0;
+
+          const flareStreak = Math.max(flareHorizStreak, flareVertStreak);
+          const flareEnergy = Math.max(flareSpot * 1.24, flareStreak * 1.02);
+
+          // Pure negative-space lunar disc, except where the flare diffraction cross cuts cleanly in front
+          if (insideMoon && flareEnergy < 0.095) continue;
+
           const ang = Math.atan2(dy, dx);
+          const h01 = cellHash(col, row);
+          const drOut = r - RInner;
 
-          // Slow multi-harmonic corona breathing (~0.18–0.35 rad/s)
-          const breath =
-            Math.sin(t * 0.21 + ang * 2.0) * 0.036 +
-            Math.sin(t * 0.31 - ang * 3.0 + 1.2) * 0.024 +
-            Math.sin(t * 0.17 + ang * 1.0 - 0.7) * 0.02;
+          let ring = 0;
+          let rippleBoost = 0;
+          let beadBoost = 0;
+          let wakeBoost = 0;
 
-          const rOuter = R * (1.0 + breath * 0.42);
-          const moonEdge = smoothstep(mr - 3.2, mr + 2.8, dMoon);
+          if (!insideMoon) {
+            // Slow calm base breathing waves around the circumference
+            const ringWave =
+              Math.sin(t * 0.24 + ang * 2.0) * 0.036 +
+              Math.sin(t * 0.34 - ang * 3.0 + 1.1) * 0.022 +
+              Math.sin(t * 0.19 + ang * 1.0 - 0.6) * 0.018;
 
-          // Distance from diamond-ring glint
-          const dFlare = Math.hypot(gx - fx, gy - fy);
-          const flareSpot = Math.exp(-(dFlare * dFlare) / (2 * (R * 0.16) * (R * 0.16))) * flarePulse;
-
-          // Anamorphic horizontal glyph line fading left/right
-          let streakGlow = 0;
-          if (dyFlare < pitch * 1.35) {
-            const dxF = gx - fx;
-            const sigmaX = dxF < 0 ? R * 0.52 : R * 0.92;
-            const horiz = Math.exp(-Math.pow(Math.abs(dxF) / sigmaX, 1.35));
-            const vert = Math.exp(-(dyFlare * dyFlare) / (2 * 4.2 * 4.2));
-            streakGlow = horiz * vert * 0.72 * flarePulse;
-          }
-
-          // Ring & outer corona profile
-          let ringIntensity = 0;
-          if (dMoon >= mr - 3.2) {
-            const outBeyondRing = Math.max(0, d - rOuter);
-            const coronaSpan = R * (0.31 + breath * 0.55);
-            const rimCore =
-              d <= rOuter + R * 0.04
-                ? 0.92 - 0.12 * smoothstep(mr, rOuter, dMoon)
-                : 0.78 * Math.exp(-Math.pow(outBeyondRing / coronaSpan, 1.38));
-
-            // Boost softly along the bright upper-left crescent
-            const dAngFlare = Math.abs(Math.atan2(Math.sin(ang - FLARE_ANGLE), Math.cos(ang - FLARE_ANGLE)));
-            const arcBias = 0.76 + 0.24 * Math.exp(-(dAngFlare * dAngFlare) / 2.2);
-
-            // Subtle breathing shimmer per cell
-            const shimmer = 0.9 + 0.1 * Math.sin(t * (0.24 + h01 * 0.11) + h01 * Math.PI * 2);
-
-            ringIntensity = moonEdge * rimCore * arcBias * shimmer;
-          }
-
-          // Inside the lunar disc: whisper-faint dots so the silhouette stays unmistakable
-          if (dMoon < mr - 2.5) {
-            const moonAlpha = 0.036 + 0.014 * Math.sin(t * 0.18 + h01 * 6.283);
-            const glintOverride = Math.max(flareSpot * 0.42, streakGlow * 0.34);
-            if (glintOverride > 0.09) {
-              const c = mixColor(sampleRingColor(0.18), WHITE_GOLD, clamp(glintOverride * 1.1, 0, 0.85));
-              ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(glintOverride * textClearFade, 0, 0.62).toFixed(3)})`;
-              drawGlyph(ctx, gx, gy, clamp(glintOverride * 0.95, 0, 0.95), h01);
+            // Annular ring intensity: sharp inner edge, bold ring band, smooth outer fade
+            const effectiveBand = ringBand * (1 + ringWave * 1.8);
+            const effectiveTail = coronaTail * (1 + ringWave * 1.2);
+            if (drOut < effectiveBand) {
+              const bandPos = drOut / effectiveBand;
+              ring = 0.96 - bandPos * 0.28;
             } else {
-              ctx.fillStyle = `rgba(${MOON_TINT[0]},${MOON_TINT[1]},${MOON_TINT[2]},${(moonAlpha * textClearFade).toFixed(3)})`;
-              ctx.beginPath();
-              ctx.arc(gx, gy, 0.72, 0, Math.PI * 2);
-              ctx.fill();
+              const beyond = drOut - effectiveBand;
+              ring = 0.68 * Math.exp(-Math.pow(beyond / effectiveTail, 1.38));
             }
+
+            // Subtle gentle shimmer on individual cells
+            const shimmer =
+              0.94 + 0.06 * Math.sin(t * (0.32 + h01 * 0.14) + h01 * 6.283);
+            ring *= shimmer;
+
+            // Effect 3a: Solar-wind radial ripples expanding outward from inner rim
+            if (rippleActive && drOut < maxWaveTravel + waveWidth * 1.6) {
+              const d1 = drOut - waveCenter1;
+              const d2 = drOut - waveCenter2;
+              const w1 = Math.exp(-d1 * d1 * invTwoWaveSq) * waveEnv1;
+              const w2 = Math.exp(-d2 * d2 * invTwoWaveSq) * waveEnv2;
+              // Subtle angular modulation so waves feel organic, not robotic circles
+              const mod = 0.8 + 0.2 * Math.sin(ang * 3.0 + t * 0.45);
+              rippleBoost = (w1 + w2) * mod * 0.4 * params.rippleStrength;
+            }
+
+            // Effect 3b: Drifting Baily's bead rim prominences
+            if (beadsActive && drOut < ringBand * 1.65) {
+              const radFade = Math.exp(-Math.pow(drOut / Math.max(8, ringBand * 0.72), 1.8));
+              if (radFade > 0.04) {
+                for (let b = 0; b < beads.length; b++) {
+                  const bd = beads[b];
+                  const da = wrapAngle(ang - bd.ang);
+                  const val =
+                    Math.exp(-(da * da) / (2 * bd.w * bd.w)) * bd.str * radFade;
+                  if (val > beadBoost) beadBoost = val;
+                }
+                beadBoost *= 0.56 * beadScale;
+              }
+            }
+
+            // Effect 4: Interactive cursor wake trail
+            if (rowInWake && gx >= wakeMinX && gx <= wakeMaxX) {
+              let best = 0;
+              for (let i = 0; i < wakePoints.length; i++) {
+                const wp = wakePoints[i];
+                const wdx = gx - wp.x;
+                const wdy = gy - wp.y;
+                const dSq = wdx * wdx + wdy * wdy;
+                if (dSq < wakeRadiusSq) {
+                  const falloff = 1 - dSq / wakeRadiusSq;
+                  const s = falloff * falloff * wp.power;
+                  if (s > best) best = s;
+                }
+              }
+              wakeBoost = best * params.cursorWakeStrength;
+            }
+          }
+
+          // Combined live cell energy E
+          const baseEnergy = insideMoon
+            ? flareEnergy
+            : Math.max(ring, flareEnergy);
+          const energy = clamp(
+            baseEnergy + rippleBoost + beadBoost + wakeBoost * 0.78,
+            0,
+            1.35,
+          );
+
+          // Tier 0 — Ambient / very low background dot (never drawn inside the moon disc)
+          if (energy < 0.095) {
+            const textQuiet = isMobile
+              ? smoothstep(262, 232, gy) * 0.48 + 0.52
+              : smoothstep(w * 0.08, w * 0.44, gx) * 0.35 + 0.65;
+            ctx.fillStyle =
+              textQuiet > 0.99
+                ? dotBaseStyle
+                : `rgba(${dr},${dg},${db},${(PALETTE.dotAlpha * textQuiet).toFixed(3)})`;
+            drawDot(ctx, gx, gy, (isMobile ? 0.85 : 0.95) * dotWeight);
             continue;
           }
 
-          const fieldNoise = 0.055 + 0.042 * Math.sin(t * 0.19 + h01 * Math.PI * 2);
-          const distFade = Math.exp(-Math.pow(Math.max(0, d - R * 1.25) / (R * 1.85), 1.6));
-          const fieldIntensity = fieldNoise * (0.35 + 0.65 * distFade);
+          // Diagonal orange/gold (upper-left & left) -> magenta (right) -> violet (bottom-right)
+          const u =
+            ((dx * 1.05 + dy * 0.82) / ((RInner + ringBand) * 1.52) + 1) * 0.5;
+          let color = sampleStop(PALETTE.ringStops, u);
 
-          const intensity = clamp(
-            Math.max(fieldIntensity, ringIntensity, flareSpot * 1.12, streakGlow),
-            0,
-            1.15,
-          );
-
-          const alphaBase =
-            intensity > 0.24
-              ? 0.22 + clamp(intensity, 0, 1) * 0.74
-              : 0.05 + intensity * 0.95;
-          const alpha = clamp(alphaBase * textClearFade, 0, 0.96);
-          if (alpha < 0.025) continue;
-
-          // Color along Concept B diagonal: gold -> orange (~65%) -> magenta -> violet
-          const u = ((dx + dy) / (R * 1.48) + 1) * 0.5;
-          let color = sampleRingColor(u);
-          if (ringIntensity < 0.18 && streakGlow < 0.16 && flareSpot < 0.18) {
-            color = mixColor(FIELD_TINT, color, 0.36 * distFade);
-          } else {
-            const hot = clamp(flareSpot * 0.95 + streakGlow * 0.55 + Math.max(0, intensity - 0.85) * 0.7, 0, 0.92);
-            color = mixColor(color, WHITE_GOLD, hot);
+          // Warm color shift on solar-wind ripples & drifting beads
+          if (rippleBoost > 0.02) {
+            const warm = clamp(rippleBoost * 1.15, 0, 0.55);
+            color = mixColor(color, PALETTE.flareMid, warm);
+          }
+          if (beadBoost > 0.04) {
+            color = mixColor(color, PALETTE.beadCore, clamp(beadBoost * 0.92, 0, 0.78));
           }
 
-          ctx.fillStyle = `rgba(${color[0] | 0},${color[1] | 0},${color[2] | 0},${alpha.toFixed(3)})`;
-          ctx.strokeStyle = ctx.fillStyle;
-          drawGlyph(ctx, gx, gy, intensity, h01);
+          // Warm orange/violet glow shift on cursor wake
+          if (wakeBoost > 0.02) {
+            const wakeHue = mixColor(
+              PALETTE.wakeWarm,
+              PALETTE.wakeViolet,
+              smoothstep(0.2, 0.85, u),
+            );
+            color = mixColor(color, wakeHue, clamp(wakeBoost * 0.85, 0, 0.82));
+          }
+
+          // Blend 10 o'clock flare & streak toward white-gold core
+          const flareHot = clamp(flareSpot * 0.96 + flareStreak * 0.78, 0, 1);
+          if (flareHot > 0.04) {
+            color = mixColor(color, PALETTE.flareCore, flareHot * 0.92);
+          }
+
+          const alpha = clamp(
+            lerp(PALETTE.dotAlpha + 0.08, 0.98, smoothstep(0.09, 0.74, energy)),
+            0,
+            1,
+          );
+          const rgba = `rgba(${color[0] | 0},${color[1] | 0},${color[2] | 0},${alpha.toFixed(3)})`;
+          ctx.fillStyle = rgba;
+          ctx.strokeStyle = rgba;
+
+          if (!useRamp) {
+            // Crisp `+`-only field (default look): scales cleanly with glyphWeight
+            const arm = Math.min(
+              pitch * 0.44,
+              lerp(1.45, pitch * 0.345, smoothstep(0.09, 0.92, energy)) * armWeight,
+            );
+            const sw = clamp(
+              lerp(0.95, 1.85, smoothstep(0.16, 0.92, energy)) * gw,
+              0.55,
+              3.4,
+            );
+            drawPlus(ctx, gx, gy, arm, sw);
+            continue;
+          }
+
+          // Effect 1: 5-tier crisp hand-drawn technical glyph ramp (· / : / - / + / ✦)
+          if (energy < 0.2) {
+            // Outer corona tiny dot (·)
+            drawDot(ctx, gx, gy, lerp(1.05, 1.38, smoothstep(0.095, 0.2, energy)) * dotWeight);
+          } else if (energy < 0.32) {
+            // Outer corona vertical colon pair (:)
+            const colOffset = clamp(pitch * 0.16, 1.8, 2.75);
+            const colR = lerp(0.88, 1.12, smoothstep(0.2, 0.32, energy)) * dotWeight;
+            drawColon(ctx, gx, gy, colOffset, colR);
+          } else if (energy < 0.44) {
+            // Mid-outer horizontal dash (-)
+            const halfLen = Math.min(
+              pitch * 0.36,
+              lerp(
+                Math.max(1.8, pitch * 0.15),
+                pitch * 0.25,
+                smoothstep(0.32, 0.44, energy),
+              ) * armWeight,
+            );
+            drawDash(ctx, gx, gy, halfLen, clamp(1.18 * gw, 0.6, 2.8));
+          } else if (energy < 0.56) {
+            // Small thin crosshair (+)
+            const arm = Math.min(
+              pitch * 0.38,
+              lerp(
+                Math.max(2.1, pitch * 0.17),
+                pitch * 0.245,
+                smoothstep(0.44, 0.56, energy),
+              ) * armWeight,
+            );
+            drawPlus(ctx, gx, gy, arm, clamp(1.15 * gw, 0.6, 2.8));
+          } else if (energy < 0.89) {
+            // Bright corona bold crosshair (+)
+            const arm = Math.min(
+              pitch * 0.44,
+              lerp(
+                pitch * 0.245,
+                pitch * 0.355,
+                smoothstep(0.56, 0.89, energy),
+              ) * armWeight,
+            );
+            const sw = clamp(
+              lerp(1.38, 1.88, smoothstep(0.56, 0.89, energy)) * gw,
+              0.7,
+              3.4,
+            );
+            drawPlus(ctx, gx, gy, arm, sw);
+          } else {
+            // Hot inner rim / flare crest / wave peak / wake peak: 4-point ✦ diamond star
+            const outer = Math.min(
+              pitch * 0.52,
+              lerp(
+                pitch * 0.3,
+                pitch * 0.45,
+                smoothstep(0.89, 1.18, energy),
+              ) * armWeight,
+            );
+            drawDiamondStar(ctx, gx, gy, outer, outer * 0.28);
+          }
         }
       }
-    }
 
-    function drawGlyph(
-      c: CanvasRenderingContext2D,
-      x: number,
-      y: number,
-      intensity: number,
-      h01: number,
-    ) {
-      const px = Math.round(x) + 0.5;
-      const py = Math.round(y) + 0.5;
+      // Draw crisp optical diamond-ring glint at 10 o'clock flare cell IN FRONT of the moon rim
+      const starOuter =
+        RInner * (isMobile ? 0.14 : 0.12) * lerp(0.82, 1.32, clamp((flarePulse - 0.55) / 0.9, 0, 1.25));
+      const starInner = starOuter * 0.22;
 
-      if (intensity < 0.17) {
-        // Crisp minimal dot .
-        c.beginPath();
-        c.arc(x, y, 0.78, 0, Math.PI * 2);
-        c.fill();
-      } else if (intensity < 0.32) {
-        // Medium dot ·
-        c.beginPath();
-        c.arc(x, y, 1.18, 0, Math.PI * 2);
-        c.fill();
-      } else if (intensity < 0.56) {
-        // Razor-crisp 1px +
-        const arm = 2.4 + (intensity - 0.32) * 3.0;
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(px - arm, py);
-        c.lineTo(px + arm, py);
-        c.moveTo(px, py - arm);
-        c.lineTo(px, py + arm);
-        c.stroke();
-      } else if (intensity < 0.78) {
-        // Subtle alternation between bold + and crisp ×
-        const arm = 2.8 + (intensity - 0.56) * 2.5;
-        c.lineWidth = 1.1;
-        c.beginPath();
-        if (h01 > 0.55) {
-          const d = arm * 0.76;
-          c.moveTo(x - d, y - d);
-          c.lineTo(x + d, y + d);
-          c.moveTo(x + d, y - d);
-          c.lineTo(x - d, y + d);
-        } else {
-          c.moveTo(px - arm, py);
-          c.lineTo(px + arm, py);
-          c.moveTo(px, py - arm);
-          c.lineTo(px, py + arm);
-        }
-        c.stroke();
-      } else {
-        // Peak corona / diamond ring: crisp 4-point star ✦
-        const outer = clamp(3.4 + (intensity - 0.78) * 5.2, 3.4, 5.2);
-        drawFourPointStar(c, x, y, outer, outer * 0.38);
+      if (glowMult > 0.05) {
+        ctx.fillStyle = `rgba(${PALETTE.flareMid[0]},${PALETTE.flareMid[1]},${PALETTE.flareMid[2]},${clamp(0.54 * flarePulse * Math.min(glowMult, 1.35), 0, 0.9).toFixed(3)})`;
+        drawDiamondStar(ctx, fx, fy, starOuter * 1.2, starInner * 1.22);
       }
+      ctx.fillStyle = `rgba(${PALETTE.flareCore[0]},${PALETTE.flareCore[1]},${PALETTE.flareCore[2]},${clamp(0.92 * flarePulse, 0.4, 1).toFixed(3)})`;
+      drawDiamondStar(ctx, fx, fy, starOuter * 0.92, starInner * 0.9);
+      ctx.fillStyle = `rgba(${PALETTE.flareCore[0]},${PALETTE.flareCore[1]},${PALETTE.flareCore[2]},1)`;
+      drawDot(ctx, fx, fy, clamp(2.6 * (0.85 + 0.22 * flarePulse), 2.0, 4.4));
     }
 
     function tick(now: number) {
-      if (!isVisible || document.hidden || prefersReduced.matches) {
+      if (!shouldAnimate()) {
         rafId = 0;
         return;
       }
-      curPx = lerp(curPx, targetPx, 0.045);
-      curPy = lerp(curPy, targetPy, 0.045);
-      render((now - startTime) * 0.001);
+      const dt = Math.min((now - lastNow) * 0.001, 0.05);
+      lastNow = now;
+      simTime += dt * params.speed;
+      render(simTime, now);
       rafId = requestAnimationFrame(tick);
     }
 
     function ensureRunning() {
-      if (prefersReduced.matches) {
-        curPx = 0;
-        curPy = 0;
-        render(0.4);
+      if (!shouldAnimate()) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        render(simTime, performance.now());
         return;
       }
-      if (!rafId && isVisible && !document.hidden) {
+      if (!rafId) {
+        lastNow = performance.now();
         rafId = requestAnimationFrame(tick);
       }
     }
 
     host.addEventListener("pointermove", (e) => {
-      if (prefersReduced.matches || e.pointerType === "touch") return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest("[data-hero-tuner]")) return;
+      if (prefersReduced.matches && !tunerInteracted) return;
+      if (e.pointerType === "touch") return;
+
       const rect = host.getBoundingClientRect();
-      const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
-      const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
-      targetPx = nx * 16; // max ±8px
-      targetPy = ny * 12; // max ±6px
-    });
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
 
-    host.addEventListener("pointerleave", () => {
-      targetPx = 0;
-      targetPy = 0;
-    });
-
-    const ro = new ResizeObserver(() => {
-      resize();
-      if (!prefersReduced.matches && isVisible && !document.hidden) {
-        render((performance.now() - startTime) * 0.001);
+      if (params.fxCursorWake && params.cursorWakeStrength > 0.005) {
+        const last = wakeTrail[wakeTrail.length - 1];
+        const dist = last ? Math.hypot(x - last.x, y - last.y) : Infinity;
+        if (dist >= 6) {
+          wakeTrail.push({
+            x,
+            y,
+            born: performance.now(),
+            weight: clamp(0.75 + dist / 48, 0.75, 1.15),
+          });
+          if (wakeTrail.length > WAKE_MAX_POINTS) {
+            wakeTrail.shift();
+          }
+        }
       }
     });
+
+    // Wire up TEMPORARY live tuner drawer
+    const tunerRoot = host.querySelector<HTMLElement>("[data-hero-tuner]");
+    const tunerOpenBtn = host.querySelector<HTMLButtonElement>("[data-tuner-open]");
+    const tunerHideBtn = host.querySelector<HTMLButtonElement>("[data-tuner-hide]");
+    const tunerPanel = host.querySelector<HTMLElement>("[data-tuner-panel]");
+    const tunerResetBtn = host.querySelector<HTMLButtonElement>("[data-tuner-reset]");
+    const tunerCopyBtn = host.querySelector<HTMLButtonElement>("[data-tuner-copy]");
+
+    function setTunerOpen(open: boolean) {
+      if (!tunerPanel || !tunerOpenBtn) return;
+      tunerPanel.hidden = !open;
+      tunerOpenBtn.hidden = open;
+      tunerOpenBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+
+    function formatValue(key: keyof HeroParams, val: number): string {
+      if (key === "speed") return `${val.toFixed(2)}×`;
+      if (key === "gridSpacing") return `${Math.round(val)}px`;
+      return val.toFixed(2);
+    }
+
+    function syncTunerUI() {
+      host.querySelectorAll<HTMLInputElement>("[data-param-toggle]").forEach((el) => {
+        const key = el.dataset.paramToggle as keyof HeroParams;
+        el.checked = Boolean(params[key]);
+      });
+      host.querySelectorAll<HTMLInputElement>("[data-param-range]").forEach((el) => {
+        const key = el.dataset.paramRange as keyof HeroParams;
+        const val = Number(params[key]);
+        el.value = String(val);
+        const out = host.querySelector<HTMLOutputElement>(`[data-param-out="${key}"]`);
+        if (out) out.textContent = formatValue(key, val);
+      });
+    }
+
+    if (tunerRoot && tunerOpenBtn && tunerHideBtn && tunerPanel) {
+      // Open by default on desktop, collapsed on mobile so it never obstructs small screens
+      setTunerOpen(window.innerWidth >= 768);
+
+      tunerOpenBtn.addEventListener("click", () => setTunerOpen(true));
+      tunerHideBtn.addEventListener("click", () => setTunerOpen(false));
+
+      host.querySelectorAll<HTMLInputElement>("[data-param-toggle]").forEach((el) => {
+        el.addEventListener("change", () => {
+          const key = el.dataset.paramToggle as keyof HeroParams;
+          (params as unknown as Record<string, boolean | number>)[key] = el.checked;
+          tunerInteracted = true;
+          if (!params.fxCursorWake) wakeTrail = [];
+          render(simTime, performance.now());
+          ensureRunning();
+        });
+      });
+
+      host.querySelectorAll<HTMLInputElement>("[data-param-range]").forEach((el) => {
+        el.addEventListener("input", () => {
+          const key = el.dataset.paramRange as keyof HeroParams;
+          const val = Number(el.value);
+          (params as unknown as Record<string, boolean | number>)[key] = val;
+          const out = host.querySelector<HTMLOutputElement>(`[data-param-out="${key}"]`);
+          if (out) out.textContent = formatValue(key, val);
+          tunerInteracted = true;
+          render(simTime, performance.now());
+          ensureRunning();
+        });
+      });
+
+      tunerResetBtn?.addEventListener("click", () => {
+        Object.assign(params, DEFAULT_PARAMS);
+        wakeTrail = [];
+        syncTunerUI();
+        render(simTime, performance.now());
+      });
+
+      let copyTimer = 0;
+      tunerCopyBtn?.addEventListener("click", async () => {
+        const preset = {
+          fxGlyphRamp: params.fxGlyphRamp,
+          fxBreathingFlare: params.fxBreathingFlare,
+          fxSolarWind: params.fxSolarWind,
+          fxCursorWake: params.fxCursorWake,
+          speed: Number(params.speed.toFixed(2)),
+          gridSpacing: Math.round(params.gridSpacing),
+          ringThickness: Number(params.ringThickness.toFixed(2)),
+          glyphWeight: Number(params.glyphWeight.toFixed(2)),
+          flareBreathAmp: Number(params.flareBreathAmp.toFixed(2)),
+          streakLength: Number(params.streakLength.toFixed(2)),
+          rippleStrength: Number(params.rippleStrength.toFixed(2)),
+          glowIntensity: Number(params.glowIntensity.toFixed(2)),
+          cursorWakeStrength: Number(params.cursorWakeStrength.toFixed(2)),
+        };
+        const json = JSON.stringify(preset);
+        let ok = false;
+        try {
+          await navigator.clipboard.writeText(json);
+          ok = true;
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = json;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            ok = document.execCommand("copy");
+          } catch {
+            ok = false;
+          }
+          document.body.removeChild(ta);
+        }
+        tunerCopyBtn.textContent = ok ? "Copied!" : "Copy failed";
+        window.clearTimeout(copyTimer);
+        copyTimer = window.setTimeout(() => {
+          tunerCopyBtn.textContent = "Copy preset";
+        }, 1600);
+      });
+
+      syncTunerUI();
+    }
+
+    const ro = new ResizeObserver(() => resize());
     ro.observe(host);
 
     const io = new IntersectionObserver(
@@ -447,68 +1180,38 @@
     );
     io.observe(host);
 
-    document.addEventListener("visibilitychange", () => {
-      ensureRunning();
-    });
+    document.addEventListener("visibilitychange", () => ensureRunning());
 
     prefersReduced.addEventListener("change", () => {
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
       ensureRunning();
     });
 
     resize();
-    startTime = performance.now();
-    render(0.4);
     ensureRunning();
   })();
 </script>
 
 <style>
+  /* Option L1: Always-dark full-bleed obsidian-slate hero band in both light & dark themes */
   .mf-hero-eclipse {
     position: relative;
     overflow: hidden;
-    border-radius: 1.25rem;
-    padding: clamp(2.25rem, 5vw, 4rem) clamp(1.5rem, 4.5vw, 3.75rem);
-    min-height: clamp(22.5rem, 31vw, 26.5rem);
+    width: 100vw;
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+    margin-bottom: 1.75rem;
+    min-height: clamp(27.5rem, 34.5vw, 31.5rem);
     display: flex;
     align-items: center;
-    margin-bottom: 1.75rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background-color: #0c0d15;
-    background-image:
-      radial-gradient(
-        circle at 74% 50%,
-        rgba(243, 128, 32, 0.20) 0%,
-        rgba(243, 128, 32, 0.07) 26%,
-        transparent 54%
-      ),
-      radial-gradient(
-        circle at 84% 72%,
-        rgba(223, 56, 136, 0.16) 0%,
-        rgba(124, 58, 237, 0.14) 30%,
-        transparent 58%
-      ),
-      radial-gradient(
-        circle at 63% 26%,
-        rgba(255, 198, 102, 0.08) 0%,
-        transparent 38%
-      ),
-      linear-gradient(135deg, #0c0d15 0%, #0d0e18 55%, #120d1d 100%);
-    box-shadow:
-      0 24px 60px -28px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    background-color: #12141a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     color: #f8fafc;
+    box-shadow: none;
+    border-radius: 0;
   }
 
   :global(:root[data-theme="light"]) .mf-hero-eclipse {
-    border-color: rgba(15, 23, 42, 0.12);
-    box-shadow:
-      0 22px 48px -22px rgba(12, 13, 21, 0.34),
-      0 6px 18px -8px rgba(12, 13, 21, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border-bottom-color: rgba(17, 24, 39, 0.14);
   }
 
   .mf-hero-canvas {
@@ -520,22 +1223,16 @@
     display: block;
   }
 
-  /* Subtle readability protection on left (desktop) and bottom text region (mobile) */
-  .mf-hero-scrim {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      rgba(12, 13, 21, 0.72) 0%,
-      rgba(12, 13, 21, 0.42) 38%,
-      rgba(12, 13, 21, 0) 60%
-    );
+  .mf-hero-inner {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: var(--sl-content-width);
+    margin-inline: auto;
+    padding: clamp(2.5rem, 4.5vw, 4rem) var(--sl-content-pad-x);
   }
 
   .mf-hero-content {
-    position: relative;
-    z-index: 1;
     max-width: 33rem;
     display: flex;
     flex-direction: column;
@@ -544,9 +1241,9 @@
 
   .mf-hero-title {
     margin: 0;
-    font-size: clamp(2.05rem, 4.2vw, 3.25rem);
+    font-size: clamp(2.25rem, 4.2vw, 3.35rem);
     font-weight: 750;
-    line-height: 1.07;
+    line-height: 1.06;
     letter-spacing: -0.032em;
     color: #f8fafc;
     text-wrap: balance;
@@ -554,20 +1251,20 @@
 
   .mf-hero-subtitle {
     margin: 0;
-    font-size: clamp(0.98rem, 1.35vw, 1.1rem);
+    font-size: clamp(1rem, 1.3vw, 1.125rem);
     line-height: 1.56;
-    color: rgba(226, 232, 240, 0.82);
-    max-width: 31.5rem;
+    color: #a8b0bf;
+    max-width: 30.5rem;
     text-wrap: pretty;
   }
 
   .mf-hero-subtitle code {
-    font-size: 0.92em;
-    padding: 0.1em 0.36em;
+    font-size: 0.9em;
+    padding: 0.1em 0.35em;
     border-radius: 0.3rem;
     background: rgba(255, 255, 255, 0.09);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #fde6c8;
+    color: #eef2f7;
   }
 
   .mf-hero-actions {
@@ -582,7 +1279,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.7rem 1.3rem;
+    padding: 0.72rem 1.35rem;
     border-radius: 999px;
     font-size: 0.95rem;
     font-weight: 600;
@@ -591,38 +1288,35 @@
     transition:
       background-color 160ms ease,
       border-color 160ms ease,
-      transform 160ms ease,
-      box-shadow 160ms ease;
+      color 160ms ease;
   }
 
   .mf-hero-btn:focus-visible {
-    outline: 2px solid #ffbe85;
+    outline: 2px solid #f38020;
     outline-offset: 2px;
   }
 
   .mf-hero-btn-primary {
     background: #f38020;
-    color: #0c0d15;
-    box-shadow: 0 8px 24px -10px rgba(243, 128, 32, 0.75);
+    color: #14161b;
+    border: 1px solid #f38020;
   }
 
   .mf-hero-btn-primary:hover {
-    background: #e06d10;
-    color: #0c0d15;
-    box-shadow: 0 10px 26px -10px rgba(243, 128, 32, 0.85);
+    background: #ff9133;
+    border-color: #ff9133;
+    color: #14161b;
   }
 
   .mf-hero-btn-secondary {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: #f1f5f9;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #f3f5f8;
   }
 
   .mf-hero-btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.36);
     color: #ffffff;
   }
 
@@ -633,11 +1327,11 @@
     align-items: center;
     gap: 0.5rem;
     font-size: 0.875rem;
-    color: rgba(203, 213, 225, 0.7);
+    color: #8b94a5;
   }
 
   .mf-hero-links a {
-    color: rgba(226, 232, 240, 0.78);
+    color: #b8c0cf;
     text-decoration: none;
     transition: color 140ms ease;
   }
@@ -649,45 +1343,257 @@
   }
 
   .mf-hero-links a:focus-visible {
-    outline: 2px solid #ffbe85;
+    outline: 2px solid #f38020;
     outline-offset: 2px;
     border-radius: 3px;
   }
 
   .mf-hero-sep {
-    opacity: 0.5;
+    color: rgba(255, 255, 255, 0.32);
   }
+
+  /* TEMPORARY HERO TUNER DRAWER */
+  .mf-hero-tuner {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 40;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: #e6ebf2;
+    color-scheme: dark;
+  }
+
+  .mf-tuner-launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(16, 19, 27, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #f3f5f8;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+
+  .mf-tuner-launch[hidden],
+  .mf-tuner-panel[hidden] {
+    display: none;
+  }
+
+  .mf-tuner-launch:hover {
+    background: rgba(24, 28, 39, 0.94);
+    border-color: rgba(243, 128, 32, 0.55);
+  }
+
+  .mf-tuner-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: #f38020;
+    box-shadow: 0 0 8px rgba(243, 128, 32, 0.8);
+  }
+
+  .mf-tuner-panel {
+    width: min(21.5rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 5rem);
+    overflow-y: auto;
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(14, 17, 24, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 0.52rem;
+    box-sizing: border-box;
+  }
+
+  .mf-tuner-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.38rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .mf-tuner-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .mf-tuner-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #f8fafc;
+  }
+
+  .mf-tuner-badge {
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.08rem 0.34rem;
+    border-radius: 999px;
+    background: rgba(243, 128, 32, 0.16);
+    color: #ffb066;
+    border: 1px solid rgba(243, 128, 32, 0.32);
+  }
+
+  .mf-tuner-hide {
+    appearance: none;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.35rem;
+    color: #cbd5e1;
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 0.16rem 0.45rem;
+    cursor: pointer;
+    line-height: 1.2;
+  }
+
+  .mf-tuner-hide:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
+
+  .mf-tuner-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+  }
+
+  .mf-tuner-toggles {
+    padding-bottom: 0.42rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .mf-tuner-check {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
+    font-size: 0.7rem;
+    line-height: 1.22;
+    color: #d6dde8;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .mf-tuner-check input[type="checkbox"] {
+    width: 0.8rem;
+    height: 0.8rem;
+    margin: 0;
+    accent-color: #f38020;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mf-tuner-sliders {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.42rem 0.7rem;
+  }
+
+  .mf-tuner-slider {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    cursor: pointer;
+  }
+
+  .mf-tuner-slider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    font-size: 0.66rem;
+    color: #b7c0cf;
+    line-height: 1.18;
+    white-space: nowrap;
+  }
+
+  .mf-tuner-slider-head output {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.64rem;
+    font-variant-numeric: tabular-nums;
+    color: #f8fafc;
+  }
+
+  .mf-tuner-slider input[type="range"] {
+    width: 100%;
+    height: 0.85rem;
+    margin: 0;
+    accent-color: #f38020;
+    cursor: pointer;
+  }
+
+  .mf-tuner-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 0.45rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .mf-tuner-btn {
+    appearance: none;
+    border-radius: 0.42rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.34rem 0.5rem;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .mf-tuner-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .mf-tuner-btn-primary {
+    background: #f38020;
+    border-color: #f38020;
+    color: #14161b;
+  }
+
+  .mf-tuner-btn-primary:hover {
+    background: #ff9133;
+    border-color: #ff9133;
+  }
+
+  .mf-tuner-launch:focus-visible,
+  .mf-tuner-hide:focus-visible,
+  .mf-tuner-btn:focus-visible,
+  .mf-tuner-check input:focus-visible,
+  .mf-tuner-slider input:focus-visible {
+    outline: 2px solid #f38020;
+    outline-offset: 2px;
+  }
+  /* /TEMPORARY HERO TUNER DRAWER */
 
   @media (max-width: 767px) {
     .mf-hero-eclipse {
-      min-height: 27.5rem;
-      padding: 12.75rem 1.4rem 1.9rem;
+      min-height: 33.5rem;
       align-items: flex-end;
-      background-image:
-        radial-gradient(
-          circle at 50% 26%,
-          rgba(243, 128, 32, 0.22) 0%,
-          rgba(243, 128, 32, 0.08) 28%,
-          transparent 56%
-        ),
-        radial-gradient(
-          circle at 64% 34%,
-          rgba(223, 56, 136, 0.17) 0%,
-          rgba(124, 58, 237, 0.14) 34%,
-          transparent 62%
-        ),
-        linear-gradient(180deg, #0c0d15 0%, #0d0e18 58%, #120d1d 100%);
+      margin-bottom: 1.5rem;
     }
 
-    .mf-hero-scrim {
-      background: linear-gradient(
-        180deg,
-        rgba(12, 13, 21, 0) 0%,
-        rgba(12, 13, 21, 0) 36%,
-        rgba(12, 13, 21, 0.62) 54%,
-        rgba(12, 13, 21, 0.9) 76%,
-        rgba(12, 13, 21, 0.95) 100%
-      );
+    .mf-hero-inner {
+      padding: 17.5rem 1.25rem 2rem;
     }
 
     .mf-hero-content {
@@ -696,7 +1602,12 @@
     }
 
     .mf-hero-title {
-      font-size: clamp(1.85rem, 8.2vw, 2.3rem);
+      font-size: clamp(1.9rem, 8.4vw, 2.35rem);
+    }
+
+    .mf-hero-tuner {
+      right: 0.75rem;
+      bottom: 0.75rem;
     }
   }
 </style>
