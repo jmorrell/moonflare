@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "files": [
+    "bin/",
     "packages/",
     "runtime-js/",
     "vite-plugin/",
@@ -13,6 +14,9 @@
     "!packages/**/_build/**",
     "!packages/**/target/**"
   ],
+  "bin": {
+    "moonflare": "./bin/moonflare.mjs"
+  },
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
     "./vite": "./vite-plugin/index.mjs",

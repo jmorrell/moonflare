@@ -747,7 +747,7 @@ describe("vite-plugin/lint.mjs", () => {
         path.join(ROOT, "skills/moonflare/SKILL.md"),
         "utf8",
       );
-      expect(KNOWN_RULES.size).toBe(9);
+      expect(KNOWN_RULES.size).toBe(17);
       for (const rule of KNOWN_RULES) {
         expect(skill, `SKILL.md missing lint rule ${rule}`).toContain(
           `\`${rule}\``,
@@ -922,6 +922,286 @@ describe("vite-plugin/lint.mjs", () => {
         expect(res.diagnostics, `${name} diagnostics`).toEqual([]);
         expect(warnSpy, `${name} warnings`).not.toHaveBeenCalled();
       }
+    });
+  });
+
+  describe("P2 upgraded existing rules", () => {
+    it("sql-quote-interpolation warns on raw interpolation inside query_sql/prepare/exec", () => {
+      const src = [
+        "pub fn run(db : @cf.D1Database, sql : @cf.AnalyticsSQLBinding, id : String) -> Unit {",
+        '  let _ = db.prepare("SELECT * FROM users WHERE id = \\{id}")',
+        '  let _ = db.exec("DELETE FROM users WHERE id = \\{id}")',
+        '  let _ = sql.query_sql("SELECT count() FROM events WHERE kind = \'\\{id}\'")',
+        '  let _ = db.prepare("SELECT * FROM users WHERE id = ?")',
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["sql-quote-interpolation", "warn", 2],
+        ["sql-quote-interpolation", "warn", 3],
+        ["sql-quote-interpolation", "warn", 4],
+      ]);
+    });
+
+    it("unknown-binding catches bare @workers.assets(env) and env.js_binding(\"NAME\")", () => {
+      const src = [
+        "pub fn f(env : @workers.Env) -> Unit {",
+        "  let _ = @workers.assets(env)",
+        '  let _ = env.js_binding("NO_BINDING")',
+        '  let _ = env.js_binding("DECLARED")',
+        "}",
+      ].join("\n");
+      const diags = lint(src, { declaredBindings: new Set(["DECLARED"]) });
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["unknown-binding", "error", 2],
+        ["unknown-binding", "error", 3],
+      ]);
+      expect(
+        lint(src, { declaredBindings: new Set(["ASSETS", "DECLARED"]) }).map((d) => [
+          d.rule,
+          d.line,
+        ]),
+      ).toEqual([["unknown-binding", 3]]);
+      expect(
+        lint(src, { declaredBindings: new Set(["ASSETS", "NO_BINDING", "DECLARED"]) }),
+      ).toEqual([]);
+    });
+
+    it("unsafe-html-href checks form action attribute as well as href/src", () => {
+      const src = [
+        "pub fn form(target : String) -> @http.Html {",
+        "  let doc = @http.Html::new()",
+        '  doc <+ "<form action=\\"\\{target}\\"></form>"',
+        '  doc <+ "<form action=\\"\\{@http.Html::safe_url(target)}\\"></form>"',
+        "  doc",
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["unsafe-html-href", "warn", 3],
+      ]);
+    });
+
+    it("no-wait-until-in-do catches wait_until_promise, spawn_background, and DurableObjectContext helpers", () => {
+      const src = [
+        "pub struct JobDo { ctx : @workers.DurableObjectContext }",
+        "pub impl @workers.DurableObject for JobDo",
+        "pub fn JobDo::kick(self : JobDo) -> Unit {",
+        "  self.ctx.wait_until_promise(async fn() noraise { () })",
+        "  spawn_background(async fn() noraise { () })",
+        "}",
+        "fn helper(ctx : @workers.DurableObjectContext) -> Unit {",
+        "  ctx.wait_until(async fn() noraise { () })",
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-wait-until-in-do", "warn", 4],
+        ["no-wait-until-in-do", "warn", 5],
+        ["no-wait-until-in-do", "warn", 8],
+      ]);
+    });
+
+    it("no-side-effects-outside-workflow-step catches D1, R2, send_email, Ai::run_*, now_ms, random_uuid", () => {
+      const src = [
+        "pub impl @workers.WorkflowEntrypoint for SideWf",
+        "pub async fn SideWf::run(self : SideWf, _e : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error {",
+        "  let _ = self.env.db().run_query(q)",
+        "  let _ = self.env.db().batch([])",
+        '  let _ = self.env.db().exec("SELECT 1")',
+        '  let _ = self.env.r2().put_text("k", "v")',
+        '  let _ = self.env.r2().put_bytes("k", b"v")',
+        '  let _ = self.env.r2().put_json("k", Json::null())',
+        '  let _ = self.env.r2().put_value("k", 1)',
+        '  let _ = self.env.r2().put_stream("k", s)',
+        '  let _ = self.env.r2().delete_key("k")',
+        '  let _ = self.env.r2().delete_keys(["k"])',
+        "  let _ = self.env.mailer().send_email(msg)",
+        '  let _ = @cf.Ai::run_text(ai, "m", "hi")',
+        "  let _ = @workers.now_ms()",
+        "  let _ = @cf.crypto().random_uuid()",
+        '  step.do_step("safe", async fn(_ctx) {',
+        "    let _ = @workers.now_ms()",
+        "    let _ = @cf.crypto().random_uuid()",
+        "    Json::null()",
+        "  })",
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.line])).toEqual([
+        ["no-side-effects-outside-workflow-step", 3],
+        ["no-side-effects-outside-workflow-step", 4],
+        ["no-side-effects-outside-workflow-step", 5],
+        ["no-side-effects-outside-workflow-step", 6],
+        ["no-side-effects-outside-workflow-step", 7],
+        ["no-side-effects-outside-workflow-step", 8],
+        ["no-side-effects-outside-workflow-step", 9],
+        ["no-side-effects-outside-workflow-step", 10],
+        ["no-side-effects-outside-workflow-step", 11],
+        ["no-side-effects-outside-workflow-step", 12],
+        ["no-side-effects-outside-workflow-step", 13],
+        ["no-side-effects-outside-workflow-step", 14],
+        ["no-side-effects-outside-workflow-step", 15],
+        ["no-side-effects-outside-workflow-step", 16],
+      ]);
+    });
+  });
+
+  describe("P2 new static lint rules", () => {
+    it("no-ws-accept-in-do flags ws.accept() in DO methods and helpers", () => {
+      const src = [
+        "pub struct Chat { ctx : @workers.DurableObjectContext }",
+        "pub impl @workers.DurableObject for Chat with fn fetch(self, _req) {",
+        "  let (client, server) = @http.WebSocketPair::new()",
+        "  server.accept()",
+        "  // moonflare-lint-ignore no-ws-accept-in-do",
+        "  server.accept()",
+        "  self.ctx.accept_websocket(server)",
+        "  @http.websocket_upgrade_response(client)",
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-ws-accept-in-do", "error", 4],
+      ]);
+    });
+
+    it("no-set-ws-auto-response-in-fetch flags fetch() calls and allows init()", () => {
+      const src = [
+        "pub struct Chat { ctx : @workers.DurableObjectContext }",
+        "pub impl @workers.DurableObject for Chat",
+        "pub fn Chat::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> Chat {",
+        '  ctx.set_websocket_auto_response("ping", "pong")',
+        "  { ctx }",
+        "}",
+        "pub impl @workers.DurableObject for Chat with fn fetch(self, _req) {",
+        '  self.ctx.set_websocket_auto_response("ping", "pong")',
+        '  @http.Response::text("ok")',
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["no-set-ws-auto-response-in-fetch", "warn", 8],
+      ]);
+    });
+
+    it("do-ws-close-missing-reply warns when web_socket_close omits close/acknowledge_close", () => {
+      const bad = [
+        "pub impl @workers.DurableObject for Chat with fn web_socket_close(_self, _ws, _c, _r, _w) {",
+        "  ()",
+        "}",
+      ].join("\n");
+      expect(lint(bad).map((d) => [d.rule, d.severity])).toEqual([
+        ["do-ws-close-missing-reply", "warn"],
+      ]);
+      const good = [
+        "pub impl @workers.DurableObject for Chat with fn web_socket_close(_self, ws, code, reason, _w) {",
+        "  ws.acknowledge_close(code~, reason~)",
+        "}",
+      ].join("\n");
+      expect(lint(good)).toEqual([]);
+    });
+
+    it("do-block-concurrency-in-hot-path warns in fetch/ws/RPC or external I/O, allows schema init()", () => {
+      const src = [
+        "pub struct Room { ctx : @workers.DurableObjectContext }",
+        "pub impl @workers.DurableObject for Room",
+        "pub fn Room::init(ctx : @workers.DurableObjectContext, _env : AppEnv) -> Room {",
+        "  ctx.block_concurrency_while(async fn() { let _ = ctx.storage.sql.exec(\"CREATE TABLE t(x)\") })",
+        '  ctx.block_concurrency_while(async fn() { let _ = @http.fetch("https://example.com") })',
+        "  { ctx }",
+        "}",
+        "pub impl @workers.DurableObject for Room with fn fetch(self, _req) {",
+        "  self.ctx.block_concurrency_while(async fn() { () })",
+        '  @http.Response::text("ok")',
+        "}",
+        "pub fn Room::rpc(self : Room) -> Unit {",
+        "  self.ctx.block_concurrency_while(async fn() { () })",
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["do-block-concurrency-in-hot-path", "warn", 5],
+        ["do-block-concurrency-in-hot-path", "warn", 9],
+        ["do-block-concurrency-in-hot-path", "warn", 13],
+      ]);
+    });
+
+    it("do-global-singleton flags global/default/singleton/main names", () => {
+      const src = [
+        "pub fn get(env : AppEnv, user_id : String) -> Unit {",
+        '  let _ = env.rooms().get_by_name("global")',
+        '  let _ = env.rooms().get_by_name("default")',
+        '  let _ = env.rooms().get_by_name("singleton")',
+        '  let _ = env.rooms().get_by_name("main")',
+        "  let _ = env.rooms().get_by_name(user_id)",
+        '  let _ = env.rooms().get_by_name("room-42")',
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["do-global-singleton", "warn", 2],
+        ["do-global-singleton", "warn", 3],
+        ["do-global-singleton", "warn", 4],
+        ["do-global-singleton", "warn", 5],
+      ]);
+    });
+
+    it("do-alarm-ack-before-work flags delete_alarm() before work and allows early return guard", () => {
+      const src = [
+        "pub struct Ticker { ctx : @workers.DurableObjectContext }",
+        "pub impl @workers.DurableObject for Ticker with fn alarm(self) {",
+        "  if empty {",
+        "    self.ctx.storage.delete_alarm()",
+        "    return",
+        "  }",
+        "  self.ctx.storage.delete_alarm()",
+        '  let _ = @http.fetch("https://example.com")',
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["do-alarm-ack-before-work", "warn", 7],
+      ]);
+    });
+
+    it("router-mount-param-prefix flags : and * in Router::mount prefix literal", () => {
+      const src = [
+        "pub fn setup(app : @router.Router[AppEnv], sub : @router.Router[AppEnv]) -> Unit {",
+        '  app.mount("/tenants/:id", sub)',
+        '  app.mount("/files/*", sub)',
+        '  app.mount("/api/v1", sub)',
+        "}",
+      ].join("\n");
+      const diags = lint(src);
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["router-mount-param-prefix", "error", 2],
+        ["router-mount-param-prefix", "error", 3],
+      ]);
+    });
+
+    it("missing-config-trigger warns when exported queue/scheduled/email lacks worker.triggers entry", () => {
+      const src = [
+        "pub async fn queue(_b : @workers.MessageBatch, _e : AppEnv, _c : @workers.ExecutionContext) -> Unit { () }",
+        "pub async fn scheduled(_ev : @workers.ScheduledEvent, _e : AppEnv, _c : @workers.ExecutionContext) -> Unit { () }",
+        "pub async fn email(_m : @workers.EmailMessage, _e : AppEnv, _c : @workers.ExecutionContext) -> Unit { () }",
+      ].join("\n");
+      const diags = lintMoonbitSource({
+        source: src,
+        file: "src/worker.mbt",
+        declaredTriggers: new Set(["scheduled"]),
+      });
+      expect(diags.map((d) => [d.rule, d.severity, d.line])).toEqual([
+        ["missing-config-trigger", "warn", 1],
+        ["missing-config-trigger", "warn", 3],
+      ]);
+      expect(
+        lintMoonbitSource({
+          source: src,
+          file: "src/worker.mbt",
+          declaredTriggers: null,
+        }),
+      ).toEqual([]);
     });
   });
 });

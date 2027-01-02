@@ -90,13 +90,15 @@ pub async fn tracked_upstream_fetch(String) -> @http.Response
 // Errors
 
 // Types and methods
-type AppEnv
+pub struct AppEnv {
+  // private fields
+}
 pub fn AppEnv::ai(Self) -> @cf_sys.Ai raise @cf_sys.CfError
 pub fn AppEnv::db(Self) -> @cf_sys.D1Database raise @cf_sys.CfError
 pub fn AppEnv::digest_limiter(Self) -> @cf_sys.RateLimit raise @cf_sys.CfError
 pub fn AppEnv::enrich_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
 pub fn AppEnv::env(Self) -> @workers.Env
-pub fn AppEnv::environment(Self) -> String raise @cf_sys.CfError
+pub fn AppEnv::environment(Self) -> String
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::hyperdrive(Self) -> @cf_sys.Hyperdrive raise @cf_sys.CfError
 pub fn AppEnv::image_resizer(Self) -> ImageResizerClient
@@ -110,7 +112,9 @@ pub fn AppEnv::storage(Self) -> @cf_sys.R2Bucket raise @cf_sys.CfError
 pub fn AppEnv::vectors(Self) -> @cf_sys.Vectorize raise @cf_sys.CfError
 pub impl @workers.FromEnv for AppEnv
 
-type AppExports
+pub struct AppExports {
+  // private fields
+}
 pub fn AppExports::ambient() -> Self
 pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::image_resizer(Self, props? : @json.Json) -> ImageResizerClient
@@ -198,7 +202,9 @@ pub async fn ImageResizer::fetch(Self, @http.Request) -> @http.Response
 pub fn ImageResizer::init(@workers.ExecutionContext, AppEnv) -> Self
 pub impl @workers.WorkerEntrypoint for ImageResizer
 
-type ImageResizerClient
+pub struct ImageResizerClient {
+  // private fields
+}
 pub async fn ImageResizerClient::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -269,9 +275,10 @@ pub fn SessionCache::init(@workers.ExecutionContext, AppEnv) -> Self
 pub async fn SessionCache::invalidate(Self, String) -> Unit
 pub impl @workers.WorkerEntrypoint for SessionCache
 
-type SessionCacheClient
-pub async fn SessionCacheClient::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn SessionCacheClient::invalidate(Self, String) -> Unit
+pub struct SessionCacheClient {
+  // private fields
+}
+pub async fn SessionCacheClient::invalidate(Self, String) -> Unit raise @cf_sys.CfError
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SessionMeta {
@@ -319,12 +326,16 @@ pub fn UserVault::search_bookmarks(Self, status? : String, query_text? : String,
 pub fn UserVault::storage_summary(Self, String) -> @json.Json raise
 pub impl @workers.DurableObject for UserVault
 
-type UserVaultNamespace
+pub struct UserVaultNamespace {
+  // private fields
+}
 pub fn UserVaultNamespace::get_by_id(Self, String, location_hint? : String) -> UserVaultStub
 pub fn UserVaultNamespace::get_by_name(Self, String, location_hint? : String) -> UserVaultStub
 pub fn UserVaultNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
-type UserVaultStub
+pub struct UserVaultStub {
+  // private fields
+}
 pub async fn UserVaultStub::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn UserVaultStub::find_bookmarks_by_ids(Self, Array[String]) -> Array[StoredBookmark]
 pub async fn UserVaultStub::get_bookmark(Self, String) -> StoredBookmark?

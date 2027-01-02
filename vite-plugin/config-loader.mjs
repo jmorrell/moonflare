@@ -265,7 +265,21 @@ export function normalizeWorkerConfig(config) {
     }
   }
 
-  return { name, env, exports };
+  const triggers = [];
+  if (Array.isArray(worker.triggers)) {
+    for (const trigger of worker.triggers) {
+      if (
+        !trigger ||
+        typeof trigger !== "object" ||
+        typeof trigger.type !== "string"
+      ) {
+        continue;
+      }
+      triggers.push({ ...trigger });
+    }
+  }
+
+  return { name, env, exports, triggers };
 }
 
 /**
@@ -282,7 +296,7 @@ export function normalizeWorkerConfig(config) {
  * @returns {Promise<{
  *   configPath: string | null,
  *   config: any,
- *   worker: { name: string | null, env: Array<object>, exports: Array<object> } | null,
+ *   worker: { name: string | null, env: Array<object>, exports: Array<object>, triggers: Array<object> } | null,
  *   dependencies: Set<string>,
  * }>}
  */

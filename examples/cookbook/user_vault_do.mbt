@@ -82,6 +82,7 @@ pub fn UserVault::init(
       }
     }
   })
+  ctx.set_websocket_auto_response("ping", "pong")
   { ctx, env, cached_total: total, }
 }
 
@@ -93,10 +94,7 @@ pub fn UserVault::init(
 pub impl @workers.DurableObject for UserVault with fn configure(cfg) {
   cfg.retryable(UserVault::get_bookmark)
   cfg.retryable(
-    (
-      UserVault::find_bookmarks_by_ids,
-      (s : UserVault) => s.search_bookmarks(),
-    ),
+    (UserVault::find_bookmarks_by_ids, (s : UserVault) => s.search_bookmarks()),
   )
 }
 
@@ -224,7 +222,12 @@ pub fn UserVault::search_bookmarks(
   starred_only? : Bool,
   limit? : Int32,
 ) -> Array[StoredBookmark] raise Error {
-  let q = build_bookmark_search_query(status?, query_text?, starred_only?, limit?)
+  let q = build_bookmark_search_query(
+    status?,
+    query_text?,
+    starred_only?,
+    limit?,
+  )
   self.ctx.storage.sql.exec_query(q).rows_as()
 }
 
@@ -263,16 +266,13 @@ pub impl @workers.DurableObject for UserVault with fn fetch(self, req) {
         None => false
       }
       if !is_upgrade {
-        return @http.Response::text(
-          "Expected Upgrade: websocket",
-          status=426,
-          headers={ "upgrade": "websocket" },
-        )
+        return @http.Response::text("Expected Upgrade: websocket", status=426, headers={
+          "upgrade": "websocket",
+        })
       }
       let device_id = req.query("device").unwrap_or("web")
       let (client, server) = @http.WebSocketPair::new()
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
-      self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
       let attachment : @workers.StructuredValue = Object({
         "device_id": String(device_id),

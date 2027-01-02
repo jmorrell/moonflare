@@ -1,16 +1,24 @@
 /**
  * Build-time static lint checks for Moonflare Workers (`moonflare/vite`).
  *
- * Nine high-signal rules over non-test, non-generated `.mbt` source files:
- *  1. `sql-quote-interpolation`             (error) — `\{...}` inside SQL single quotes in `<+`
+ * Seventeen high-signal rules over non-test, non-generated `.mbt` source files:
+ *  1. `sql-quote-interpolation`             (error) — `\{...}` inside SQL single quotes in `<+`, or warn on raw interpolation in `query_sql`/`prepare`/`exec`
  *  2. `no-unwrap-panic`                     (warn)  — `.unwrap()` and `panic()` calls
  *  3. `unknown-binding`                     (error) — string-literal binding/var lookups absent from config
  *  4. `router-in-fetch`                     (warn)  — `@router.Router::new()` / `@router.new()` inside `fetch`
- *  5. `unsafe-html-href`                    (warn)  — `href="\{...}"` / `src="\{...}"` without `safe_url(...)`
+ *  5. `unsafe-html-href`                    (warn)  — `href`/`src`/`action` interpolation without `safe_url(...)`
  *  6. `no-alarm-in-init`                    (error) — `.set_alarm()` / `.delete_alarm()` inside DO `::init()`
- *  7. `no-wait-until-in-do`                 (warn)  — `.wait_until()` inside a Durable Object method/impl
+ *  7. `no-wait-until-in-do`                 (warn)  — `.wait_until()` / `wait_until_promise()` / `spawn_background()` in DO methods or `DurableObjectContext` helpers
  *  8. `no-delete-all-in-tx`                 (error) — `.delete_all()` inside `.transaction_sync(...)`
- *  9. `no-side-effects-outside-workflow-step` (warn) — side effects outside `step.do_step*(...)` / `step.do*(...)` in Workflow `run()`
+ *  9. `no-side-effects-outside-workflow-step` (warn) — side effects / non-determinism outside `step.do_step*(...)` / `step.do*(...)` in Workflow `run()`
+ * 10. `no-ws-accept-in-do`                  (error) — `ws.accept()` inside a DO method (use `ctx.accept_websocket(...)`)
+ * 11. `no-set-ws-auto-response-in-fetch`    (warn)  — `set_websocket_auto_response(...)` inside DO `fetch()` instead of `init()`
+ * 12. `do-ws-close-missing-reply`           (warn)  — DO `web_socket_close` that never calls `.close(` or `.acknowledge_close(`
+ * 13. `do-block-concurrency-in-hot-path`    (warn)  — `block_concurrency_while(` in DO `fetch`/`web_socket_message`/RPC or wrapping external I/O
+ * 14. `do-global-singleton`                 (warn)  — `.get_by_name("global" | "default" | "singleton" | "main")`
+ * 15. `do-alarm-ack-before-work`            (warn)  — `.delete_alarm(` in `alarm()` before subsequent external await / side effect
+ * 16. `router-mount-param-prefix`           (error) — `:` or `*` in `Router::mount(prefix, ...)` prefix literal
+ * 17. `missing-config-trigger`              (warn)  — exported `queue`/`scheduled`/`email` missing matching `worker.triggers` entry
  *
  * Supports inline suppression comments on the same line or preceding line:
  *   `// moonflare-lint-ignore`
@@ -38,6 +46,14 @@ export const RULE_DEFAULT_SEVERITY = {
   "no-wait-until-in-do": "warn",
   "no-delete-all-in-tx": "error",
   "no-side-effects-outside-workflow-step": "warn",
+  "no-ws-accept-in-do": "error",
+  "no-set-ws-auto-response-in-fetch": "warn",
+  "do-ws-close-missing-reply": "warn",
+  "do-block-concurrency-in-hot-path": "warn",
+  "do-global-singleton": "warn",
+  "do-alarm-ack-before-work": "warn",
+  "router-mount-param-prefix": "error",
+  "missing-config-trigger": "warn",
 };
 
 const KNOWN_RULES = new Set(Object.keys(RULE_DEFAULT_SEVERITY));
@@ -50,7 +66,7 @@ const SQL_KEYWORD_RE =
 
 const HTML_TAG_RE = /<!doctype\b|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s|>|\/|$)/i;
 
-const UNSAFE_ATTR_PREFIX_RE = /\b(href|src)\s*=\s*["']\s*$/i;
+const UNSAFE_ATTR_PREFIX_RE = /\b(href|src|action)\s*=\s*["']\s*$/i;
 
 /**
  * Normalize and validate the `lint` plugin option.
@@ -497,7 +513,7 @@ function findBodyAfterParen(masked, closeParen) {
  * Extract the range `[bodyStart, bodyEnd]` for top-level function definitions
  * in `masked`. Returns an array of `{ name, isPub, bodyStart, bodyEnd, body }`.
  */
-function findTopLevelFunctions(masked) {
+function findTopLevelFunctions(masked, source = masked) {
   const fns = [];
   const fnRe =
     /^(?:(pub(?:\([^)]*\))?)\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/gm;
@@ -513,6 +529,7 @@ function findTopLevelFunctions(masked) {
     fns.push({
       name: m[2],
       isPub: Boolean(m[1]),
+      rawParams: source.slice(openParen + 1, closeParen),
       ...found,
     });
   }
@@ -591,6 +608,8 @@ function findClassMethods(masked, source) {
  */
 function checkSqlQuoteInterpolation({
   relFile,
+  source,
+  masked,
   templates,
   sqlVars,
   htmlVars,
@@ -679,6 +698,38 @@ function checkSqlQuoteInterpolation({
           }
         }
       }
+    }
+  }
+
+  // Also warn on raw `\{...}` string interpolation passed directly into
+  // AnalyticsSQLBinding::query_sql(...) and D1Database::{prepare, exec}(...).
+  const rawSqlCallRe = /\.(query_sql|prepare|exec)\s*\(/g;
+  let cm;
+  while ((cm = rawSqlCallRe.exec(masked)) !== null) {
+    const methodName = cm[1];
+    const openParen = cm.index + cm[0].length - 1;
+    const callLine = offsetToLine(lineStarts, cm.index);
+    const argStart = skipWsAndComments(source, openParen + 1);
+    let parsed = null;
+    if (source[argStart] === '"') {
+      parsed = parseDoubleQuotedSegments(source, argStart);
+    } else if (source[argStart] === "$" && source[argStart + 1] === "|") {
+      parsed = parseDollarBlockSegments(source, argStart);
+    }
+    if (!parsed) continue;
+    for (const seg of parsed.segments) {
+      if (seg.kind !== "interp") continue;
+      const line = offsetToLine(lineStarts, seg.startOffset);
+      if (isIgnored("sql-quote-interpolation", line, callLine)) continue;
+      diagnostics.push({
+        rule: "sql-quote-interpolation",
+        severity: "warn",
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Raw string interpolation inside \`.${methodName}(...)\` risks SQL injection and breaks parameterized query caching. ` +
+          `Fix: use bound parameters (\`?\` with \`.bind(...)\`) or \`@cf.SqlQuery\`.`,
+      });
     }
   }
 
@@ -885,7 +936,7 @@ function checkUnknownBinding({
     if (binding !== null) checkName(m.index, binding, "binding");
   }
 
-  // 3. `assets(env, binding="NAME")`
+  // 3. `assets(env, binding="NAME")` or bare `assets(env)` (defaults to "ASSETS")
   const assetsRe = /(?<![A-Za-z0-9_])assets\s*\(/g;
   while ((m = assetsRe.exec(masked)) !== null) {
     const prev = prevWordBefore(masked, m.index);
@@ -894,16 +945,21 @@ function checkUnknownBinding({
     const closeParen = scanBalancedParens(masked, openParen);
     if (closeParen < 0) continue;
     const args = splitCallArgs(source.slice(openParen + 1, closeParen));
+    let foundNamed = false;
     for (const arg of args) {
       const bm = arg.match(/^binding\s*=\s*([\s\S]+)$/);
       if (!bm) continue;
+      foundNamed = true;
       const binding = parsePlainStringLiteral(bm[1]);
       if (binding !== null) checkName(m.index, binding, "binding");
     }
+    if (!foundNamed && args.length === 1) {
+      checkName(m.index, "ASSETS", "binding");
+    }
   }
 
-  // 4. `.var_required("NAME")` / `.var_opt("NAME")` / `.var_json("NAME")`
-  const varRe = /\.(var_required|var_opt|var_json)\s*\(/g;
+  // 4. `.var_required("NAME")` / `.var_opt("NAME")` / `.var_json("NAME")` / `.js_binding("NAME")`
+  const varRe = /\.(var_required|var_opt|var_json|js_binding)\s*\(/g;
   while ((m = varRe.exec(masked)) !== null) {
     const openParen = m.index + m[0].length - 1;
     const closeParen = scanBalancedParens(masked, openParen);
@@ -911,7 +967,7 @@ function checkUnknownBinding({
     const args = splitCallArgs(source.slice(openParen + 1, closeParen));
     if (args.length < 1) continue;
     const varName = parsePlainStringLiteral(args[0]);
-    if (varName !== null) checkName(m.index, varName, "var");
+    if (varName !== null) checkName(m.index, varName, m[1] === "js_binding" ? "binding" : "var");
   }
 
   hits.sort((a, b) => a.offset - b.offset);
@@ -1058,7 +1114,7 @@ function checkUnsafeHtmlHref({
     if (
       !isHtmlVar &&
       !HTML_TAG_RE.test(tpl.staticText) &&
-      !/\b(?:href|src)\s*=/i.test(tpl.staticText)
+      !/\b(?:href|src|action)\s*=/i.test(tpl.staticText)
     ) {
       continue;
     }
@@ -1137,27 +1193,38 @@ function checkNoAlarmInInit({
 }
 
 /**
+ * Return true if a function/method parameter list takes `DurableObjectContext`.
+ */
+function hasDurableObjectContextParam(rawParams) {
+  return /(?:@[A-Za-z_][A-Za-z0-9_]*\.)?DurableObjectContext\b/.test(
+    rawParams || "",
+  );
+}
+
+/**
  * Rule 7: `no-wait-until-in-do` (default: warn)
- * Detect `.wait_until(` inside any method/impl belonging to a discovered Durable Object class.
+ * Detect `.wait_until(`, `wait_until_promise(`, and `spawn_background(` inside
+ * any method/impl belonging to a discovered Durable Object class or helper
+ * function taking `DurableObjectContext`.
  */
 function checkNoWaitUntilInDo({
   relFile,
   classMethods,
+  fns,
   doNames,
   lineStarts,
   isIgnored,
 }) {
   const diagnostics = [];
-  if (doNames.size === 0) return diagnostics;
-  const waitUntilRe = /\.wait_until\s*\(/g;
+  const waitUntilRe =
+    /\.(wait_until|wait_until_promise|spawn_background)\s*\(|(?<![A-Za-z0-9_.])(wait_until_promise|spawn_background)\s*\(/g;
 
-  for (const method of classMethods) {
-    if (!doNames.has(method.className)) continue;
-
+  const scanBody = (label, body, bodyStart) => {
     waitUntilRe.lastIndex = 0;
     let m;
-    while ((m = waitUntilRe.exec(method.body)) !== null) {
-      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+    while ((m = waitUntilRe.exec(body)) !== null) {
+      const callName = m[1] || m[2];
+      const line = offsetToLine(lineStarts, bodyStart + m.index);
       if (isIgnored("no-wait-until-in-do", line)) continue;
       diagnostics.push({
         rule: "no-wait-until-in-do",
@@ -1165,11 +1232,25 @@ function checkNoWaitUntilInDo({
         file: relFile,
         line,
         message:
-          `${relFile}:${line}: Calling \`.wait_until()\` inside Durable Object \`${method.className}\` does not make background work durable across eviction or isolate reset. ` +
+          `${relFile}:${line}: Calling \`${callName}()\` inside Durable Object \`${label}\` does not make background work durable across eviction or isolate reset. ` +
           `Fix: persist work in SQLite/KV and drive it via \`ctx.storage.set_alarm(...)\`, ` +
           `or suppress with \`// moonflare-lint-ignore no-wait-until-in-do\` for best-effort telemetry.`,
       });
     }
+  };
+
+  for (const method of classMethods) {
+    if (
+      !doNames.has(method.className) &&
+      !hasDurableObjectContextParam(method.rawParams)
+    ) {
+      continue;
+    }
+    scanBody(method.className, method.body, method.bodyStart);
+  }
+  for (const fn of fns) {
+    if (!hasDurableObjectContextParam(fn.rawParams)) continue;
+    scanBody(fn.name, fn.body, fn.bodyStart);
   }
 
   return diagnostics;
@@ -1300,8 +1381,23 @@ function checkNoSideEffectsOutsideWorkflowStep({
       hits.push({ offset: m.index, call: `@${m[1]}.fetch()` });
     }
 
+    const aiRunRe = /(?:@[A-Za-z_][A-Za-z0-9_]*\.)?Ai::(run_[A-Za-z0-9_]*)\s*\(/g;
+    while ((m = aiRunRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: `Ai::${m[1]}()` });
+    }
+
+    const nowMsRe = /@workers\.now_ms\s*\(/g;
+    while ((m = nowMsRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: "@workers.now_ms()" });
+    }
+
+    const uuidRe = /@(?:cf|cf_sys)\.crypto\s*\(\s*\)\s*\.random_uuid\s*\(/g;
+    while ((m = uuidRe.exec(outsideBody)) !== null) {
+      hits.push({ offset: m.index, call: "crypto().random_uuid()" });
+    }
+
     const methodRe =
-      /\.(put|delete|send|send_value|send_batch|send_batch_values)\s*\(/g;
+      /\.(put|put_text|put_bytes|put_json|put_value|put_stream|delete|delete_key|delete_keys|send|send_value|send_batch|send_batch_values|send_email|run_query|batch|exec)\s*\(/g;
     while ((m = methodRe.exec(outsideBody)) !== null) {
       hits.push({ offset: m.index, call: `.${m[1]}()` });
     }
@@ -1328,12 +1424,400 @@ function checkNoSideEffectsOutsideWorkflowStep({
 }
 
 /**
+ * Collect declared trigger types (`"scheduled"`, `"queue"`, `"email"`, `"fetch"`, `"connect"`)
+ * from `workerConfig`. Returns `null` when no triggers metadata is present.
+ */
+export function collectDeclaredTriggers(workerConfig) {
+  if (!workerConfig || typeof workerConfig !== "object") return null;
+  const list = Array.isArray(workerConfig.worker?.triggers)
+    ? workerConfig.worker.triggers
+    : Array.isArray(workerConfig.triggers)
+      ? workerConfig.triggers
+      : null;
+  if (!list) return null;
+  const set = new Set();
+  for (const t of list) {
+    if (t && typeof t.type === "string") set.add(t.type);
+  }
+  return set;
+}
+
+/**
+ * Rule 10: `no-ws-accept-in-do` (default: error)
+ * Detect `ws.accept()` inside a Durable Object method or `DurableObjectContext` helper.
+ */
+function checkNoWsAcceptInDo({
+  relFile,
+  classMethods,
+  fns,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  const acceptRe = /\.accept\s*\(\s*\)/g;
+
+  const scanBody = (label, body, bodyStart) => {
+    acceptRe.lastIndex = 0;
+    let m;
+    while ((m = acceptRe.exec(body)) !== null) {
+      const line = offsetToLine(lineStarts, bodyStart + m.index);
+      if (isIgnored("no-ws-accept-in-do", line)) continue;
+      diagnostics.push({
+        rule: "no-ws-accept-in-do",
+        severity: RULE_DEFAULT_SEVERITY["no-ws-accept-in-do"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.accept()\` inside Durable Object \`${label}\` bypasses the WebSocket Hibernation API and prevents the DO from hibernating. ` +
+          `Fix: use \`ctx.accept_websocket(ws, ...)\` instead.`,
+      });
+    }
+  };
+
+  for (const method of classMethods) {
+    if (
+      !doNames.has(method.className) &&
+      !hasDurableObjectContextParam(method.rawParams)
+    ) {
+      continue;
+    }
+    scanBody(method.className, method.body, method.bodyStart);
+  }
+  for (const fn of fns) {
+    if (!hasDurableObjectContextParam(fn.rawParams)) continue;
+    scanBody(fn.name, fn.body, fn.bodyStart);
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Rule 11: `no-set-ws-auto-response-in-fetch` (default: warn)
+ * Detect `.set_websocket_auto_response(` inside DO `fetch()` instead of `init()`.
+ */
+function checkNoSetWsAutoResponseInFetch({
+  relFile,
+  classMethods,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (doNames.size === 0) return diagnostics;
+  const autoRe = /\.set_websocket_auto_response\s*\(/g;
+
+  for (const method of classMethods) {
+    if (method.methodName !== "fetch") continue;
+    if (!doNames.has(method.className)) continue;
+
+    autoRe.lastIndex = 0;
+    let m;
+    while ((m = autoRe.exec(method.body)) !== null) {
+      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+      if (isIgnored("no-set-ws-auto-response-in-fetch", line)) continue;
+      diagnostics.push({
+        rule: "no-set-ws-auto-response-in-fetch",
+        severity: RULE_DEFAULT_SEVERITY["no-set-ws-auto-response-in-fetch"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.set_websocket_auto_response()\` inside \`${method.className}::fetch()\` reconfigures the global DO auto-response on every upgrade. ` +
+          `Fix: call \`ctx.set_websocket_auto_response(...)\` once in \`${method.className}::init()\`.`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Rule 12: `do-ws-close-missing-reply` (default: warn)
+ * Detect `impl DurableObject for <Cls> with web_socket_close` that never calls
+ * `.close(` or `.acknowledge_close(`.
+ */
+function checkDoWsCloseMissingReply({
+  relFile,
+  classMethods,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  for (const method of classMethods) {
+    if (
+      method.kind !== "trait" ||
+      method.traitName !== "DurableObject" ||
+      method.methodName !== "web_socket_close"
+    ) {
+      continue;
+    }
+    if (/\.(close|acknowledge_close)\s*\(/.test(method.body)) continue;
+    const line = offsetToLine(lineStarts, method.bodyStart);
+    if (isIgnored("do-ws-close-missing-reply", line)) continue;
+    diagnostics.push({
+      rule: "do-ws-close-missing-reply",
+      severity: RULE_DEFAULT_SEVERITY["do-ws-close-missing-reply"],
+      file: relFile,
+      line,
+      message:
+        `${relFile}:${line}: \`${method.className}::web_socket_close\` does not call \`.close(...)\` or \`.acknowledge_close(...)\`, which can leave the WebSocket close handshake hanging. ` +
+        `Fix: reply with \`ws.close(code~, reason~)\` (or \`ws.acknowledge_close(...)\`).`,
+    });
+  }
+  return diagnostics;
+}
+
+const DO_BLOCK_EXT_IO_RE =
+  /@(?:http|cf)\.fetch\s*\(|\.(?:put_text|put_bytes|put_json|put_value|put_stream|delete_key|delete_keys|run_query|prepare)\s*\(/;
+
+/**
+ * Rule 13: `do-block-concurrency-in-hot-path` (default: warn)
+ * Detect `.block_concurrency_while(` inside DO `fetch` / `web_socket_message` / RPC
+ * or wrapping external fetch / R2 / D1 awaits.
+ */
+function checkDoBlockConcurrencyInHotPath({
+  relFile,
+  classMethods,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (doNames.size === 0) return diagnostics;
+  const blockRe = /\.block_concurrency_while\s*\(/g;
+
+  for (const method of classMethods) {
+    if (!doNames.has(method.className)) continue;
+    const isInit =
+      method.kind === "inherent" &&
+      (method.methodName === "init" || method.methodName === "new");
+    const isHotPath =
+      !isInit &&
+      (method.methodName === "fetch" ||
+        method.methodName === "web_socket_message" ||
+        method.kind === "inherent");
+
+    blockRe.lastIndex = 0;
+    let m;
+    while ((m = blockRe.exec(method.body)) !== null) {
+      const openParen = m.index + m[0].length - 1;
+      const closeParen = scanBalancedParens(method.body, openParen);
+      const callbackBody =
+        closeParen >= 0 ? method.body.slice(openParen + 1, closeParen) : "";
+      const wrapsExternalIo = DO_BLOCK_EXT_IO_RE.test(callbackBody);
+      if (!isHotPath && !wrapsExternalIo) continue;
+
+      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+      if (isIgnored("do-block-concurrency-in-hot-path", line)) continue;
+      const reason = wrapsExternalIo
+        ? "wraps external fetch/R2/D1 I/O, stalling every concurrent request to this DO"
+        : `runs inside hot-path method \`${method.className}::${method.methodName}\`, serializing all concurrent requests`;
+      diagnostics.push({
+        rule: "do-block-concurrency-in-hot-path",
+        severity: RULE_DEFAULT_SEVERITY["do-block-concurrency-in-hot-path"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.block_concurrency_while()\` ${reason}. ` +
+          `Fix: move one-time schema/state initialization into \`${method.className}::init()\` and keep external I/O outside \`block_concurrency_while(...)\`.`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+const SINGLETON_DO_NAMES = new Set(["global", "default", "singleton", "main"]);
+
+/**
+ * Rule 14: `do-global-singleton` (default: warn)
+ * Detect `.get_by_name("global" | "default" | "singleton" | "main")`.
+ */
+function checkDoGlobalSingleton({
+  relFile,
+  source,
+  masked,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  const getByNameRe = /\.get_by_name\s*\(/g;
+  let m;
+  while ((m = getByNameRe.exec(masked)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(masked, openParen);
+    if (closeParen < 0) continue;
+    const args = splitCallArgs(source.slice(openParen + 1, closeParen));
+    if (args.length === 0) continue;
+    const literal = parsePlainStringLiteral(args[0]);
+    if (literal === null) continue;
+    if (!SINGLETON_DO_NAMES.has(literal.toLowerCase())) continue;
+
+    const line = offsetToLine(lineStarts, m.index);
+    if (isIgnored("do-global-singleton", line)) continue;
+    diagnostics.push({
+      rule: "do-global-singleton",
+      severity: RULE_DEFAULT_SEVERITY["do-global-singleton"],
+      file: relFile,
+      line,
+      message:
+        `${relFile}:${line}: \`.get_by_name("${literal}")\` routes traffic to a single global Durable Object instance, creating a throughput bottleneck. ` +
+        `Fix: shard by tenant, user, room, or resource ID (or suppress with \`// moonflare-lint-ignore do-global-singleton\` if intentionally single-instance).`,
+    });
+  }
+  return diagnostics;
+}
+
+const ALARM_SIDE_EFFECT_RE =
+  /@(?:http|cf)\.fetch\s*\(|\.(?:send|send_value|send_batch|send_batch_values|send_email|put|put_text|put_bytes|put_json|put_value|put_stream|delete|delete_key|delete_keys|run_query|batch|exec|exec_query|exec_query_raw|exec_raw|rpc)\s*\(/;
+
+/**
+ * Rule 15: `do-alarm-ack-before-work` (default: warn)
+ * Detect `.delete_alarm(` inside DO `alarm()` followed by external work / side
+ * effects (ignoring early-exit guards like `delete_alarm(); return`).
+ */
+function checkDoAlarmAckBeforeWork({
+  relFile,
+  classMethods,
+  doNames,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  if (doNames.size === 0) return diagnostics;
+  const delAlarmRe = /\.delete_alarm\s*\(/g;
+
+  for (const method of classMethods) {
+    if (method.methodName !== "alarm") continue;
+    if (!doNames.has(method.className)) continue;
+
+    delAlarmRe.lastIndex = 0;
+    let m;
+    while ((m = delAlarmRe.exec(method.body)) !== null) {
+      const openParen = m.index + m[0].length - 1;
+      const closeParen = scanBalancedParens(method.body, openParen);
+      if (closeParen < 0) continue;
+
+      const rest = method.body.slice(closeParen + 1);
+      // Skip whitespace and semicolons to inspect the immediate next statement.
+      let k = 0;
+      while (k < rest.length && /[\s;]/.test(rest[k])) k++;
+      if (/^return\b/.test(rest.slice(k))) continue;
+
+      // Scan forward until the end of the enclosing block (depth < 0) or method end.
+      let depth = 0;
+      let endIdx = rest.length;
+      for (let i = 0; i < rest.length; i++) {
+        if (rest[i] === "{") depth++;
+        else if (rest[i] === "}") {
+          if (depth === 0) {
+            endIdx = i;
+            break;
+          }
+          depth--;
+        }
+      }
+      const afterInBlock = rest.slice(0, endIdx);
+      if (!ALARM_SIDE_EFFECT_RE.test(afterInBlock)) continue;
+
+      const line = offsetToLine(lineStarts, method.bodyStart + m.index);
+      if (isIgnored("do-alarm-ack-before-work", line)) continue;
+      diagnostics.push({
+        rule: "do-alarm-ack-before-work",
+        severity: RULE_DEFAULT_SEVERITY["do-alarm-ack-before-work"],
+        file: relFile,
+        line,
+        message:
+          `${relFile}:${line}: Calling \`.delete_alarm()\` in \`${method.className}::alarm()\` before subsequent async work/side effects risks dropping the job if the work throws or the isolate restarts. ` +
+          `Fix: perform the work first, then call \`.delete_alarm()\` at the end (or only inside an early \`return\` guard).`,
+      });
+    }
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Rule 16: `router-mount-param-prefix` (default: error)
+ * Detect `:` or `*` in `Router::mount(prefix, ...)` prefix literal.
+ */
+function checkRouterMountParamPrefix({
+  relFile,
+  source,
+  masked,
+  lineStarts,
+  isIgnored,
+}) {
+  const diagnostics = [];
+  const mountRe = /\.mount\s*\(/g;
+  let m;
+  while ((m = mountRe.exec(masked)) !== null) {
+    const openParen = m.index + m[0].length - 1;
+    const closeParen = scanBalancedParens(masked, openParen);
+    if (closeParen < 0) continue;
+    const args = splitCallArgs(source.slice(openParen + 1, closeParen));
+    if (args.length < 1) continue;
+    const prefix = parsePlainStringLiteral(args[0]);
+    if (prefix === null || !/[:*]/.test(prefix)) continue;
+
+    const line = offsetToLine(lineStarts, m.index);
+    if (isIgnored("router-mount-param-prefix", line)) continue;
+    diagnostics.push({
+      rule: "router-mount-param-prefix",
+      severity: RULE_DEFAULT_SEVERITY["router-mount-param-prefix"],
+      file: relFile,
+      line,
+      message:
+        `${relFile}:${line}: \`Router::mount("${prefix}", ...)\` prefix must be a static path segment without \`:\` params or \`*\` wildcards. ` +
+        `Fix: mount on a static prefix (e.g. \`"/api/v1"\`) and declare dynamic params inside the sub-router.`,
+    });
+  }
+  return diagnostics;
+}
+
+const TRIGGER_HANDLERS = new Set(["queue", "scheduled", "email"]);
+
+/**
+ * Rule 17: `missing-config-trigger` (default: warn)
+ * When `worker.triggers` is parsed from `cloudflare.config.ts`, warn if
+ * `pub [async] fn queue`/`scheduled`/`email` is exported without a matching trigger.
+ */
+function checkMissingConfigTrigger({
+  relFile,
+  fns,
+  declaredTriggers,
+  lineStarts,
+  isIgnored,
+}) {
+  if (!declaredTriggers) return [];
+  const diagnostics = [];
+  for (const fn of fns) {
+    if (!fn.isPub || !TRIGGER_HANDLERS.has(fn.name)) continue;
+    if (declaredTriggers.has(fn.name)) continue;
+    const line = offsetToLine(lineStarts, fn.bodyStart);
+    if (isIgnored("missing-config-trigger", line)) continue;
+    diagnostics.push({
+      rule: "missing-config-trigger",
+      severity: RULE_DEFAULT_SEVERITY["missing-config-trigger"],
+      file: relFile,
+      line,
+      message:
+        `${relFile}:${line}: Exported handler \`${fn.name}()\` has no matching \`triggers.${fn.name}(...)\` entry in \`cloudflare.config.ts\`. ` +
+        `Fix: add \`triggers.${fn.name}(...)\` to \`worker.triggers\` in \`cloudflare.config.ts\`, ` +
+        `or suppress with \`// moonflare-lint-ignore missing-config-trigger\`.`,
+    });
+  }
+  return diagnostics;
+}
+
+/**
  * Lint a single MoonBit source string.
  *
  * @param {object} params
  * @param {string} params.source
  * @param {string} params.file
  * @param {Set<string> | null} [params.declaredBindings]
+ * @param {Set<string> | null} [params.declaredTriggers]
  * @param {Iterable<string> | null} [params.durableObjectNames]
  * @param {Iterable<string> | null} [params.workflowNames]
  * @returns {Array<{ rule: string, severity: "error" | "warn", file: string, line: number, message: string }>}
@@ -1342,6 +1826,7 @@ export function lintMoonbitSource({
   source,
   file,
   declaredBindings = null,
+  declaredTriggers = null,
   durableObjectNames = null,
   workflowNames = null,
 }) {
@@ -1351,7 +1836,7 @@ export function lintMoonbitSource({
   const isIgnored = buildIgnoreChecker(source);
   const templates = findAppendTemplates(source, masked, lineStarts);
   const { sqlVars, htmlVars } = findBuilderVars(masked);
-  const fns = findTopLevelFunctions(masked);
+  const fns = findTopLevelFunctions(masked, source);
   const classMethods = findClassMethods(masked, source);
   const discovered = discoverEntrypointClasses(masked);
 
@@ -1367,6 +1852,8 @@ export function lintMoonbitSource({
   const diagnostics = [
     ...checkSqlQuoteInterpolation({
       relFile,
+      source,
+      masked,
       templates,
       sqlVars,
       htmlVars,
@@ -1402,6 +1889,7 @@ export function lintMoonbitSource({
     ...checkNoWaitUntilInDo({
       relFile,
       classMethods,
+      fns,
       doNames,
       lineStarts,
       isIgnored,
@@ -1416,6 +1904,62 @@ export function lintMoonbitSource({
       relFile,
       classMethods,
       workflowNames: wfNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoWsAcceptInDo({
+      relFile,
+      classMethods,
+      fns,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkNoSetWsAutoResponseInFetch({
+      relFile,
+      classMethods,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkDoWsCloseMissingReply({
+      relFile,
+      classMethods,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkDoBlockConcurrencyInHotPath({
+      relFile,
+      classMethods,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkDoGlobalSingleton({
+      relFile,
+      source,
+      masked,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkDoAlarmAckBeforeWork({
+      relFile,
+      classMethods,
+      doNames,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkRouterMountParamPrefix({
+      relFile,
+      source,
+      masked,
+      lineStarts,
+      isIgnored,
+    }),
+    ...checkMissingConfigTrigger({
+      relFile,
+      fns,
+      declaredTriggers,
       lineStarts,
       isIgnored,
     }),
@@ -1503,6 +2047,7 @@ export function runBuildLints({
   }
 
   const declaredBindings = collectDeclaredBindings(workerConfig);
+  const declaredTriggers = collectDeclaredTriggers(workerConfig);
   const files = collectWorkerSourceFiles({ pkgDir, moduleRoot, watchFiles });
   const displayBase = moduleRoot ? path.resolve(moduleRoot) : path.resolve(pkgDir);
 
@@ -1527,6 +2072,7 @@ export function runBuildLints({
       source: entry.source,
       file: entry.rel,
       declaredBindings,
+      declaredTriggers,
       durableObjectNames: doNames,
       workflowNames: wfNames,
     });

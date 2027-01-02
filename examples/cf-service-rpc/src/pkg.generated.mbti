@@ -2,7 +2,6 @@
 package "jmorrell/moonflare_examples/cf-service-rpc/src"
 
 import {
-  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/workers",
   "moonbitlang/core/json",
@@ -14,13 +13,17 @@ pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-type AppEnv
+pub struct AppEnv {
+  // private fields
+}
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::math(Self) -> MathServiceClient
 pub impl @workers.FromEnv for AppEnv
 
-type AppExports
+pub struct AppExports {
+  // private fields
+}
 pub fn AppExports::ambient() -> Self
 pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::math_service(Self, props? : @json.Json) -> MathServiceClient
@@ -47,10 +50,11 @@ pub fn MathService::compute(Self, CalcInput) -> CalcResult raise
 pub fn MathService::init(@workers.ExecutionContext, AppEnv) -> Self
 pub impl @workers.WorkerEntrypoint for MathService
 
-type MathServiceClient
+pub struct MathServiceClient {
+  // private fields
+}
 pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
 pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
-pub async fn MathServiceClient::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 
 // Type aliases
 

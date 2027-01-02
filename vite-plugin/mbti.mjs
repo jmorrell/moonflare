@@ -592,14 +592,22 @@ function detectTrait({ cleanCombined, name }) {
 }
 
 function parseArrowMethodRef(s, name) {
-  const m =
-    /^\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Z][A-Za-z0-9_]*)\s*\)\s*=>\s*([\s\S]+)$/.exec(
-      s,
+  if (!s.startsWith("(")) return null;
+  const paramsInner = extractBalancedBlock(s, 0, "(", ")");
+  if (paramsInner === null) return null;
+  const afterParen = s.slice(paramsInner.length + 2);
+  const arrowMatch = /^\s*=>\s*([\s\S]+)$/.exec(afterParen);
+  if (!arrowMatch) return null;
+  const paramList = splitTopLevelCommas(paramsInner);
+  if (paramList.length === 0) return null;
+  const firstMatch =
+    /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Z][A-Za-z0-9_]*)$/.exec(
+      paramList[0].trim(),
     );
-  if (!m) return null;
-  const [, param, typeName, rawBody] = m;
+  if (!firstMatch) return null;
+  const [, param, typeName] = firstMatch;
   if (typeName !== name) return null;
-  let expr = rawBody.trim();
+  let expr = arrowMatch[1].trim();
   if (expr.startsWith("{")) {
     const block = extractBalancedBlock(expr, 0, "{", "}");
     if (block !== null && block.length + 2 === expr.length) {

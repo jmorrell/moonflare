@@ -3,7 +3,7 @@ pub fn fetch(
   req : @http.Request,
   env : AppEnv,
   _ctx : @workers.ExecutionContext,
-) -> @http.Response raise Error {
+) -> @http.Response {
   match (req.http_method, req.url.pathname) {
     (Get, "/") => {
       let greeting = env.greeting()

@@ -30,6 +30,8 @@ export function moonflare(options = {}) {
   const minify = options.minify !== false;
   const release = options.release !== false;
   const sourcemap = options.sourcemap !== false;
+  const denyWarn = options.denyWarn === true;
+  const codegen = options.codegen;
   const lintMode = normalizeLintMode(options.lint);
 
   const entryIds = new Set();
@@ -165,6 +167,11 @@ export function moonflare(options = {}) {
         : null;
       for (const dep of workerConfig?.dependencies || []) watch(dep);
 
+      const warnFn = (msg) => {
+        if (typeof this?.warn === "function") this.warn(msg);
+        else console.warn(msg);
+      };
+
       const result = await withModuleBuildLock(buildRoot, async () => {
         let discovery;
         if (cfgPath) {
@@ -173,10 +180,23 @@ export function moonflare(options = {}) {
             target,
             config: workerConfig,
             configPath: cfgPath,
+            codegen,
           });
           discovery = gen.discovery;
+          if (gen.envGeneratedPath) {
+            const envPkgDir = path.dirname(gen.envGeneratedPath);
+            watch(path.join(envPkgDir, "moon.pkg"));
+            ownedPkgDirs.add(path.resolve(envPkgDir));
+          }
         }
-        return compileMoonbitPackage({ pkgDir, release, sourcemap, discovery });
+        return compileMoonbitPackage({
+          pkgDir,
+          release,
+          sourcemap,
+          denyWarn,
+          warn: warnFn,
+          discovery,
+        });
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
@@ -223,10 +243,7 @@ export function moonflare(options = {}) {
         durableObjectNames: allDoNames,
         workflowNames: allWorkflowNames,
         mode: lintMode,
-        warn: (msg) => {
-          if (typeof this.warn === "function") this.warn(msg);
-          else console.warn(msg);
-        },
+        warn: warnFn,
       });
 
       const artifactSrc = fs.readFileSync(result.artifact, "utf8");

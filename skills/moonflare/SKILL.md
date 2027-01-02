@@ -150,19 +150,27 @@ pub async fn fetch(
 
 `moonflare()` enables full `.mbt` → `.js` → bundled Worker source maps by default (`sourcemap: true`, passing `--no-strip` on release builds and chaining MoonBit's `.js.map` into the final Worker `.js.map`). Pass `sourcemap: false` or set `build.sourcemap: false` to opt out. `cf` uploads emitted source maps from the Build Output manifest automatically (`upload_source_maps: true` is a Wrangler-only field and is rejected by `cf/config`).
 
-`moonflare()` runs 9 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
+`moonflare()` runs 17 static checks on non-test, non-generated Worker `.mbt` files (set `lint: "default" | "warn" | "error" | "off"`):
 
 | Rule | Default | Fix |
 | --- | --- | --- |
-| `sql-quote-interpolation` | `error` | Build `let pattern = "%\{term}%"` outside quotes and bind `LIKE \{pattern}` |
+| `sql-quote-interpolation` | `error` | Build `let pattern = "%\{term}%"` outside quotes and bind `LIKE \{pattern}`; warns on raw interpolation in `query_sql`/`prepare`/`exec` |
 | `unknown-binding` | `error` | Declare in `cloudflare.config.ts` and use `AppEnv` |
 | `no-alarm-in-init` | `error` | Schedule/delete alarms from an RPC or `fetch` handler, not DO `::init()` |
 | `no-delete-all-in-tx` | `error` | Call `ctx.storage.delete_all()` outside `transaction_sync(...)` |
+| `no-ws-accept-in-do` | `error` | Use `ctx.accept_websocket(ws, ...)` instead of `ws.accept()` inside a DO |
+| `router-mount-param-prefix` | `error` | Mount sub-routers on static prefixes without `:` params or `*` wildcards |
 | `no-unwrap-panic` | `warn` | Replace `.unwrap()` / `panic()` with `.unwrap_or(...)`, `match`, or `raise` |
 | `router-in-fetch` | `warn` | Hoist `@router.Router::new()` to module scope |
-| `unsafe-html-href` | `warn` | Wrap dynamic `href` / `src` with `@http.Html::safe_url(...)` |
+| `unsafe-html-href` | `warn` | Wrap dynamic `href` / `src` / `action` with `@http.Html::safe_url(...)` |
 | `no-wait-until-in-do` | `warn` | Persist DO background work in SQLite/KV and drive it with `set_alarm(...)` |
-| `no-side-effects-outside-workflow-step` | `warn` | Wrap side effects / fetches / `println()` in `step.do_step("step-name", async fn(_ctx) { ... })` |
+| `no-side-effects-outside-workflow-step` | `warn` | Wrap side effects / fetches / `println()` / non-determinism in `step.do_step("step-name", async fn(_ctx) { ... })` |
+| `no-set-ws-auto-response-in-fetch` | `warn` | Call `ctx.set_websocket_auto_response(...)` in DO `::init()` instead of `fetch()` |
+| `do-ws-close-missing-reply` | `warn` | Call `ws.close(code~, reason~)` or `ws.acknowledge_close(...)` in `web_socket_close` |
+| `do-block-concurrency-in-hot-path` | `warn` | Keep `block_concurrency_while(...)` out of DO hot paths and external fetch/R2/D1 I/O |
+| `do-global-singleton` | `warn` | Shard `.get_by_name(...)` by tenant/user/room/resource ID instead of `"global"`/`"default"`/`"singleton"`/`"main"` |
+| `do-alarm-ack-before-work` | `warn` | Run alarm work before calling `delete_alarm()`, or only delete inside an early `return` guard |
+| `missing-config-trigger` | `warn` | Add matching `triggers.<handler>(...)` entry to `worker.triggers` in `cloudflare.config.ts` |
 
 Suppress intentional exceptions with `// moonflare-lint-ignore <rule-id> -- reason` (same line or preceding line).
 

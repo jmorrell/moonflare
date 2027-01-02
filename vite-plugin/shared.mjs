@@ -10,6 +10,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1192,6 +1193,7 @@ export function createZeroBoilerplateWrapper({
   workflows = [],
   pipelineEntrypoints = [],
   importedAliases = {},
+  deterministic = false,
 }) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
   const userImport = rel && rel !== "." ? `${moduleName}/${rel}` : moduleName;
@@ -1329,14 +1331,28 @@ ${initLines.join("\n")}
     pipelineEntrypoints,
   });
 
-  // Exclusive, atomic wrapper directory creation. `mkdtempSync` guarantees
-  // concurrent builds in the same millisecond never collide, and the try/catch
-  // removes the directory if any write fails so nothing leaks.
+  // Exclusive wrapper directory creation. When `deterministic` is true
+  // (used by `compileMoonbitPackage` under `withModuleBuildLock`), reuse a
+  // stable per-entry directory hashed from `pkgDir` + `target` so `_build/`
+  // overwrites cleanly instead of leaking random `moonflare_entry_js_*` dirs.
+  // Otherwise use `mkdtempSync` so standalone concurrent callers never collide.
+  const safeTarget = target.replace(/[^a-z0-9]/gi, "_");
   let wrapperDir = null;
   try {
-    wrapperDir = fs.mkdtempSync(
-      path.join(moduleRoot, `moonflare_entry_${target.replace(/[^a-z0-9]/gi, "_")}_`),
-    );
+    if (deterministic) {
+      const entryHash = crypto
+        .createHash("sha256")
+        .update(`${path.resolve(pkgDir)}:${target}`)
+        .digest("hex")
+        .slice(0, 8);
+      wrapperDir = path.join(moduleRoot, `moonflare_entry_${safeTarget}_${entryHash}`);
+      fs.rmSync(wrapperDir, { recursive: true, force: true });
+      fs.mkdirSync(wrapperDir, { recursive: true });
+    } else {
+      wrapperDir = fs.mkdtempSync(
+        path.join(moduleRoot, `moonflare_entry_${safeTarget}_`),
+      );
+    }
     fs.writeFileSync(
       path.join(wrapperDir, "moon.pkg"),
       `import {
@@ -1881,6 +1897,8 @@ export function compileMoonbitPackage({
   target = "js",
   release,
   sourcemap = true,
+  denyWarn = false,
+  warn = null,
   discovery = undefined,
 }) {
   if (target !== "js") {
@@ -1940,6 +1958,7 @@ export function compileMoonbitPackage({
             workflows,
             pipelineEntrypoints,
             importedAliases,
+            deterministic: true,
           });
           buildPkgDir = wrapper.wrapperDir;
         }
@@ -1950,6 +1969,7 @@ export function compileMoonbitPackage({
       const args = ["build"];
       if (release) args.push("--release");
       if (release && sourcemap) args.push("--no-strip");
+      if (denyWarn) args.push("--deny-warn");
       args.push("--target", target, pkgArg);
 
       const res = spawnSync("moon", args, {
@@ -1968,6 +1988,20 @@ export function compileMoonbitPackage({
         throw new Error(
           `[moonflare/vite] moon build failed for target "${target}" (exit ${res.status}):\n${output}`,
         );
+      }
+
+      const stderrLines = (res.stderr || "")
+        .split(/\r?\n/)
+        .filter(
+          (line) =>
+            line.trim() &&
+            !/^Finished\.\s*moon:.*up to date$/.test(line.trim()),
+        );
+      if (stderrLines.length > 0) {
+        const warnFn = typeof warn === "function" ? warn : console.warn;
+        for (const line of stderrLines) {
+          warnFn(`[moonflare/vite] ${line}`);
+        }
       }
 
       const matches = [];

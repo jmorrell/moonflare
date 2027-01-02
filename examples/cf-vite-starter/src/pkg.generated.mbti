@@ -2,7 +2,6 @@
 package "jmorrell/moonflare_examples/cf-vite-starter/src"
 
 import {
-  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/workers",
 }
@@ -13,10 +12,12 @@ pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-type AppEnv
+pub struct AppEnv {
+  // private fields
+}
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
-pub fn AppEnv::greeting(Self) -> String raise @cf_sys.CfError
+pub fn AppEnv::greeting(Self) -> String
 pub impl @workers.FromEnv for AppEnv
 
 // Type aliases

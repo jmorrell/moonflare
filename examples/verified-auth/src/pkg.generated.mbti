@@ -2,7 +2,6 @@
 package "jmorrell/moonflare_examples/verified-auth/src"
 
 import {
-  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/workers",
 }
@@ -13,8 +12,10 @@ pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-type AppEnv
-pub fn AppEnv::app_name(Self) -> String raise @cf_sys.CfError
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::app_name(Self) -> String
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub impl @workers.FromEnv for AppEnv
