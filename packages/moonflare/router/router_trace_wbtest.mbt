@@ -248,3 +248,239 @@ test "Router does not record exception for 4xx HttpError and marks 5xx HttpError
     _ => fail("expected JSON object")
   }
 }
+
+///|
+test "join_route_pattern normalizes mount prefixes and root patterns" {
+  assert_eq(join_route_pattern("", "/"), "/")
+  assert_eq(join_route_pattern("", "/users/:id"), "/users/:id")
+  assert_eq(join_route_pattern("/", "/users/:id"), "/users/:id")
+  assert_eq(join_route_pattern("/api", "/"), "/api")
+  assert_eq(join_route_pattern("/api", ""), "/api")
+  assert_eq(join_route_pattern("/api/", "/"), "/api")
+  assert_eq(join_route_pattern("/api", "/users/:id"), "/api/users/:id")
+  assert_eq(join_route_pattern("/api/", "/users/:id"), "/api/users/:id")
+  assert_eq(join_route_pattern("/api", "users/:id"), "/api/users/:id")
+  assert_eq(
+    join_route_pattern("/api/v1", "/pricing/quotes"),
+    "/api/v1/pricing/quotes",
+  )
+  assert_eq(join_route_pattern("api", "/items"), "/api/items")
+}
+
+///|
+test "Router preserves mount prefixes in http.route and root span names" {
+  let cases : Array[(@http.Method, String, Int32, String, String)] = [
+    (@http.Method::Get, "/api", 200, "/api", "GET /api"),
+    (@http.Method::Get, "/api/", 200, "/api", "GET /api"),
+    (
+      @http.Method::Get,
+      "/api/users/42",
+      200,
+      "/api/users/:id",
+      "GET /api/users/:id",
+    ),
+    (
+      @http.Method::Get,
+      "/api/rooms/lobby",
+      200,
+      "/api/rooms/:room_id",
+      "GET /api/rooms/:room_id",
+    ),
+    (
+      @http.Method::Post,
+      "/api/v1/pricing/quotes",
+      201,
+      "/api/v1/pricing/quotes",
+      "POST /api/v1/pricing/quotes",
+    ),
+    (
+      @http.Method::Get,
+      "/api/sub/items",
+      200,
+      "/api/sub/items",
+      "GET /api/sub/items",
+    ),
+    (@http.Method::Get, "/docs", 200, "/docs", "GET /docs"),
+    (@http.Method::Get, "/api/v1/boom", 500, "/api/v1/boom", "GET /api/v1/boom"),
+  ]
+
+  let v1 = Router::new()
+    .post("/pricing/quotes", fn(_req, _env, _ctx) {
+      @http.Response::text("quoted", status=201)
+    })
+    .get("/boom", (_req, _env, _ctx) => fail("mounted boom"))
+
+  let empty_nested = Router::new().get("/sub/items", fn(_req, _env, _ctx) {
+    @http.Response::text("nested-empty")
+  })
+
+  let api = Router::new()
+    .get("/", fn(_req, _env, _ctx) { @http.Response::text("api-root") })
+    .get("/users/:id", fn(req, _env, _ctx) {
+      @http.Response::text(req.param("id").unwrap_or(""))
+    })
+    .get("/rooms/:room_id", fn(req, _env, _ctx) {
+      @http.Response::text(req.param("room_id").unwrap_or(""))
+    })
+    .mount("/v1", v1)
+    .mount("", empty_nested)
+
+  let root_mount = Router::new().get("/docs", fn(_req, _env, _ctx) {
+    @http.Response::text("docs")
+  })
+
+  let app = Router::new().mount("/api/", api).mount("", root_mount)
+
+  for c in cases {
+    let (http_method, path, expected_status, expected_route, expected_name) = c
+    install_mock_cf_tracing()
+    let status : Ref[Int32] = { val: 0, }
+    @workers.run_async(async fn() noraise {
+      let resp = app.handle(
+        make_request(http_method, path),
+        @workers.Env::new(),
+        @workers.ExecutionContext::new(0),
+      )
+      status.val = resp.status
+    })
+    let raw = read_mock_cf_trace_log_json()
+    clear_mock_cf_tracing()
+    assert_eq(status.val, expected_status)
+    let log = @json.parse(raw)
+    match log {
+      Object(m) => {
+        match m.get("attrs") {
+          Some(Object(attrs)) =>
+            assert_eq(
+              attrs.get("http.route"),
+              Some(Json::string(expected_route)),
+            )
+          _ => fail("expected attrs object for \{path}")
+        }
+        assert_eq(
+          m.get("names"),
+          Some(Json::array([Json::string(expected_name)])),
+        )
+        if expected_status == 500 {
+          match m.get("exceptions") {
+            Some(Array(excs)) => assert_eq(excs.length(), 1)
+            _ => fail("expected exception for \{path}")
+          }
+          match m.get("statuses") {
+            Some(Array(sts)) => {
+              assert_eq(sts.length(), 1)
+              match sts[0] {
+                Object(st) =>
+                  assert_eq(st.get("code"), Some(Json::string("error")))
+                _ => fail("expected error status object for \{path}")
+              }
+            }
+            _ => fail("expected status array for \{path}")
+          }
+        }
+      }
+      _ => fail("expected JSON object for \{path}")
+    }
+  }
+
+  // mount("/", sub) and nested mount("/api", mount("", sub.get("/", ...)))
+  let slash_app = Router::new().mount(
+    "/",
+    Router::new().get("/root-slash", fn(_req, _env, _ctx) {
+      @http.Response::text("slash")
+    }),
+  )
+  install_mock_cf_tracing()
+  let slash_status : Ref[Int32] = { val: 0, }
+  @workers.run_async(async fn() noraise {
+    let resp = slash_app.handle(
+      make_request(@http.Method::Get, "/root-slash"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    slash_status.val = resp.status
+  })
+  let slash_raw = read_mock_cf_trace_log_json()
+  clear_mock_cf_tracing()
+  assert_eq(slash_status.val, 200)
+  match @json.parse(slash_raw) {
+    Object(m) => {
+      match m.get("attrs") {
+        Some(Object(attrs)) =>
+          assert_eq(attrs.get("http.route"), Some(Json::string("/root-slash")))
+        _ => fail("expected attrs object for /root-slash")
+      }
+      assert_eq(
+        m.get("names"),
+        Some(Json::array([Json::string("GET /root-slash")])),
+      )
+    }
+    _ => fail("expected JSON object for /root-slash")
+  }
+
+  // Nested empty mount with root route "/" preserves parent mount prefix.
+  let nested_root_app = Router::new().mount(
+    "/api",
+    Router::new().mount(
+      "",
+      Router::new().get("/", fn(_req, _env, _ctx) {
+        @http.Response::text("api-nested-root")
+      }),
+    ),
+  )
+  install_mock_cf_tracing()
+  let nested_root_status : Ref[Int32] = { val: 0, }
+  @workers.run_async(async fn() noraise {
+    let resp = nested_root_app.handle(
+      make_request(@http.Method::Get, "/api"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    nested_root_status.val = resp.status
+  })
+  let nested_root_raw = read_mock_cf_trace_log_json()
+  clear_mock_cf_tracing()
+  assert_eq(nested_root_status.val, 200)
+  match @json.parse(nested_root_raw) {
+    Object(m) => {
+      match m.get("attrs") {
+        Some(Object(attrs)) =>
+          assert_eq(attrs.get("http.route"), Some(Json::string("/api")))
+        _ => fail("expected attrs object for nested root /api")
+      }
+      assert_eq(m.get("names"), Some(Json::array([Json::string("GET /api")])))
+    }
+    _ => fail("expected JSON object for nested root /api")
+  }
+
+  // Mounted 404 and 405 must not stamp http.route or rename span.
+  install_mock_cf_tracing()
+  let s404 : Ref[Int32] = { val: 0, }
+  let s405 : Ref[Int32] = { val: 0, }
+  @workers.run_async(async fn() noraise {
+    let r1 = app.handle(
+      make_request(@http.Method::Get, "/api/v1/missing"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    s404.val = r1.status
+    let r2 = app.handle(
+      make_request(@http.Method::Get, "/api/v1/pricing/quotes"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    s405.val = r2.status
+  })
+  let raw_err = read_mock_cf_trace_log_json()
+  clear_mock_cf_tracing()
+  assert_eq(s404.val, 404)
+  assert_eq(s405.val, 405)
+  let err_log = @json.parse(raw_err)
+  match err_log {
+    Object(m) => {
+      assert_eq(m.get("attrs"), Some(Json::object(Map([]))))
+      assert_eq(m.get("names"), Some(Json::array([])))
+    }
+    _ => fail("expected JSON object")
+  }
+}

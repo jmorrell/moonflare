@@ -806,3 +806,213 @@ test "router use_at pattern matching, ordering, and params" {
   assert_eq(seen_mw_params.val, "42:posts/99")
   assert_eq(seen_route_params.val, "42:99")
 }
+
+///|
+test "router static route beats wildcard in both registration orders" {
+  let r_wild_first_exact : Ref[@http.Response?] = Ref(None)
+  let r_wild_first_slash : Ref[@http.Response?] = Ref(None)
+  let r_wild_first_nested : Ref[@http.Response?] = Ref(None)
+  let r_wild_first_deep : Ref[@http.Response?] = Ref(None)
+  let r_wild_first_root : Ref[@http.Response?] = Ref(None)
+  let r_static_first_exact : Ref[@http.Response?] = Ref(None)
+  let r_static_first_slash : Ref[@http.Response?] = Ref(None)
+  let r_static_first_nested : Ref[@http.Response?] = Ref(None)
+  let r_static_first_deep : Ref[@http.Response?] = Ref(None)
+  let r_static_first_root : Ref[@http.Response?] = Ref(None)
+  let r_wild_only_exact : Ref[@http.Response?] = Ref(None)
+  let r_wild_only_nested : Ref[@http.Response?] = Ref(None)
+  let r_head_auto : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+
+    let wild_first = @router.new()
+      .get("/*key", fn(req, _env, _ctx) {
+        @http.Response::text("root-wild:" + req.param("key").unwrap_or(""))
+      })
+      .get("/", fn(_req, _env, _ctx) { @http.Response::text("root-static") })
+      .get("/a/b/*key", fn(req, _env, _ctx) {
+        @http.Response::text("wild:" + req.param("key").unwrap_or(""))
+      })
+      .get("/a/:x/c", fn(req, _env, _ctx) {
+        @http.Response::text("param:" + req.param("x").unwrap_or(""))
+      })
+      .get("/a/b/c", fn(_req, _env, _ctx) { @http.Response::text("static-c") })
+      .get("/a/b", fn(_req, _env, _ctx) { @http.Response::text("static-ab") })
+
+    r_wild_first_exact.val = Some(
+      wild_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_first_slash.val = Some(
+      wild_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_first_nested.val = Some(
+      wild_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/foo/bar"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_first_deep.val = Some(
+      wild_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/c"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_first_root.val = Some(
+      wild_first.handle(
+        req_with(@http.Method::Get, "https://example.com/"),
+        env,
+        ctx,
+      ),
+    )
+
+    let static_first = @router.new()
+      .get("/", fn(_req, _env, _ctx) { @http.Response::text("root-static") })
+      .get("/*key", fn(req, _env, _ctx) {
+        @http.Response::text("root-wild:" + req.param("key").unwrap_or(""))
+      })
+      .get("/a/b", fn(_req, _env, _ctx) { @http.Response::text("static-ab") })
+      .get("/a/b/c", fn(_req, _env, _ctx) { @http.Response::text("static-c") })
+      .get("/a/:x/c", fn(req, _env, _ctx) {
+        @http.Response::text("param:" + req.param("x").unwrap_or(""))
+      })
+      .get("/a/b/*key", fn(req, _env, _ctx) {
+        @http.Response::text("wild:" + req.param("key").unwrap_or(""))
+      })
+
+    r_static_first_exact.val = Some(
+      static_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_first_slash.val = Some(
+      static_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_first_nested.val = Some(
+      static_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/foo/bar"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_first_deep.val = Some(
+      static_first.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/c"),
+        env,
+        ctx,
+      ),
+    )
+    r_static_first_root.val = Some(
+      static_first.handle(
+        req_with(@http.Method::Get, "https://example.com/"),
+        env,
+        ctx,
+      ),
+    )
+
+    let wild_only = @router.new().get("/a/b/*key", fn(req, _env, _ctx) {
+      @http.Response::text("wild:" + req.param("key").unwrap_or(""))
+    })
+    r_wild_only_exact.val = Some(
+      wild_only.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b"),
+        env,
+        ctx,
+      ),
+    )
+    r_wild_only_nested.val = Some(
+      wild_only.handle(
+        req_with(@http.Method::Get, "https://example.com/a/b/foo/bar"),
+        env,
+        ctx,
+      ),
+    )
+
+    let head_router = @router.new()
+      .head("/a/b/*key", fn(_req, _env, _ctx) {
+        @http.Response::text("", headers={ "x-match": "head-wild" })
+      })
+      .get("/a/b", fn(_req, _env, _ctx) {
+        @http.Response::text("body", headers={ "x-match": "get-static" })
+      })
+    r_head_auto.val = Some(
+      head_router.handle(
+        req_with(@http.Method::Head, "https://example.com/a/b"),
+        env,
+        ctx,
+      ),
+    )
+  })
+
+  assert_eq(
+    unwrap_resp(r_wild_first_exact, "wild_first_exact").body_text(),
+    "static-ab",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_first_slash, "wild_first_slash").body_text(),
+    "static-ab",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_first_nested, "wild_first_nested").body_text(),
+    "wild:foo/bar",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_first_deep, "wild_first_deep").body_text(),
+    "static-c",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_first_root, "wild_first_root").body_text(),
+    "root-static",
+  )
+
+  assert_eq(
+    unwrap_resp(r_static_first_exact, "static_first_exact").body_text(),
+    "static-ab",
+  )
+  assert_eq(
+    unwrap_resp(r_static_first_slash, "static_first_slash").body_text(),
+    "static-ab",
+  )
+  assert_eq(
+    unwrap_resp(r_static_first_nested, "static_first_nested").body_text(),
+    "wild:foo/bar",
+  )
+  assert_eq(
+    unwrap_resp(r_static_first_deep, "static_first_deep").body_text(),
+    "static-c",
+  )
+  assert_eq(
+    unwrap_resp(r_static_first_root, "static_first_root").body_text(),
+    "root-static",
+  )
+
+  assert_eq(
+    unwrap_resp(r_wild_only_exact, "wild_only_exact").body_text(),
+    "wild:",
+  )
+  assert_eq(
+    unwrap_resp(r_wild_only_nested, "wild_only_nested").body_text(),
+    "wild:foo/bar",
+  )
+
+  let head_resp = unwrap_resp(r_head_auto, "head_auto")
+  assert_eq(head_resp.status, 200)
+  assert_eq(head_resp.header("x-match"), Some("get-static"))
+  assert_eq(head_resp.body_text(), "")
+}

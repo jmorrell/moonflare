@@ -7,6 +7,43 @@ fn active_root_span() -> @cf_sys.Span? {
 }
 
 ///|
+fn format_mount_prefix(prefix_segs : Array[String]) -> String {
+  if prefix_segs.length() == 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  for seg in prefix_segs {
+    buf.write_char('/')
+    buf.write_string(seg)
+  }
+  buf.to_string()
+}
+
+///|
+fn join_route_pattern(prefix : String, pattern : String) -> String {
+  let mut p : StringView = prefix[:]
+  while p.has_suffix("/") {
+    p = p[:p.length() - 1]
+  }
+  if p.length() == 0 {
+    return pattern
+  }
+  let norm_prefix = if p.has_prefix("/") {
+    p.to_owned()
+  } else {
+    "/" + p.to_owned()
+  }
+  if pattern.length() == 0 || pattern == "/" {
+    return norm_prefix
+  }
+  if pattern.has_prefix("/") {
+    norm_prefix + pattern
+  } else {
+    norm_prefix + "/" + pattern
+  }
+}
+
+///|
 fn trace_matched_route(http_method : @http.Method, pattern : String) -> Unit {
   match active_root_span() {
     Some(span) => {

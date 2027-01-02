@@ -29,6 +29,7 @@ priv struct Route[E] {
   pattern : String
   segments : Array[Segment]
   score : Int32
+  has_wildcard : Bool
   handler : async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error
 }
 
@@ -92,8 +93,15 @@ fn[E] Router::add_route(
   pattern : String,
   handler : async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error,
 ) -> Router[E] {
-  let (segments, score) = parse_segments(pattern)
-  self.routes.push({ http_method, pattern, segments, score, handler, })
+  let (segments, score, has_wildcard) = parse_segments(pattern)
+  self.routes.push({
+    http_method,
+    pattern,
+    segments,
+    score,
+    has_wildcard,
+    handler,
+  })
   self
 }
 
@@ -207,7 +215,7 @@ pub fn[E] Router::use_at(
     async (@http.Request, E, @workers.ExecutionContext) -> @http.Response raise Error,
   ) -> @http.Response raise Error,
 ) -> Router[E] {
-  let (pattern_segs, _) = parse_segments(pattern)
+  let (pattern_segs, _, _) = parse_segments(pattern)
   self.middlewares.push({ pattern_segs: Some(pattern_segs), call: mw, })
   self
 }
@@ -281,9 +289,10 @@ fn collect_path_views(path : String) -> Array[StringView] {
 }
 
 ///|
-fn parse_segments(pattern : String) -> (Array[Segment], Int32) {
+fn parse_segments(pattern : String) -> (Array[Segment], Int32, Bool) {
   let segs : Array[Segment] = []
   let mut score = 0
+  let mut has_wildcard = false
   for raw_seg in pattern.split("/") {
     if raw_seg.length() == 0 {
       continue
@@ -296,7 +305,7 @@ fn parse_segments(pattern : String) -> (Array[Segment], Int32) {
         "wildcard"
       }
       segs.push(Wildcard(name))
-      score = score + 1
+      has_wildcard = true
       break
     } else if raw_seg.has_prefix(":") {
       segs.push(Param(raw_seg[1:].to_owned()))
@@ -306,7 +315,18 @@ fn parse_segments(pattern : String) -> (Array[Segment], Int32) {
       score = score + 10
     }
   }
-  (segs, score)
+  (segs, score, has_wildcard)
+}
+
+///|
+fn is_more_specific(
+  score : Int32,
+  has_wildcard : Bool,
+  best_score : Int32,
+  best_has_wildcard : Bool,
+) -> Bool {
+  score > best_score ||
+  (score == best_score && !has_wildcard && best_has_wildcard)
 }
 
 ///|
@@ -418,6 +438,7 @@ async fn strip_head_body(resp : @http.Response) -> @http.Response {
 ///|
 async fn[E] Router::dispatch(
   self : Router[E],
+  prefix : String,
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
@@ -426,9 +447,11 @@ async fn[E] Router::dispatch(
   let is_head = req.http_method == @http.Method::Head
   let mut best_index = -1
   let mut best_score = -1
+  let mut best_has_wildcard = true
   let mut best_params : Map[String, String] = Map([])
   let mut best_get_index = -1
   let mut best_get_score = -1
+  let mut best_get_has_wildcard = true
   let mut best_get_params : Map[String, String] = Map([])
   let mut path_matched = false
   let allowed : Array[String] = []
@@ -441,15 +464,27 @@ async fn[E] Router::dispatch(
           Some(m) => m == req.http_method
         }
         if method_matches {
-          if route.score > best_score {
+          if is_more_specific(
+              route.score,
+              route.has_wildcard,
+              best_score,
+              best_has_wildcard,
+            ) {
             best_index = i
             best_score = route.score
+            best_has_wildcard = route.has_wildcard
             best_params = params
           }
         } else if is_head && route.http_method == Some(@http.Method::Get) {
-          if route.score > best_get_score {
+          if is_more_specific(
+              route.score,
+              route.has_wildcard,
+              best_get_score,
+              best_get_has_wildcard,
+            ) {
             best_get_index = i
             best_get_score = route.score
+            best_get_has_wildcard = route.has_wildcard
             best_get_params = params
           }
         } else {
@@ -477,7 +512,9 @@ async fn[E] Router::dispatch(
     }
   }
   let winner_index = if best_index >= 0 && best_get_index >= 0 {
-    if best_get_score > best_score {
+    if is_more_specific(
+        best_get_score, best_get_has_wildcard, best_score, best_has_wildcard,
+      ) {
       best_get_index
     } else {
       best_index
@@ -500,7 +537,10 @@ async fn[E] Router::dispatch(
   }
   if winner_index >= 0 && winner_score >= best_mount_score {
     let matched = self.routes[winner_index]
-    trace_matched_route(req.http_method, matched.pattern)
+    trace_matched_route(
+      req.http_method,
+      join_route_pattern(prefix, matched.pattern),
+    )
     req.set_params(winner_params)
     let resp = (matched.handler)(req, env, ctx)
     if winner_is_auto_head {
@@ -516,7 +556,11 @@ async fn[E] Router::dispatch(
       path_segs,
     )
     let sub_req = req.with_pathname(stripped)
-    matched_mount.router.run(sub_req, env, ctx)
+    let next_prefix = join_route_pattern(
+      prefix,
+      format_mount_prefix(matched_mount.prefix_segs),
+    )
+    matched_mount.router.run_with_prefix(next_prefix, sub_req, env, ctx)
   } else if path_matched {
     let resp = @http.Response::text("Method Not Allowed", status=405)
     if allowed.length() > 0 {
@@ -540,13 +584,14 @@ async fn[E] Router::dispatch(
 async fn[E] Router::run_middleware(
   self : Router[E],
   index : Int32,
+  prefix : String,
   req : @http.Request,
   env : E,
   ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   try {
     if index >= self.middlewares.length() {
-      self.dispatch(req, env, ctx)
+      self.dispatch(prefix, req, env, ctx)
     } else {
       let mw = self.middlewares[index]
       let should_run = match mw.pattern_segs {
@@ -562,16 +607,36 @@ async fn[E] Router::run_middleware(
       }
       if should_run {
         let next = async fn(req2, env2, ctx2) {
-          self.run_middleware(index + 1, req2, env2, ctx2)
+          self.run_middleware(index + 1, prefix, req2, env2, ctx2)
         }
         (mw.call)(req, env, ctx, next)
       } else {
-        self.run_middleware(index + 1, req, env, ctx)
+        self.run_middleware(index + 1, prefix, req, env, ctx)
       }
     }
   } catch {
     @http.HttpError::_ as err => err.to_response()
     err => raise err
+  }
+}
+
+///|
+async fn[E] Router::run_with_prefix(
+  self : Router[E],
+  prefix : String,
+  req : @http.Request,
+  env : E,
+  ctx : @workers.ExecutionContext,
+) -> @http.Response raise Error {
+  self.run_middleware(0, prefix, req, env, ctx) catch {
+    err =>
+      match self.error_handler {
+        Some(handler) => {
+          trace_route_error(err)
+          handler(req, env, ctx, err)
+        }
+        None => raise err
+      }
   }
 }
 
@@ -582,16 +647,7 @@ async fn[E] Router::run(
   env : E,
   ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
-  self.run_middleware(0, req, env, ctx) catch {
-    err =>
-      match self.error_handler {
-        Some(handler) => {
-          trace_route_error(err)
-          handler(req, env, ctx, err)
-        }
-        None => raise err
-      }
-  }
+  self.run_with_prefix("", req, env, ctx)
 }
 
 ///|
