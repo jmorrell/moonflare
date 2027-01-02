@@ -3,6 +3,7 @@ export const sidebar = [
     label: "Start Here",
     items: [
       { label: "Quickstart", slug: "start/quickstart" },
+      { label: "Why MoonBit?", slug: "start/why-moonbit" },
       {
         label: "From TypeScript to MoonBit",
         slug: "start/from-typescript",

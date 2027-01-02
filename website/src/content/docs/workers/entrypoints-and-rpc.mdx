@@ -9,15 +9,15 @@ Cloudflare Workers can export event handlers and named service entrypoints from 
 
 ## Discovered handlers
 
-| Handler | MoonBit export | Cloudflare reference |
+| Handler | First argument | Docs |
 | :--- | :--- | :--- |
-| HTTP fetch | `pub async fn fetch(req, env, ctx) -> @http.Response` | [Fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) |
-| Cron schedule | `pub async fn scheduled(event : @workers.ScheduledEvent, env, ctx) -> Unit` | [Scheduled handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
-| Queue consumer | `pub async fn queue(batch : @workers.MessageBatch, env, ctx) -> Unit` | [Queues consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
-| Tail logs | `pub async fn tail(events : Array[@workers.TailEvent], env, ctx) -> Unit` | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
-| Inbound email | `pub async fn email(message : @workers.EmailMessage, env, ctx) -> Unit` | [Email handler](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
+| `fetch` | `req : @http.Request` | [Fetch](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) |
+| `scheduled` | `event : @workers.ScheduledEvent` | [Scheduled](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
+| `queue` | `batch : @workers.MessageBatch` | [Queues](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
+| `tail` | `events : Array[@workers.TailEvent]` | [Tail](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
+| `email` | `message : @workers.EmailMessage` | [Email](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
 
-Each handler receives `env` (either `@workers.Env` or the generated `AppEnv`) and `ctx : @workers.ExecutionContext`. When `env` is typed `AppEnv`, the plugin wraps the raw environment with `AppEnv::from`.
+Export each handler as `pub async fn <handler>(arg, env, ctx) -> Unit` (or `-> @http.Response` for `fetch`; synchronous `pub fn` is also supported). `env` is either `@workers.Env` or the generated `AppEnv`, and `ctx` is `@workers.ExecutionContext`. When `env` is typed `AppEnv`, the plugin wraps the raw environment with `AppEnv::from`.
 
 ### `scheduled`
 

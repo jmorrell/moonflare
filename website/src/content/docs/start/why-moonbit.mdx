@@ -1,0 +1,136 @@
+---
+title: Why MoonBit?
+description: Why Cloudflare Workers developers choose MoonBit over TypeScript — sound types, zero-dependency validation, injection-safe SQL and HTML, tiny bundles, and honest trade-offs.
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Moonflare lets you write Cloudflare Workers in a sound, expressive language that compiles straight to tiny V8 JavaScript — with no runtime schema libraries and no WebAssembly boundary to cross. You keep Vite, `cloudflare.config.ts`, and Cloudflare's `cf` CLI, while the compiler catches whole classes of bugs before deploy.
+
+## 1. A sound type system, not erased annotations
+
+TypeScript types disappear at build time. MoonBit's types hold up everywhere in your program, including error paths, optional values, and branch coverage.
+
+### Exhaustive `match`
+
+Pattern matching works across enums, tuples, and structs. When you add a variant or forget a case, the compiler tells you at the call site:
+
+```moonbit
+match (req.http_method, req.url.pathname) {
+  (Get, "/health") => @http.Response::json({ "ok": true })
+  (Post, "/items") => create_item(req, env)
+  (Get, path) if path.has_prefix("/items/") => get_item(path, env)
+  _ => @http.Response::not_found()
+}
+```
+
+### Checked errors
+
+Functions declare when they can fail (`raise Error` or a specific type like `raise @cf.CfError`). Instead of catching `unknown` at runtime and guessing its shape, callers either handle concrete error variants or propagate them explicitly:
+
+```moonbit
+let data = env.storage().get_object(key) catch {
+  err => return @http.Response::error("Storage error: \{err}", status=502)
+}
+```
+
+### `Option[T]` instead of `null` and `undefined`
+
+Missing values are ordinary `Option[T]` enums (`Some(value)` or `None`), not silent `undefined` leaks or `as` casts that lie to the compiler:
+
+```moonbit
+match env.kv().get_text("session:" + token) {
+  Some(user_id) => @http.Response::json({ "user_id": user_id })
+  None => @http.Response::json({ "error": "Unauthorized" }, status=401)
+}
+```
+
+## 2. Safety without runtime library overhead
+
+Common Worker guardrails — request validation, parameterized SQL, escaped HTML, and binding types — are handled by the compiler and small zero-dependency primitives rather than heavy npm packages.
+
+### Typed JSON without Zod
+
+Derive `FromJson` on a struct and call `req.json_as()`. Decoding and validation compile straight into your bundle with exact JSON error paths. For custom field-level rules (URLs, emails, non-empty strings), see the [Cookbook](/moonflare/cookbook/#2-type-checked-json-inputs-look-ma-no-zod).
+
+```moonbit
+#derive(FromJson)
+pub(all) struct CreateItem {
+  title : String
+  count : Int
+}
+
+let input : CreateItem = req.json_as() catch {
+  @json.JsonDecodeError((path, msg)) =>
+    return @http.Response::json(
+      { "field": path.to_string(), "error": msg },
+      status=400,
+    )
+  _ =>
+    return @http.Response::json({ "error": "Invalid JSON" }, status=400)
+}
+```
+
+### Injection-safe SQL
+
+`@cf.SqlQuery` uses `<+` templates where every `\{expr}` emits a `?` placeholder and binds a typed value — shared across both D1 and Durable Object SQLite. Interpolating inside SQL single quotes (like `LIKE '%\{term}%'`) is caught by both the `sql-quote-interpolation` build lint and `SqlQuery::validate()` at runtime.
+
+```moonbit
+let q = @cf.SqlQuery::new()
+let pattern = "%\{term}%"
+q <+ "SELECT id, title FROM notes WHERE title LIKE \{pattern}"
+let rows : Array[Note] = env.db().query_as(q)
+```
+
+### Auto-escaping HTML
+
+`@http.Html` templates escape every `\{expr}` by default, and `@http.Response::html(doc)` accepts `@http.Html` directly. Use `@http.Html::safe_url(...)` for dynamic `href` or `src` attributes, and reach for `@http.Html::raw(...)` only for already-sanitized markup.
+
+```moonbit
+let doc = @http.Html::new()
+doc <+ "<h1>\{title}</h1><a href=\"\{@http.Html::safe_url(url)}\">Open</a>"
+@http.Response::html(doc)
+```
+
+### Typed bindings & verification
+
+- **Typed bindings & DO RPC:** `cloudflare.config.ts` generates `AppEnv`, `AppExports`, and typed Durable Object stubs so misspelled binding names and RPC arguments fail at compile time.
+- **Optional formal verification:** For critical pure logic like authorization or tenant isolation, you can formally prove invariants with `moon prove` right alongside your Worker. See [`examples/verified-auth/`](https://github.com/jmorrell/moonflare/tree/main/examples/verified-auth) on GitHub.
+
+## 3. Tiny bundles & fast feedback loops
+
+- **Small output:** Whole-program dead-code elimination strips unused abstractions and standard library code. A minimal Worker compiles to `4.38 KiB` gzipped, and the full 8-workload benchmark Worker is `14.15 KiB` gzipped — see [Benchmarks](/moonflare/benchmarks/) for local and live numbers.
+- **Fast checks & actionable lints:** Incremental type checks run quickly, and `moonflare()` runs five static lint checks by default (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) with concrete fixes.
+- **Direct debugging:** `.mbt` → `.js` → Worker source maps are enabled by default, so stack traces point back to your MoonBit source.
+
+## 4. Honest trade-offs
+
+MoonBit isn't the right choice for every Worker.
+
+- **Smaller ecosystem than npm:** MoonBit's package registry is far smaller than npm. You can call JavaScript packages directly through interop when you need one, though heavy JS-first SDKs still feel more natural in TypeScript.
+- **Best for backend edge services:** Moonflare shines on API Workers, Durable Objects, Queues, Workflows, and focused edge services. If your Worker is primarily a React or Next.js SSR shell, staying in TypeScript is usually the simpler call.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Quickstart"
+    description="Scaffold, run locally, and deploy your first Moonflare Worker."
+    href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="From TypeScript to MoonBit"
+    description="Side-by-side comparisons for routing, JSON, SQL, HTML, and Durable Objects."
+    href="/moonflare/start/from-typescript/"
+  />
+  <LinkCard
+    title="Cookbook"
+    description="Compile-checked recipes for real Workers patterns and bindings."
+    href="/moonflare/cookbook/"
+  />
+  <LinkCard
+    title="Benchmarks"
+    description="Bundle sizes, startup, and throughput against TypeScript and Rust."
+    href="/moonflare/benchmarks/"
+  />
+</CardGrid>

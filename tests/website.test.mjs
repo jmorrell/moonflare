@@ -14,6 +14,7 @@ const EXPECTED_ROUTES = [
   "index.html",
   "cookbook/index.html",
   "start/quickstart/index.html",
+  "start/why-moonbit/index.html",
   "start/from-typescript/index.html",
   "start/workers-for-moonbit/index.html",
   "start/vite/index.html",
