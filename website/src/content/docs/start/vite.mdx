@@ -64,15 +64,15 @@ Moonflare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config`
 
 | Rule | Default | What it catches |
 | :--- | :--- | :--- |
-| `sql-quote-interpolation` | `error` | `\{expr}` inside SQL single quotes in `<+` templates (e.g. `LIKE '%\{term}%'`), which emits a literal string instead of a bound parameter. Bind `let pattern = "%\{term}%"` and write `LIKE \{pattern}`. |
-| `unknown-binding` | `error` | String-literal binding or var lookups (`::from_env`, `durable_object`, `service`, `assets(env, binding=...)`, `.var_required` / `.var_opt` / `.var_json`) missing from `cloudflare.config.ts`. |
-| `no-alarm-in-init` | `error` | `.set_alarm()` or `.delete_alarm()` inside a Durable Object's `::init()`, which runs on every cold wake and eviction and silently resets/cancels the alarm. Schedule alarms from an RPC or `fetch` handler instead. |
-| `no-delete-all-in-tx` | `error` | `.delete_all()` inside `.transaction_sync(...)`, which Durable Object storage forbids and throws at runtime. Call `ctx.storage.delete_all()` outside `transaction_sync(...)`. |
-| `no-unwrap-panic` | `warn` | `.unwrap()` and `panic()` calls, which abort past MoonBit `catch` and `@router.on_error` into an unhandled 500. Use `.unwrap_or(...)`, `match`, or `raise`. |
-| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` inside `pub [async] fn fetch(...)`, which re-parses routes on every request. Hoist the router to module scope. |
-| `unsafe-html-href` | `warn` | `href="\{expr}"` or `src="\{expr}"` in `<+` HTML templates without `@http.Html::safe_url(...)` (either inline or via a local variable initialized from `safe_url(...)`). |
-| `no-wait-until-in-do` | `warn` | `.wait_until()` inside a Durable Object method or trait impl, which does not survive eviction or isolate reset. Persist work in SQLite/KV and drive it with `set_alarm(...)`. |
-| `no-side-effects-outside-workflow-step` | `warn` | `println()`, `@http.fetch()`, `@cf.fetch()`, `.put()`, `.delete()`, `.send()`, `.send_value()`, `.send_batch()`, or `.send_batch_values()` outside `step.do_step*(...)` / `step.do*(...)` in a `WorkflowEntrypoint`'s `run()`. Wrap them in a step callback so replay does not re-execute them. |
+| `sql-quote-interpolation` | `error` | `\{expr}` inside SQL quotes in `<+` templates (e.g. `LIKE '%\{term}%'`). Bind `let p = "%\{term}%"` instead. |
+| `unknown-binding` | `error` | Binding or var lookup strings missing from `cloudflare.config.ts` (`from_env`, `service`, `var_*`, etc.). |
+| `no-alarm-in-init` | `error` | `.set_alarm()` / `.delete_alarm()` in Durable Object `::init()`, which re-runs on every wake. |
+| `no-delete-all-in-tx` | `error` | `.delete_all()` inside `.transaction_sync(...)`, which throws at runtime in DO storage. |
+| `no-unwrap-panic` | `warn` | `.unwrap()` / `panic()` calls that bypass `catch` and `@router.on_error`. Use `unwrap_or`, `match`, or `raise`. |
+| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` inside `fetch`; hoist the router to module scope. |
+| `unsafe-html-href` | `warn` | `href="\{expr}"` / `src="\{expr}"` in `<+` HTML templates without `@http.Html::safe_url(...)`. |
+| `no-wait-until-in-do` | `warn` | `.wait_until()` inside a Durable Object, which does not survive eviction. Persist and use `set_alarm(...)`. |
+| `no-side-effects-outside-workflow-step` | `warn` | Side effects (`fetch`, `println`, `.put`, `.delete`, `.send*`) outside `step.do_step*(...)` in Workflow `run()`. |
 
 Suppress intentional edge cases (such as dynamic or test-injected bindings) with an inline or preceding-line comment:
 

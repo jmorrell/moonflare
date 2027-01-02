@@ -1,17 +1,17 @@
 ---
 title: From TypeScript to MoonBit
-description: Translate Cloudflare Workers TypeScript patterns to Moonflare MoonBit, with synced side-by-side examples for routing, typed JSON, SqlQuery <+, Html <+, and SQLite Durable Objects.
+description: Translate Cloudflare Workers TypeScript patterns to Moonflare MoonBit, with side-by-side examples for routing, typed JSON, SqlQuery <+, Html <+, and SQLite Durable Objects.
 ---
 
 import { Tabs, TabItem, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Moonflare turns `cloudflare.config.ts` bindings into typed accessors on `AppEnv` (so `KV` becomes `env.kv()`) and runs directly on V8 with no `await` keyword inside `async fn`. Click **TypeScript** on any tab below to flip every comparison across this page and the [Cookbook](/moonflare/cookbook/).
+Moonflare turns `cloudflare.config.ts` bindings into typed accessors on `AppEnv` (so `KV` becomes `env.kv()`) and runs directly on V8 with no `await` keyword inside `async fn`. Switch any tab below to compare MoonBit and TypeScript side by side.
 
 ## Side-by-side patterns
 
 ### Fetch handler & routing
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -69,7 +69,7 @@ export default {
 
 ### Typed JSON input vs. Zod
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -135,7 +135,7 @@ export async function handleSave(req: Request): Promise<Response> {
 
 ### Dynamic parameterized SQL (`SqlQuery <+`)
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -189,7 +189,7 @@ export async function findArticles(
 
 ### Auto-escaping HTML (`@http.Html <+`)
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -243,7 +243,7 @@ export function renderCard(title: string, sourceUrl: string, tags: string[]): Re
 
 ### SQLite Durable Object with `AppEnv`
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -345,7 +345,7 @@ retryable(Counter.prototype.getCount);
 <CardGrid>
   <LinkCard
     title="Cookbook"
-    description="Compile-checked recipes with synced MoonBit and TypeScript tabs."
+    description="Compile-checked recipes with MoonBit and TypeScript comparison tabs."
     href="/moonflare/cookbook/"
   />
   <LinkCard

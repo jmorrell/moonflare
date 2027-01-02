@@ -144,8 +144,10 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | `Response::error` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=500` |
 | `Response::stream` | `(ReadableStream, status? : Int, headers? : &ToHeaders, content_type? : String) -> Response` | Streaming body |
 | `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @cf.CfError` | `text/event-stream; charset=utf-8` |
-| `Response::with_header` / `with_appended_header` | `(Self, String, String) -> Self` | Sets/replaces or appends a header |
-| `Response::with_cookie` / `with_cors` | `(Self, SetCookie) -> Self` / `(Self, Request, Cors) -> Self` | Appends `Set-Cookie` or applies CORS |
+| `Response::with_header` | `(Self, String, String) -> Self` | Sets or replaces a header |
+| `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends a header value |
+| `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
+| `Response::with_cors` | `(Self, Request, Cors) -> Self` | Applies CORS headers |
 
 ### Consuming outbound & forwarded responses
 

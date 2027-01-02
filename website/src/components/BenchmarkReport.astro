@@ -390,10 +390,8 @@ const liveSummary = live
               <tr>
                 <th>Runtime</th>
                 {localWorkloads.map((workload) => (
-                  <th>
-                    {workloadShort[workload] ?? workload} Req/s
-                    <br />
-                    <small>{workloadRequests[workload]}</small>
+                  <th title={workloadRequests[workload]}>
+                    {workloadShort[workload] ?? workload}
                   </th>
                 ))}
               </tr>
@@ -421,10 +419,8 @@ const liveSummary = live
                   <tr>
                     <th>Runtime</th>
                     {liveWorkloads.map((workload) => (
-                      <th>
-                        {workloadShort[workload] ?? workload} Req/s
-                        <br />
-                        <small>{workloadRequests[workload]}</small>
+                      <th title={workloadRequests[workload]}>
+                        {workloadShort[workload] ?? workload}
                       </th>
                     ))}
                   </tr>
@@ -487,12 +483,12 @@ const liveSummary = live
               <thead>
                 <tr>
                   <th>Runtime</th>
-                  <th>JS raw (KiB)</th>
-                  <th>JS gzip (KiB)</th>
-                  <th>Wasm raw (KiB)</th>
-                  <th>Wasm gzip (KiB)</th>
-                  <th>Total raw (KiB)</th>
-                  <th>Total gzip (KiB)</th>
+                  <th>JS raw<br /><small>(KiB)</small></th>
+                  <th>JS gz<br /><small>(KiB)</small></th>
+                  <th>Wasm raw<br /><small>(KiB)</small></th>
+                  <th>Wasm gz<br /><small>(KiB)</small></th>
+                  <th>Total raw<br /><small>(KiB)</small></th>
+                  <th>Total gz<br /><small>(KiB)</small></th>
                 </tr>
               </thead>
               <tbody>

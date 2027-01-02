@@ -316,21 +316,42 @@ html[data-has-hero] body {
   color: inherit;
 }
 
-/* Keep tables scrollable without squishing trailing columns; only pin col 1 tokens */
-.sl-markdown-content table {
+/* Keep tables full-width and readable without clipping trailing columns */
+.sl-markdown-content table:not(.mf-bench-table) {
   display: block;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: var(--sl-text-sm);
+  line-height: 1.5;
 }
 
-.sl-markdown-content table td:first-child code {
-  white-space: nowrap;
+@media (min-width: 40rem) {
+  .sl-markdown-content table:not(.mf-bench-table) {
+    display: table;
+    table-layout: auto;
+  }
+}
+
+.sl-markdown-content table:not(.mf-bench-table) th,
+.sl-markdown-content table:not(.mf-bench-table) td {
+  vertical-align: top;
+  padding: 0.55rem 0.75rem;
   word-break: normal;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
 }
 
-.sl-markdown-content table td:nth-child(n + 2),
-.sl-markdown-content table td:nth-child(n + 2) code {
+.sl-markdown-content table:not(.mf-bench-table) :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+
+.sl-markdown-content table:not(.mf-bench-table) :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.sl-markdown-content table:not(.mf-bench-table) :is(th, td) code {
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
@@ -345,13 +366,13 @@ html[data-has-hero] body {
 .mf-bench-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--sl-text-sm);
+  font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
 }
 
 .mf-bench-table th,
 .mf-bench-table td {
-  padding: 0.55rem 0.75rem;
+  padding: 0.45rem 0.42rem;
   border-bottom: 1px solid var(--sl-color-hairline);
   text-align: right;
   white-space: nowrap;
@@ -359,8 +380,14 @@ html[data-has-hero] body {
 
 .mf-bench-table th:first-child,
 .mf-bench-table td:first-child {
+  padding-inline-start: 0;
   text-align: left;
   font-weight: 500;
+}
+
+.mf-bench-table th:last-child,
+.mf-bench-table td:last-child {
+  padding-inline-end: 0;
 }
 
 .mf-bench-bars {

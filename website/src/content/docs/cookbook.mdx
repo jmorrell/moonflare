@@ -321,7 +321,7 @@ MoonBit compiles `#derive(FromJson)` decoders directly into your Worker bundle â
 
 For structural validation (required fields, types, optional fields, arrays), derive `FromJson` and call `req.json_as()`:
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -478,7 +478,7 @@ Source: [`examples/cookbook/html_rendering.mbt`](https://github.com/jmorrell/moo
 - `@http.Html::safe_url(url)` neutralizes `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation inside `href` / `src` attributes (also enforced by the `unsafe-html-href` build lint).
 - `@http.Response::html(doc, ...)` accepts `@http.Html` (safe by default); reserve `@http.Html::raw(...)` and `@http.Response::html_raw(...)` for already-sanitized or static trusted markup.
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -655,7 +655,7 @@ Source: [`examples/cookbook/user_vault_do.mbt`](https://github.com/jmorrell/moon
 
 ### Composing Dynamic Filters & `write_in` (`SqlQuery <+`)
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
@@ -932,7 +932,7 @@ Source: [`examples/cookbook/user_vault_do.mbt`](https://github.com/jmorrell/moon
 
 ### Atomic Migrations (`SyncKvStorage` + SQLite) & `configure(cfg)`
 
-<Tabs syncKey="lang">
+<Tabs>
   <TabItem label="MoonBit">
 
 ```moonbit
