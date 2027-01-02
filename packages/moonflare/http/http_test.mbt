@@ -252,3 +252,74 @@ test "http SameSite bare-enum shorthand, Request::query_int, and Response error/
   assert_eq(nf.status(), 404)
   assert_eq(nf.header("x-nf"), Some("1"))
 }
+
+///|
+test "http HttpError constructors, default status phrases, headers, from_response, and Show" {
+  let cases : Array[(Int32, String)] = [
+    (400, "Bad Request"),
+    (401, "Unauthorized"),
+    (403, "Forbidden"),
+    (404, "Not Found"),
+    (405, "Method Not Allowed"),
+    (409, "Conflict"),
+    (422, "Unprocessable Entity"),
+    (429, "Too Many Requests"),
+    (500, "Internal Server Error"),
+    (502, "Bad Gateway"),
+    (503, "Service Unavailable"),
+    (418, "HTTP 418"),
+  ]
+  for pair in cases {
+    let err = @http.HttpError::new(pair.0)
+    assert_eq(err.status(), pair.0)
+    assert_eq(err.message(), pair.1)
+    assert_eq("\{err}", "HttpError(\{pair.0}: \{pair.1})")
+    let resp = err.to_response()
+    assert_eq(resp.status(), pair.0)
+    assert_eq(resp.body_text(), pair.1)
+    assert_eq(resp.header("content-type"), Some("text/plain; charset=utf-8"))
+  }
+
+  // Custom message and headers (including repeated Set-Cookie) are preserved.
+  let hdrs = @http.Headers::new()
+  hdrs.set("www-authenticate", "Bearer realm=\"api\"")
+  hdrs.append("set-cookie", "a=1")
+  hdrs.append("set-cookie", "b=2")
+  let auth_err = @http.HttpError::new(401, message="Token expired", headers=hdrs)
+  assert_eq(auth_err.status(), 401)
+  assert_eq(auth_err.message(), "Token expired")
+  assert_eq("\{auth_err}", "HttpError(401: Token expired)")
+  let auth_resp = auth_err.to_response()
+  assert_eq(auth_resp.status(), 401)
+  assert_eq(auth_resp.body_text(), "Token expired")
+  assert_eq(
+    auth_resp.header("www-authenticate"),
+    Some("Bearer realm=\"api\""),
+  )
+  assert_eq(auth_resp.headers_all("set-cookie"), ["a=1", "b=2"])
+
+  // Direct constructor with empty message falls back cleanly on to_response and Show.
+  let raw_err = @http.HttpError::HttpError(
+    status=404,
+    message="",
+    response=None,
+  )
+  assert_eq("\{raw_err}", "HttpError(404)")
+  let raw_resp = raw_err.to_response()
+  assert_eq(raw_resp.status(), 404)
+  assert_eq(raw_resp.body_text(), "Not Found")
+
+  // from_response preserves status, headers, and body verbatim.
+  let json_resp = @http.Response::json({ "error": "invalid" }, status=422, headers={
+    "x-code": "E_INVALID",
+  })
+  let wrapped = @http.HttpError::from_response(json_resp)
+  assert_eq(wrapped.status(), 422)
+  assert_eq(wrapped.message(), "")
+  assert_eq("\{wrapped}", "HttpError(422)")
+  let unwrapped = wrapped.to_response()
+  assert_eq(unwrapped.status(), 422)
+  assert_eq(unwrapped.header("content-type"), Some("application/json; charset=utf-8"))
+  assert_eq(unwrapped.header("x-code"), Some("E_INVALID"))
+  assert_eq(unwrapped.body_text(), "{\"error\":\"invalid\"}")
+}

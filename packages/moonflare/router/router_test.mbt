@@ -26,7 +26,7 @@ test "router generic Router[E], sync handlers, and on_error(Error)" {
           _ => @http.Response::error("unexpected", status=500)
         }
       })
-    let env : TestEnv = { greeting: "hello" }
+    let env : TestEnv = { greeting: "hello", }
     let ctx = @workers.ExecutionContext::new(1)
     r1_ref.val = Some(
       app.handle(
@@ -69,7 +69,7 @@ fn make_str_key(name : String) -> @http.TypedKey[String] {
 }
 
 ///|
-fn make_int_key(name : String) -> @http.TypedKey[Int] {
+fn make_int_key(name : String) -> @http.TypedKey[Int32] {
   @http.TypedKey::new(name)
 }
 
@@ -83,7 +83,10 @@ fn req_with(
 }
 
 ///|
-fn unwrap_resp(r : Ref[@http.Response?], label : String) -> @http.Response raise {
+fn unwrap_resp(
+  r : Ref[@http.Response?],
+  label : String,
+) -> @http.Response raise {
   match r.val {
     Some(resp) => resp
     None => fail("missing " + label)
@@ -118,9 +121,7 @@ test "router pre-parsed segments, precedence, slashes, and 405 allow" {
       .post("/items", fn(_req, _env, _ctx) {
         @http.Response::text("created2", status=201)
       })
-      .delete("/items", fn(_req, _env, _ctx) {
-        @http.Response::text("deleted")
-      })
+      .delete("/items", fn(_req, _env, _ctx) { @http.Response::text("deleted") })
     let env = @workers.Env::new()
     let ctx = @workers.ExecutionContext::new(1)
     r_static.val = Some(
@@ -175,7 +176,7 @@ test "router mount prefix matching, boundary safety, query, and locals" {
   let log : Array[String] = []
   let parent_path_after : Ref[String] = Ref("")
   let first_parent_path : Ref[String] = Ref("")
-  let parent_saw_sub_local : Ref[Int?] = Ref(None)
+  let parent_saw_sub_local : Ref[Int32?] = Ref(None)
   let r_root : Ref[@http.Response?] = Ref(None)
   let r_exact : Ref[@http.Response?] = Ref(None)
   let r_nested : Ref[@http.Response?] = Ref(None)
@@ -261,11 +262,7 @@ test "router mount prefix matching, boundary safety, query, and locals" {
       ),
     )
     r_root.val = Some(
-      root.handle(
-        req_with(@http.Method::Get, "https://example.com/"),
-        env,
-        ctx,
-      ),
+      root.handle(req_with(@http.Method::Get, "https://example.com/"), env, ctx),
     )
     r_405.val = Some(
       root.handle(
@@ -339,15 +336,11 @@ test "router mount precedence and nested error propagation" {
       .get("/ping", fn(req, _env, _ctx) {
         @http.Response::text("v1:" + req.url.pathname)
       })
-      .get("/fail", fn(_req, _env, _ctx) raise {
-        raise CustomBoom("from-v1")
-      })
+      .get("/fail", fn(_req, _env, _ctx) raise { raise CustomBoom("from-v1") })
 
     let v2 : @router.Router[@workers.Env] = @router.Router::new()
     let _ = v2
-      .get("/fail", fn(_req, _env, _ctx) raise {
-        raise CustomBoom("from-v2")
-      })
+      .get("/fail", fn(_req, _env, _ctx) raise { raise CustomBoom("from-v2") })
       .on_error(fn(req, _env, _ctx, err) {
         match err {
           CustomBoom(msg) =>
@@ -470,10 +463,346 @@ test "router.new() infers @workers.Env without type annotations" {
     let env = @workers.Env::new()
     let ctx = @workers.ExecutionContext::new(1)
     out.val = Some(
-      api.handle(req_with(@http.Method::Get, "https://example.com/health"), env, ctx),
+      api.handle(
+        req_with(@http.Method::Get, "https://example.com/health"),
+        env,
+        ctx,
+      ),
     )
   })
   let resp = unwrap_resp(out, "health")
   assert_eq(resp.status, 200)
   assert_eq(resp.body_text(), "ok")
+}
+
+///|
+test "router HttpError converts inside middleware boundary without hitting on_error" {
+  let on_error_calls : Ref[Int32] = Ref(0)
+  let r_handler : Ref[@http.Response?] = Ref(None)
+  let r_mw : Ref[@http.Response?] = Ref(None)
+  let r_nf : Ref[@http.Response?] = Ref(None)
+  let r_sub : Ref[@http.Response?] = Ref(None)
+  let r_json : Ref[@http.Response?] = Ref(None)
+  let r_500 : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let cors = @http.Cors::new(origins=["https://app.example.com"])
+    let sub = @router.new()
+      .use_middleware(async fn(req, env, ctx, next) {
+        let resp = next(req, env, ctx)
+        resp.with_header("x-sub-outer", "1")
+      })
+      .get("/denied", fn(_req, _env, _ctx) raise {
+        raise @http.HttpError::new(403, message="sub forbidden", headers={
+          "x-reason": "role",
+        })
+      })
+      .on_error(fn(_req, _env, _ctx, _err) {
+        on_error_calls.val = on_error_calls.val + 1
+        @http.Response::error("sub on_error should not run", status=500)
+      })
+
+    let app = @router.new()
+      .use_cors(cors)
+      .use_middleware(async fn(req, env, ctx, next) {
+        let resp = next(req, env, ctx)
+        resp.with_header("x-outer-mw", "ran")
+      })
+      .use_at("/protected/*", fn(_req, _env, _ctx, _next) raise {
+        raise @http.HttpError::new(401, headers={ "www-authenticate": "Bearer" })
+      })
+      .get("/missing-item", fn(_req, _env, _ctx) raise {
+        raise @http.HttpError::new(404, message="item not found")
+      })
+      .get("/json-err", fn(_req, _env, _ctx) raise {
+        raise @http.HttpError::from_response(
+          @http.Response::json({ "code": "conflict" }, status=409),
+        )
+      })
+      .get("/server-err", fn(_req, _env, _ctx) raise {
+        raise @http.HttpError::new(503, message="maintenance")
+      })
+      .get("/protected/data", fn(_req, _env, _ctx) {
+        @http.Response::text("secret")
+      })
+      .mount("/sub", sub)
+      .not_found(fn(_req, _env, _ctx) raise {
+        raise @http.HttpError::new(410, message="gone")
+      })
+      .on_error(fn(_req, _env, _ctx, _err) {
+        on_error_calls.val = on_error_calls.val + 1
+        @http.Response::error("on_error should not run", status=500)
+      })
+
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+    let origin_headers = @http.Headers::new()
+    origin_headers.set("origin", "https://app.example.com")
+
+    r_handler.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/missing-item",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_mw.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/protected/data",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_nf.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/nowhere",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_sub.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/sub/denied",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_json.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/json-err",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+    r_500.val = Some(
+      app.handle(
+        req_with(
+          @http.Method::Get,
+          "https://api.example.com/server-err",
+          headers=origin_headers,
+        ),
+        env,
+        ctx,
+      ),
+    )
+  })
+
+  assert_eq(on_error_calls.val, 0)
+
+  let h = unwrap_resp(r_handler, "handler")
+  assert_eq(h.status, 404)
+  assert_eq(h.body_text(), "item not found")
+  assert_eq(h.header("x-outer-mw"), Some("ran"))
+  assert_eq(
+    h.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let m = unwrap_resp(r_mw, "mw")
+  assert_eq(m.status, 401)
+  assert_eq(m.body_text(), "Unauthorized")
+  assert_eq(m.header("www-authenticate"), Some("Bearer"))
+  assert_eq(m.header("x-outer-mw"), Some("ran"))
+  assert_eq(
+    m.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let nf = unwrap_resp(r_nf, "nf")
+  assert_eq(nf.status, 410)
+  assert_eq(nf.body_text(), "gone")
+  assert_eq(
+    nf.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let s = unwrap_resp(r_sub, "sub")
+  assert_eq(s.status, 403)
+  assert_eq(s.body_text(), "sub forbidden")
+  assert_eq(s.header("x-reason"), Some("role"))
+  assert_eq(s.header("x-sub-outer"), Some("1"))
+  assert_eq(s.header("x-outer-mw"), Some("ran"))
+  assert_eq(
+    s.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let j = unwrap_resp(r_json, "json")
+  assert_eq(j.status, 409)
+  assert_eq(j.header("content-type"), Some("application/json; charset=utf-8"))
+  assert_eq(j.body_text(), "{\"code\":\"conflict\"}")
+  assert_eq(
+    j.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+
+  let e503 = unwrap_resp(r_500, "503")
+  assert_eq(e503.status, 503)
+  assert_eq(e503.body_text(), "maintenance")
+  assert_eq(
+    e503.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+}
+
+///|
+test "router use_at pattern matching, ordering, and params" {
+  let seen_mw_params : Ref[String] = Ref("")
+  let seen_route_params : Ref[String] = Ref("")
+  let trace_for_api : Array[String] = []
+  let r_api_root : Ref[@http.Response?] = Ref(None)
+  let r_api_slash : Ref[@http.Response?] = Ref(None)
+  let r_api_nested : Ref[@http.Response?] = Ref(None)
+  let r_apiv2 : Ref[@http.Response?] = Ref(None)
+  let r_other : Ref[@http.Response?] = Ref(None)
+  let r_health : Ref[@http.Response?] = Ref(None)
+  let r_health_sub : Ref[@http.Response?] = Ref(None)
+  let r_user_param : Ref[@http.Response?] = Ref(None)
+  @workers.run_async(async fn() noraise {
+    let app = @router.new()
+      .use_middleware(async fn(req, env, ctx, next) {
+        if req.url.pathname == "/api/a/b" {
+          trace_for_api.push("global-1")
+        }
+        let resp = next(req, env, ctx)
+        resp.with_header("x-global-1", "1")
+      })
+      .use_at("/api/*", async fn(req, env, ctx, next) {
+        if req.url.pathname == "/api/a/b" {
+          trace_for_api.push("api-mw")
+        }
+        let resp = next(req, env, ctx)
+        resp.with_header("x-api", "1")
+      })
+      .use_middleware(async fn(req, env, ctx, next) {
+        if req.url.pathname == "/api/a/b" {
+          trace_for_api.push("global-2")
+        }
+        let resp = next(req, env, ctx)
+        resp.with_header("x-global-2", "1")
+      })
+      .use_at("/health", async fn(req, env, ctx, next) {
+        let resp = next(req, env, ctx)
+        resp.with_header("x-health", "1")
+      })
+      .use_at("/users/:id/*", async fn(req, env, ctx, next) {
+        let id = req.param("id").unwrap_or("")
+        let rest = req.param("wildcard").unwrap_or("")
+        seen_mw_params.val = "\{id}:\{rest}"
+        let resp = next(req, env, ctx)
+        resp.with_header("x-user-mw", id)
+      })
+      .get("/api", fn(_req, _env, _ctx) { @http.Response::text("api-root") })
+      .get("/api/a/b", fn(_req, _env, _ctx) {
+        trace_for_api.push("handler")
+        @http.Response::text("api-nested")
+      })
+      .get("/apiv2", fn(_req, _env, _ctx) { @http.Response::text("apiv2") })
+      .get("/other", fn(_req, _env, _ctx) { @http.Response::text("other") })
+      .get("/health", fn(_req, _env, _ctx) { @http.Response::text("ok") })
+      .get("/health/live", fn(_req, _env, _ctx) { @http.Response::text("live") })
+      .get("/users/:uid/posts/:pid", fn(req, _env, _ctx) {
+        let uid = req.param("uid").unwrap_or("")
+        let pid = req.param("pid").unwrap_or("")
+        seen_route_params.val = "\{uid}:\{pid}"
+        @http.Response::text("post")
+      })
+
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
+    r_api_root.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/api"),
+        env,
+        ctx,
+      ),
+    )
+    r_api_slash.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/"),
+        env,
+        ctx,
+      ),
+    )
+    r_api_nested.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/api/a/b"),
+        env,
+        ctx,
+      ),
+    )
+    r_apiv2.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/apiv2"),
+        env,
+        ctx,
+      ),
+    )
+    r_other.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/other"),
+        env,
+        ctx,
+      ),
+    )
+    r_health.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/health"),
+        env,
+        ctx,
+      ),
+    )
+    r_health_sub.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/health/live"),
+        env,
+        ctx,
+      ),
+    )
+    r_user_param.val = Some(
+      app.handle(
+        req_with(@http.Method::Get, "https://example.com/users/42/posts/99"),
+        env,
+        ctx,
+      ),
+    )
+  })
+
+  assert_eq(unwrap_resp(r_api_root, "api_root").header("x-api"), Some("1"))
+  assert_eq(unwrap_resp(r_api_slash, "api_slash").header("x-api"), Some("1"))
+  let nested = unwrap_resp(r_api_nested, "api_nested")
+  assert_eq(nested.header("x-api"), Some("1"))
+  assert_eq(nested.header("x-global-1"), Some("1"))
+  assert_eq(nested.header("x-global-2"), Some("1"))
+  assert_eq(trace_for_api, ["global-1", "api-mw", "global-2", "handler"])
+
+  assert_eq(unwrap_resp(r_apiv2, "apiv2").header("x-api"), None)
+  assert_eq(unwrap_resp(r_other, "other").header("x-api"), None)
+  assert_eq(unwrap_resp(r_health, "health").header("x-health"), Some("1"))
+  assert_eq(unwrap_resp(r_health_sub, "health_sub").header("x-health"), None)
+
+  let user_resp = unwrap_resp(r_user_param, "user_param")
+  assert_eq(user_resp.status, 200)
+  assert_eq(user_resp.header("x-user-mw"), Some("42"))
+  assert_eq(seen_mw_params.val, "42:posts/99")
+  assert_eq(seen_route_params.val, "42:99")
 }

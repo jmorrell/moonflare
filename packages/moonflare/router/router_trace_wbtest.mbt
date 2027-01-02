@@ -199,3 +199,52 @@ test "Router sets Error status on direct 5xx response without raising" {
     _ => fail("expected JSON object")
   }
 }
+
+///|
+test "Router does not record exception for 4xx HttpError and marks 5xx HttpError as Error" {
+  install_mock_cf_tracing()
+  let router = Router::new()
+    .get("/unauth", fn(_req, _env, _ctx) raise {
+      raise @http.HttpError::new(401)
+    })
+    .get("/unavailable", fn(_req, _env, _ctx) raise {
+      raise @http.HttpError::new(503)
+    })
+  let s401 : Ref[Int32] = { val: 0, }
+  let s503 : Ref[Int32] = { val: 0, }
+  @workers.run_async(async fn() noraise {
+    let r1 = router.handle(
+      make_request(@http.Method::Get, "/unauth"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    s401.val = r1.status
+    let r2 = router.handle(
+      make_request(@http.Method::Get, "/unavailable"),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
+    )
+    s503.val = r2.status
+  })
+  let raw = read_mock_cf_trace_log_json()
+  clear_mock_cf_tracing()
+  assert_eq(s401.val, 401)
+  assert_eq(s503.val, 503)
+  let log = @json.parse(raw)
+  match log {
+    Object(m) => {
+      assert_eq(m.get("exceptions"), Some(Json::array([])))
+      match m.get("statuses") {
+        Some(Array(sts)) => {
+          assert_eq(sts.length(), 1)
+          match sts[0] {
+            Object(st) => assert_eq(st.get("code"), Some(Json::string("error")))
+            _ => fail("expected status object")
+          }
+        }
+        _ => fail("expected single error status for 503")
+      }
+    }
+    _ => fail("expected JSON object")
+  }
+}

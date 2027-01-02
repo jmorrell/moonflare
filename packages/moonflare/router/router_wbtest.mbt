@@ -5,7 +5,10 @@ fn install_test_host() -> Unit {
 
 ///|
 fn make_request(http_method : @http.Method, path : String) -> @http.Request {
-  @http.Request::new(http_method, @http.Url::parse("https://example.com" + path))
+  @http.Request::new(
+    http_method,
+    @http.Url::parse("https://example.com" + path),
+  )
 }
 
 ///|
@@ -102,21 +105,13 @@ test "Router method registration and 405 handling" {
     .post("/items", fn(_req, _env, _ctx) {
       @http.Response::text("created", status=201)
     })
-    .put("/items", fn(_req, _env, _ctx) {
-      @http.Response::text("replaced")
-    })
-    .patch("/items", fn(_req, _env, _ctx) {
-      @http.Response::text("patched")
-    })
-    .delete("/items", fn(_req, _env, _ctx) {
-      @http.Response::text("deleted")
-    })
+    .put("/items", fn(_req, _env, _ctx) { @http.Response::text("replaced") })
+    .patch("/items", fn(_req, _env, _ctx) { @http.Response::text("patched") })
+    .delete("/items", fn(_req, _env, _ctx) { @http.Response::text("deleted") })
     .options("/items", fn(_req, _env, _ctx) {
       @http.Response::text("", status=204)
     })
-    .all("/any", fn(_req, _env, _ctx) {
-      @http.Response::text("any")
-    })
+    .all("/any", fn(_req, _env, _ctx) { @http.Response::text("any") })
   let post_status : Ref[Int32] = { val: 0, }
   let get_status : Ref[Int32] = { val: 0, }
   let allow : Ref[String?] = { val: None, }
@@ -203,9 +198,7 @@ test "Router middleware can short-circuit" {
     .use_middleware(fn(_req, _env, _ctx, _next) {
       @http.Response::text("blocked", status=401)
     })
-    .get("/secret", fn(_req, _env, _ctx) {
-      @http.Response::text("secret")
-    })
+    .get("/secret", fn(_req, _env, _ctx) { @http.Response::text("secret") })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
   @workers.run_async(async fn() noraise {
@@ -286,15 +279,9 @@ test "Router default error fallback returns 500" {
 test "Router prefers static route over param and param over wildcard" {
   install_test_host()
   let router = Router::new()
-    .get("/users/:id", fn(_req, _env, _ctx) {
-      @http.Response::text("param")
-    })
-    .get("/users/me", fn(_req, _env, _ctx) {
-      @http.Response::text("static")
-    })
-    .get("/users/*rest", fn(_req, _env, _ctx) {
-      @http.Response::text("wild")
-    })
+    .get("/users/:id", fn(_req, _env, _ctx) { @http.Response::text("param") })
+    .get("/users/me", fn(_req, _env, _ctx) { @http.Response::text("static") })
+    .get("/users/*rest", fn(_req, _env, _ctx) { @http.Response::text("wild") })
   let static_body : Ref[String] = { val: "", }
   let param_body : Ref[String] = { val: "", }
   let wild_body : Ref[String] = { val: "", }
@@ -334,9 +321,7 @@ test "Router use_cors handles preflight OPTIONS and adds CORS headers to respons
   )
   let router = Router::new()
     .use_cors(cors)
-    .get("/items", fn(_req, _env, _ctx) {
-      @http.Response::text("items")
-    })
+    .get("/items", fn(_req, _env, _ctx) { @http.Response::text("items") })
 
   let preflight_headers = @http.Headers::new()
   preflight_headers.set("origin", "https://app.example.com")
@@ -401,10 +386,10 @@ test "Router[E] supports custom typed env and Context[E]" {
     .on_error(fn(_req, env, _ctx, err) {
       @http.Response::text("\{env.greeting} error: \{err}", status=502)
     })
-  let env : TestAppEnv = { greeting: "Hello" }
-  let ok_body : Ref[String] = { val: "" }
-  let err_status : Ref[Int] = { val: 0 }
-  let err_body : Ref[String] = { val: "" }
+  let env : TestAppEnv = { greeting: "Hello", }
+  let ok_body : Ref[String] = { val: "", }
+  let err_status : Ref[Int32] = { val: 0, }
+  let err_body : Ref[String] = { val: "", }
   @workers.run_async(async fn() noraise {
     let ok = router.handle_context(
       Context::new(
@@ -425,4 +410,137 @@ test "Router[E] supports custom typed env and Context[E]" {
   assert_eq(ok_body.val, "Hello, moon!")
   assert_eq(err_status.val, 502)
   assert_eq(err_body.val, "Hello error: custom failure")
+}
+
+///|
+extern "js" fn make_cancellable_stream(
+  on_cancel : () -> Unit,
+) -> @cf_sys.JsValue =
+  #| (onCancel) => new ReadableStream({
+  #|   pull(controller) { controller.enqueue(new TextEncoder().encode("chunk-1")); },
+  #|   cancel() { onCancel(); }
+  #| })
+
+///|
+async test "Router explicit HEAD, auto HEAD fallback on GET (buffered and streaming), and 405 Allow" {
+  let get_called_for_explicit_head : Ref[Bool] = Ref(false)
+  let explicit_head_called : Ref[Bool] = Ref(false)
+  let stream_cancel_called : Ref[Bool] = Ref(false)
+  let app = Router::new()
+    .head("/*", fn(_req, _env, _ctx) {
+      @http.Response::text("", status=200, headers={ "x-match": "wild-head" })
+    })
+    .head("/exact", fn(_req, _env, _ctx) {
+      explicit_head_called.val = true
+      @http.Response::new(b"", status=200, headers={
+        "x-match": "explicit-head",
+        "x-count": "7",
+      })
+    })
+    .get("/exact", fn(_req, _env, _ctx) {
+      get_called_for_explicit_head.val = true
+      @http.Response::text("should not run")
+    })
+    .get("/doc", fn(_req, _env, _ctx) {
+      let h = @http.Headers::new()
+      h.set("x-doc", "yes")
+      h.append("set-cookie", "a=1")
+      h.append("set-cookie", "b=2")
+      @http.Response::text("hello world", status=200, headers=h)
+    })
+    .get("/stream", fn(_req, _env, _ctx) {
+      let raw_stream = make_cancellable_stream(fn() {
+        stream_cancel_called.val = true
+      })
+      @http.Response::from_stream_js(raw_stream, status=206, headers={
+        "content-type": "text/plain",
+        "x-stream": "true",
+      })
+    })
+    .get("/users/me", fn(_req, _env, _ctx) {
+      @http.Response::text("me-body", headers={ "x-match": "static-get" })
+    })
+    .get("/only-get-post", fn(_req, _env, _ctx) { @http.Response::text("ok") })
+    .post("/only-get-post", fn(_req, _env, _ctx) {
+      @http.Response::text("created", status=201)
+    })
+    .post("/post-only", fn(_req, _env, _ctx) {
+      @http.Response::text("created", status=201)
+    })
+
+  let env = @workers.Env::new()
+  let ctx = @workers.ExecutionContext::new(1)
+  let explicit = app.handle(
+    make_request(@http.Method::Head, "/exact"),
+    env,
+    ctx,
+  )
+  let auto_buf = app.handle(make_request(@http.Method::Head, "/doc"), env, ctx)
+  let auto_stream = app.handle(
+    make_request(@http.Method::Head, "/stream"),
+    env,
+    ctx,
+  )
+  let static_wins = app.handle(
+    make_request(@http.Method::Head, "/users/me"),
+    env,
+    ctx,
+  )
+  let m405_get = app.handle(
+    make_request(@http.Method::Delete, "/only-get-post"),
+    env,
+    ctx,
+  )
+  let app_no_wild_head = Router::new()
+    .get("/items", fn(_req, _env, _ctx) { @http.Response::text("ok") })
+    .post("/items", fn(_req, _env, _ctx) {
+      @http.Response::text("created", status=201)
+    })
+    .post("/post-only", fn(_req, _env, _ctx) {
+      @http.Response::text("created", status=201)
+    })
+  let m405_auto_head = app_no_wild_head.handle(
+    make_request(@http.Method::Delete, "/items"),
+    env,
+    ctx,
+  )
+  let m405_post = app_no_wild_head.handle(
+    make_request(@http.Method::Delete, "/post-only"),
+    env,
+    ctx,
+  )
+
+  assert_eq(explicit_head_called.val, true)
+  assert_eq(get_called_for_explicit_head.val, false)
+  assert_eq(explicit.status, 200)
+  assert_eq(explicit.header("x-match"), Some("explicit-head"))
+  assert_eq(explicit.header("x-count"), Some("7"))
+  assert_eq(explicit.body_text(), "")
+
+  assert_eq(auto_buf.status, 200)
+  assert_eq(auto_buf.body_text(), "")
+  assert_eq(auto_buf.header("x-doc"), Some("yes"))
+  assert_eq(auto_buf.header("content-type"), Some("text/plain; charset=utf-8"))
+  assert_eq(auto_buf.headers_all("set-cookie"), ["a=1", "b=2"])
+
+  assert_eq(auto_stream.status, 206)
+  assert_eq(auto_stream.header("x-stream"), Some("true"))
+  assert_eq(auto_stream.header("content-type"), Some("text/plain"))
+  assert_eq(auto_stream.is_buffered(), true)
+  assert_eq(auto_stream.body_bytes().length(), 0)
+  assert_true(auto_stream.body() is None)
+  assert_eq(stream_cancel_called.val, true)
+
+  assert_eq(static_wins.status, 200)
+  assert_eq(static_wins.header("x-match"), Some("static-get"))
+  assert_eq(static_wins.body_text(), "")
+
+  assert_eq(m405_get.status, 405)
+  assert_eq(m405_get.header("allow"), Some("HEAD, GET, POST"))
+
+  assert_eq(m405_auto_head.status, 405)
+  assert_eq(m405_auto_head.header("allow"), Some("GET, POST, HEAD"))
+
+  assert_eq(m405_post.status, 405)
+  assert_eq(m405_post.header("allow"), Some("POST"))
 }

@@ -110,8 +110,8 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
       const jsBuf = fs.readFileSync(entryPath);
       const jsText = jsBuf.toString("utf8");
       const jsGzipKb = zlib.gzipSync(jsBuf).byteLength / 1024;
-      // Minified native JS worker (incl. @router.Router) should stay tiny (under 14 KB gzip).
-      expect(jsGzipKb).toBeLessThan(14);
+      // Minified native JS worker (incl. @router.Router) should stay tiny (under 15 KB gzip).
+      expect(jsGzipKb).toBeLessThan(15);
 
       // Default release builds emit full chained .mbt -> .js -> bundled Worker sourcemaps.
       expect(jsText).toMatch(/\/\/# sourceMappingURL=index\.js\.map\s*$/);

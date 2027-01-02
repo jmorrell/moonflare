@@ -19,6 +19,15 @@ pub fn percent_decode(String) -> String
 pub fn websocket_upgrade_response(WebSocket, headers? : &ToHeaders) -> Response
 
 // Errors
+pub(all) suberror HttpError {
+  HttpError(status~ : Int32, message~ : String, response~ : Response?)
+}
+pub fn HttpError::from_response(Response) -> Self
+pub fn HttpError::message(Self) -> String
+pub fn HttpError::new(Int32, message? : String, headers? : &ToHeaders) -> Self
+pub fn HttpError::status(Self) -> Int32
+pub fn HttpError::to_response(Self) -> Response
+pub impl Show for HttpError
 
 // Types and methods
 pub(all) struct Cors {

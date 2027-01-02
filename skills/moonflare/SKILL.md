@@ -14,8 +14,8 @@ For pure-compute Wasm kernels, compile the kernel separately as a standalone Was
 | Alias | Import path | Purpose |
 | --- | --- | --- |
 | `@workers` | `jmorrell/moonflare/workers` | `cloudflare:workers`: `Env`, `ExecutionContext`, `fetch`/`scheduled`/`queue`/`tail`/`email` handlers, `DurableObject` (+ SQLite, `SyncKvStorage`, WS hibernation, `DurableObjectConfig::retryable`), `WorkerEntrypoint`, `WorkflowEntrypoint` (+ `NonRetryableError`), `PipelineTransformationEntrypoint`, `connect_tcp` (+ `start_tls`), `tracing`, `cache`, `wait_until`, `exports` |
-| `@http` | `jmorrell/moonflare/http` | `Request`, `Response`, `Headers`, `&ToHeaders`, `&FetchInput`, `fetch(&FetchInput)`, `Html <+`, `Url`, `Method`, `Cors`, `FormData`, `TypedKey`, `ReadableStream`, `WebSocket`/`WebSocketPair` (zero dep on `@workers`) |
-| `@router` | `jmorrell/moonflare/router` | Optional HTTP router (`:params`, `*wildcards`, `mount`, middleware, `TypedKey` locals, OTel route tracing) |
+| `@http` | `jmorrell/moonflare/http` | `Request`, `Response`, `HttpError`, `Headers`, `&ToHeaders`, `&FetchInput`, `fetch(&FetchInput)`, `Html <+`, `Url`, `Method`, `Cors`, `FormData`, `TypedKey`, `ReadableStream`, `WebSocket`/`WebSocketPair` (zero dep on `@workers`) |
+| `@router` | `jmorrell/moonflare/router` | Optional HTTP router (`:params`, `*wildcards`, `mount`, `use_middleware`, `use_at`, `head` + auto `HEAD` fallback on `GET`, `HttpError` conversion, `TypedKey` locals, OTel route tracing) |
 | `@pg` | `jmorrell/moonflare/pg` | Pure-MoonBit PostgreSQL v3 wire-protocol client (`connect_hyperdrive`, `connect`, `connect_url`, `SCRAM-SHA-256`/`MD5`/`Cleartext`, `SqlQuery <+` `?`→`$1`, `rows_as`/`first_as`, `transaction`, auto OTel DB spans: stable semconv `db.system.name`, `db.query.summary`, `db.collection.name`, `db.operation.name`, `db.query.text`, `db.namespace`, `db.response.status_code`, `error.type`, `server.address`, `server.port`; `SpanKind` omitted until `workerd` exposes it on `Tracing`) |
 | `@cf` | `jmorrell/moonflare/cf` | Direct V8 bindings re-exported from `jmorrell/cf_sys`: KV, D1, R2, Queue, AI, Vectorize, Hyperdrive, Workflow, Images, RateLimit, option structs, `SqlQuery`, `CfError`, `StructuredValue` |
 
@@ -142,6 +142,7 @@ pub async fn fetch(
 
 - `async fn` implicitly raises `Error`. `let _ = expr` discards only the success value — raised errors still propagate.
 - To catch `CfError` inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`) — MoonBit `pub using` re-exports types, not suberror constructors directly without `::`.
+- Raise `@http.HttpError::new(status, message?, headers?)` or `@http.HttpError::from_response(resp)` to return intentional HTTP error responses from handlers, `not_found`, middleware (including `use_at`), or mounted sub-routers — `@router.Router` converts them inside the middleware boundary (so `use_cors` still applies) without calling `on_error`.
 - Avoid `.unwrap()` and `panic()` in handlers; they bypass MoonBit `catch` and `@router.on_error` into an unhandled `500`. Use `match`, `.unwrap_or(...)`, or `raise`.
 - `ctx.wait_until` closures must be `noraise`; catch errors inside them.
 

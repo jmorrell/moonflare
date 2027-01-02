@@ -149,6 +149,23 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
 | `Response::with_cors` | `(Self, Request, Cors) -> Self` | Applies CORS headers |
 
+### Returning early with `@http.HttpError`
+
+`@http.HttpError` is a `suberror` for intentional HTTP error responses. Raising it inside a route handler, `not_found` handler, middleware, or mounted sub-router converts it into its `@http.Response` inside the middleware boundary — outer middleware such as `use_cors` still runs on the response, and `on_error` is skipped.
+
+```moonbit
+if req.header("authorization") is None {
+  raise @http.HttpError::new(401, headers={ "www-authenticate": "Bearer" })
+}
+```
+
+Constructors & methods:
+
+- `HttpError::new(status, message?="", headers?)` — uses standard phrases for common status codes (`400`, `401`, `403`, `404`, `405`, `409`, `422`, `429`, `500`, `502`, `503`) or `"HTTP {status}"` when `message` is empty.
+- `HttpError::from_response(response)` — wraps a pre-built `Response` (e.g., JSON error payloads) verbatim.
+- `status()`, `message()`, and `to_response()` inspect or convert the error.
+- `HttpError` with `status >= 500` still marks the active OTel span as error, while `4xx` responses stay clean.
+
 ### Consuming outbound & forwarded responses
 
 When `@http.Response` comes from `@http.fetch`, `DurableObjectStub::fetch`, or `ServiceFetcher::fetch` (all of which accept `&@http.FetchInput` — `String`, `@http.Url`, or `@http.Request`), consume its body asynchronously (works for both streaming and buffered responses):
@@ -326,7 +343,10 @@ Routing behavior:
 
 - **Params and wildcards:** `:id` matches one path segment (`req.param("id")`). `*rest` captures the remaining path (`req.param("rest")`); a bare `*` uses `"wildcard"`.
 - **Precedence:** static segments score 10, parameters score 3, wildcards score 1; highest total wins, registration order breaks ties.
-- **405:** if the path matches a route for a different method, the router returns `405 Method Not Allowed` with an `allow` header.
+- **Path-scoped middleware:** `use_at(pattern, mw)` runs `mw` only when `req.url.pathname` matches `pattern` (using the same `:param` and `*wildcard` syntax as routes) while preserving registration order across `use_middleware`, `use_cors`, and `use_at`.
+- **Explicit `HEAD` & automatic `HEAD` fallback:** register explicit handlers with `head(pattern, handler)`. If no explicit `HEAD` or `all` route matches with equal or higher score, `HEAD` falls back to the best matching `GET` route and strips the response body (cancelling unread streaming bodies) while preserving `status` and headers.
+- **405:** if the path matches a route for a different method, the router returns `405 Method Not Allowed` with an `allow` header (including `HEAD` whenever `GET` is allowed).
+- **HttpError:** raising `@http.HttpError` from handlers, `not_found`, middleware, or mounted sub-routers converts it to an `@http.Response` inside the middleware boundary without invoking `on_error`.
 - **Automatic OTel tracing:** matched routes annotate `http.route` and rename the active span to `"{METHOD} {ROUTE}"`. See [Observability](/moonflare/bindings/observability/#router-automatic-tracing).
 
 ### Mounting Sub-Routers (`Router::mount`)

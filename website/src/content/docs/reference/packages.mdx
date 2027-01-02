@@ -212,6 +212,7 @@ Type alias: `pub using @cf_sys {type ReadableStream}`.
 | Type | Kind | Key fields & methods |
 | :--- | :--- | :--- |
 | `Response` | `struct` | Field: `status`. Constructors: `new`, `text`, `bytes`, `json`, `json_str`, `json_value`, `html`, `html_raw`, `error`, `not_found`, `redirect`, `stream`, `sse`, `from_cf`, `from_js`, `from_stream_js`, `from_websocket_js`. Readers: `ok`, `status`, `url`, `redirected`, `header`, `headers`, `headers_all`, `body`, `body_bytes`, `body_text`, `is_buffered`, `read_text`, `read_bytes`, `read_json`, `read_json_as`, `cancel`. Modifiers: `with_header`, `with_appended_header`, `with_cookie`, `with_cors`, `to_cf`, `to_js_response` |
+| `HttpError` | `suberror` | `HttpError(status~, message~, response~)`. Constructors & methods: `new(status, message?, headers?)`, `from_response(Response)`, `status`, `message`, `to_response`, `Show`. Converted inside `@router.Router`'s middleware boundary without calling `on_error` |
 | `Html` | abstract | Auto-escaping `<+` builder: `new`, `write_string`, `write_escaped`, `write_string_interpolation`, `raw`, `safe_url`, `to_string`, `to_response` |
 | `HtmlRaw` | `struct` | Pre-escaped HTML wrapper passed through `ToHtml` |
 | `Cors` | `struct` | `new`, `permissive`, `preflight`, `apply` |
@@ -338,8 +339,8 @@ import {
 **`Router[E]` methods:**
 
 - **Setup & registration:** `new`, `register`, `register_with`
-- **HTTP verbs:** `get`, `post`, `put`, `patch`, `delete`, `options`, `all`, `route(@http.Method, path, handler)`
-- **Composition:** `mount(prefix, subrouter)`, `use_middleware`, `use_cors(@http.Cors)`
+- **HTTP verbs:** `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `all`, `route(@http.Method, path, handler)` (`HEAD` falls back to `GET` with body stripped when no explicit `HEAD`/`all` route wins)
+- **Composition:** `mount(prefix, subrouter)`, `use_middleware`, `use_at(pattern, mw)`, `use_cors(@http.Cors)`
 - **Dispatch & errors:** `handle`, `handle_context`, `not_found`, `on_error`
 
 ---
