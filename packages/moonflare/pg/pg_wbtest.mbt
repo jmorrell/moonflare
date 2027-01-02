@@ -1015,7 +1015,8 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
   clear_mock_pg_tracing()
   install_mock_pg_tracing()
   let tx_handshake_done : Ref[Bool] = { val: false, }
-  let (tx_transport, _, _) = make_scripted_transport(fn(_data) {
+  let tx_status : Ref[Byte] = { val: b'I', }
+  let (tx_transport, _, _) = make_scripted_transport(fn(data) {
     if !tx_handshake_done.val {
       tx_handshake_done.val = true
       let w = ByteWriter::new()
@@ -1025,12 +1026,32 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
       w.write_bytes(build_framed_msg(b'Z', b"I"))
       return [w.to_bytes()]
     }
+    let mut cmd_tag = "OK"
+    if data.length() > 6 && data[0] == b'P' {
+      let r = PayloadReader::new(data)
+      let _ = r.read_byte() catch { _ => b'\x00' }
+      let _ = r.read_i32_be() catch { _ => 0 }
+      let _ = r.read_cstr() catch { _ => "" }
+      let sql = r.read_cstr() catch { _ => "" }
+      if sql == "BEGIN" {
+        cmd_tag = "BEGIN"
+        tx_status.val = b'T'
+      } else if sql == "COMMIT" {
+        cmd_tag = "COMMIT"
+        tx_status.val = b'I'
+      } else if sql == "ROLLBACK" {
+        cmd_tag = "ROLLBACK"
+        tx_status.val = b'I'
+      }
+    }
     let w = ByteWriter::new()
     w.write_bytes(build_framed_msg(b'1', b""))
     w.write_bytes(build_framed_msg(b'2', b""))
     w.write_bytes(build_framed_msg(b'n', b""))
-    w.write_bytes(build_framed_msg(b'C', b"OK\x00"))
-    w.write_bytes(build_framed_msg(b'Z', b"I"))
+    w.write_bytes(
+      build_framed_msg(b'C', @cf_sys.encode_utf8(cmd_tag + "\u0000")),
+    )
+    w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, tx_status.val)))
     [w.to_bytes()]
   })
   let tx_client = Client::connect_with_transport(
@@ -1174,12 +1195,245 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
     }
     _ => fail("expected err spans array")
   }
+
+  // Part 4: TRANSACTION span behavior for silent COMMIT->ROLLBACK (25P02),
+  // nested DomainAbort rollback (NOT an OTel error), PgError (40P01), CfError,
+  // and generic Failure rollback (NOT an OTel error).
+  install_mock_pg_tracing()
+  let p4_handshake_done : Ref[Bool] = { val: false, }
+  let p4_tx_status : Ref[Byte] = { val: b'I', }
+  let (p4_transport, _, _) = make_scripted_transport(fn(data) {
+    if !p4_handshake_done.val {
+      p4_handshake_done.val = true
+      let w = ByteWriter::new()
+      let auth = ByteWriter::new()
+      auth.write_i32_be(0)
+      w.write_framed(b'R', auth)
+      w.write_bytes(build_framed_msg(b'Z', b"I"))
+      return [w.to_bytes()]
+    }
+    let sql = extract_parse_sql(data)
+    if sql == "INSERT INTO dup VALUES (1)" {
+      if p4_tx_status.val == b'T' {
+        p4_tx_status.val = b'E'
+      }
+      let w = ByteWriter::new()
+      w.write_bytes(
+        build_framed_msg(
+          b'E',
+          build_error_payload(
+            severity="ERROR",
+            code="23505",
+            message="duplicate key",
+          ),
+        ),
+      )
+      w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, p4_tx_status.val)))
+      return [w.to_bytes()]
+    }
+    let cmd_tag = if sql == "BEGIN" {
+      p4_tx_status.val = b'T'
+      "BEGIN"
+    } else if sql == "COMMIT" {
+      if p4_tx_status.val == b'E' {
+        p4_tx_status.val = b'I'
+        "ROLLBACK"
+      } else {
+        p4_tx_status.val = b'I'
+        "COMMIT"
+      }
+    } else if sql == "ROLLBACK" {
+      p4_tx_status.val = b'I'
+      "ROLLBACK"
+    } else if sql.has_prefix("SAVEPOINT ") {
+      "SAVEPOINT"
+    } else if sql.has_prefix("RELEASE SAVEPOINT ") {
+      "RELEASE"
+    } else if sql.has_prefix("ROLLBACK TO SAVEPOINT ") {
+      if p4_tx_status.val == b'E' {
+        p4_tx_status.val = b'T'
+      }
+      "ROLLBACK"
+    } else {
+      "INSERT 0 1"
+    }
+    let w = ByteWriter::new()
+    w.write_bytes(build_framed_msg(b'1', b""))
+    w.write_bytes(build_framed_msg(b'2', b""))
+    w.write_bytes(build_framed_msg(b'n', b""))
+    w.write_bytes(
+      build_framed_msg(b'C', @cf_sys.encode_utf8(cmd_tag + "\u0000")),
+    )
+    w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, p4_tx_status.val)))
+    [w.to_bytes()]
+  })
+  let p4_client = Client::connect_with_transport(
+    p4_transport,
+    host="pg.local",
+    port=5432,
+    user="app",
+    password="",
+    database="appdb",
+    application_name="moonflare",
+    trace=true,
+  )
+  // [0] Silent COMMIT -> ROLLBACK after caught PgError -> 25P02 Error span
+  let _ = p4_client.transaction(async fn(tx) {
+    let _ = tx.exec_sql("INSERT INTO dup VALUES (1)") catch {
+      _ => { columns: [], rows: [], row_count: 0, command_tag: "", }
+    }
+  }) catch {
+    _ => ()
+  }
+  // [1] Outer committed tx containing [2] nested DomainAbort -> NOT an OTel error
+  let _ = p4_client.transaction(async fn(tx) {
+    let _ = tx.transaction(_inner => raise DomainAbort("intentional 4xx")) catch {
+      DomainAbort(_) => ()
+      err => raise err
+    }
+  })
+  // [3] PgError 40P01 -> Error span
+  let _ = p4_client.transaction(_tx => {
+    raise PgError(
+      message="deadlock",
+      code="40P01",
+      severity="ERROR",
+      detail=None,
+      hint=None,
+      constraint=None,
+    )
+  }) catch {
+    _ => ()
+  }
+  // [4] CfError -> Error span
+  let _ = p4_client.transaction(_tx => {
+    raise @cf_sys.CfError::from_message("socket lost")
+  }) catch {
+    _ => ()
+  }
+  // [5] generic Failure -> NOT an OTel error
+  let _ = p4_client.transaction(_tx => fail("user rollback")) catch { _ => () }
+  p4_client.close()
+
+  let p4_spans_raw = read_mock_pg_trace_spans_json()
+  clear_mock_pg_tracing()
+  match @json.parse(p4_spans_raw) {
+    Array(arr) => {
+      let tx_spans : Array[Map[String, @json.Json]] = []
+      for s in arr {
+        match s {
+          Object(m) if m.get("name") == Some(Json::string("TRANSACTION appdb")) =>
+            tx_spans.push(m)
+          _ => ()
+        }
+      }
+      assert_eq(tx_spans.length(), 6)
+      // [0] silent COMMIT -> ROLLBACK (25P02)
+      match tx_spans[0].get("attrs") {
+        Some(Object(a)) => {
+          assert_eq(
+            a.get("db.transaction.rolled_back"),
+            Some(Json::boolean(true)),
+          )
+          assert_eq(
+            a.get("db.response.status_code"),
+            Some(Json::string("25P02")),
+          )
+          assert_eq(a.get("error.type"), Some(Json::string("25P02")))
+        }
+        _ => fail("expected attrs on silent rollback tx span")
+      }
+      match tx_spans[0].get("statuses") {
+        Some(Array(sts)) => assert_eq(sts.length(), 1)
+        _ => fail("expected error status on silent rollback tx span")
+      }
+      match tx_spans[0].get("exceptions") {
+        Some(Array(excs)) => assert_eq(excs.length(), 1)
+        _ => fail("expected exception event on silent rollback tx span")
+      }
+      // [2] DomainAbort nested tx span: NOT marked as OTel error!
+      match tx_spans[2].get("attrs") {
+        Some(Object(a)) => {
+          assert_eq(
+            a.get("db.transaction.rolled_back"),
+            Some(Json::boolean(true)),
+          )
+          assert_eq(a.get("error.type"), None)
+          assert_eq(a.get("db.response.status_code"), None)
+        }
+        _ => fail("expected attrs on DomainAbort tx span")
+      }
+      match tx_spans[2].get("statuses") {
+        Some(Array(sts)) => assert_eq(sts.length(), 0)
+        _ => fail("expected empty statuses on DomainAbort tx span")
+      }
+      match tx_spans[2].get("exceptions") {
+        Some(Array(excs)) => assert_eq(excs.length(), 0)
+        _ => fail("expected empty exceptions on DomainAbort tx span")
+      }
+      // [3] PgError 40P01
+      match tx_spans[3].get("attrs") {
+        Some(Object(a)) => {
+          assert_eq(
+            a.get("db.transaction.rolled_back"),
+            Some(Json::boolean(true)),
+          )
+          assert_eq(
+            a.get("db.response.status_code"),
+            Some(Json::string("40P01")),
+          )
+          assert_eq(a.get("error.type"), Some(Json::string("40P01")))
+        }
+        _ => fail("expected attrs on 40P01 tx span")
+      }
+      match tx_spans[3].get("statuses") {
+        Some(Array(sts)) => assert_eq(sts.length(), 1)
+        _ => fail("expected error status on 40P01 tx span")
+      }
+      // [4] CfError
+      match tx_spans[4].get("attrs") {
+        Some(Object(a)) => {
+          assert_eq(
+            a.get("db.transaction.rolled_back"),
+            Some(Json::boolean(true)),
+          )
+          assert_eq(a.get("error.type"), Some(Json::string("CfError")))
+        }
+        _ => fail("expected attrs on CfError tx span")
+      }
+      match tx_spans[4].get("statuses") {
+        Some(Array(sts)) => assert_eq(sts.length(), 1)
+        _ => fail("expected error status on CfError tx span")
+      }
+      // [5] generic Failure (non-DB rollback)
+      match tx_spans[5].get("attrs") {
+        Some(Object(a)) => {
+          assert_eq(
+            a.get("db.transaction.rolled_back"),
+            Some(Json::boolean(true)),
+          )
+          assert_eq(a.get("error.type"), None)
+        }
+        _ => fail("expected attrs on Failure tx span")
+      }
+      match tx_spans[5].get("statuses") {
+        Some(Array(sts)) => assert_eq(sts.length(), 0)
+        _ => fail("expected no error status on Failure tx span")
+      }
+      match tx_spans[5].get("exceptions") {
+        Some(Array(excs)) => assert_eq(excs.length(), 0)
+        _ => fail("expected no exception event on Failure tx span")
+      }
+    }
+    _ => fail("expected spans array")
+  }
 }
 
 ///|
 async test "Client::transaction issues BEGIN/COMMIT on success and BEGIN/ROLLBACK on error" {
   let sql_log : Array[String] = []
   let handshake_done : Ref[Bool] = { val: false, }
+  let tx_status : Ref[Byte] = { val: b'I', }
   let (transport, _, _) = make_scripted_transport(fn(data) {
     if !handshake_done.val {
       handshake_done.val = true
@@ -1191,6 +1445,7 @@ async test "Client::transaction issues BEGIN/COMMIT on success and BEGIN/ROLLBAC
       return [w.to_bytes()]
     }
     // Extract Parse query string from data
+    let mut cmd_tag = "OK"
     if data.length() > 6 && data[0] == b'P' {
       let r = PayloadReader::new(data)
       let _ = r.read_byte() catch { _ => b'\x00' }
@@ -1198,13 +1453,25 @@ async test "Client::transaction issues BEGIN/COMMIT on success and BEGIN/ROLLBAC
       let _ = r.read_cstr() catch { _ => "" }
       let sql = r.read_cstr() catch { _ => "" }
       sql_log.push(sql)
+      if sql == "BEGIN" {
+        cmd_tag = "BEGIN"
+        tx_status.val = b'T'
+      } else if sql == "COMMIT" {
+        cmd_tag = "COMMIT"
+        tx_status.val = b'I'
+      } else if sql == "ROLLBACK" {
+        cmd_tag = "ROLLBACK"
+        tx_status.val = b'I'
+      }
     }
     let w = ByteWriter::new()
     w.write_bytes(build_framed_msg(b'1', b""))
     w.write_bytes(build_framed_msg(b'2', b""))
     w.write_bytes(build_framed_msg(b'n', b""))
-    w.write_bytes(build_framed_msg(b'C', b"OK\x00"))
-    w.write_bytes(build_framed_msg(b'Z', b"I"))
+    w.write_bytes(
+      build_framed_msg(b'C', @cf_sys.encode_utf8(cmd_tag + "\u0000")),
+    )
+    w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, tx_status.val)))
     [w.to_bytes()]
   })
 
@@ -1345,4 +1612,225 @@ async test "Client handshake completes Cleartext and MD5 authentication and vali
     pg_md5_password(user="bob", password="secret", salt~),
   )
   md5_client.close()
+}
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct ByteaTestRow {
+  payload : Bytea
+}
+
+///|
+test "Bytea round-trips Base64, \\x hex, ToJson, ToSqlValue, and OID_BYTEA rows_as" {
+  let raw = b"\x00\xde\xad\xbe\xef\xff"
+  let wrapped = Bytea(raw)
+  assert_eq(wrapped.to_bytes(), raw)
+  assert_eq(
+    @cf_sys.ToSqlValue::to_sql_value(wrapped),
+    @cf_sys.SqlValue::Blob(raw),
+  )
+
+  let encoded_json = @json.ToJson::to_json(wrapped)
+  assert_eq(encoded_json, Json::string(base64_encode(raw)))
+
+  let from_b64 : Bytea = @json.from_json(encoded_json)
+  assert_eq(from_b64, wrapped)
+
+  let from_hex_lower : Bytea = @json.from_json(Json::string("\\x00deadbeefff"))
+  assert_eq(from_hex_lower, wrapped)
+
+  let from_hex_upper : Bytea = @json.from_json(Json::string("\\X00DEADBEEFFF"))
+  assert_eq(from_hex_upper, wrapped)
+
+  let from_empty_hex : Bytea = @json.from_json(Json::string("\\x"))
+  assert_eq(from_empty_hex, Bytea(b""))
+
+  let from_empty_b64 : Bytea = @json.from_json(Json::string(""))
+  assert_eq(from_empty_b64, Bytea(b""))
+
+  let bad_json = try {
+    let _ : Bytea = @json.from_json(Json::number(1.0))
+    false
+  } catch {
+    @json.JsonDecodeError(_) => true
+  }
+  assert_eq(bad_json, true)
+
+  let bad_b64 = try {
+    let _ : Bytea = @json.from_json(Json::string("abc"))
+    false
+  } catch {
+    @json.JsonDecodeError(_) => true
+  }
+  assert_eq(bad_b64, true)
+
+  let cols = decode_row_description(
+    build_row_desc_payload([("payload", OID_BYTEA)]),
+  )
+  let row = decode_data_row(
+    build_data_row_payload([Some("\\x00deadbeefff")]),
+    cols,
+  )
+  let res : PgResult = {
+    columns: cols,
+    rows: [row],
+    row_count: 1,
+    command_tag: "SELECT 1",
+  }
+  let decoded : ByteaTestRow? = res.first_as()
+  assert_eq(decoded, Some({ payload: wrapped, }))
+}
+
+///|
+suberror DomainAbort {
+  DomainAbort(String)
+}
+
+///|
+fn extract_parse_sql(data : Bytes) -> String {
+  if data.length() > 6 && data[0] == b'P' {
+    let r = PayloadReader::new(data)
+    let _ = r.read_byte() catch { _ => b'\x00' }
+    let _ = r.read_i32_be() catch { _ => 0 }
+    let _ = r.read_cstr() catch { _ => "" }
+    r.read_cstr() catch {
+      _ => ""
+    }
+  } else {
+    ""
+  }
+}
+
+///|
+async fn close_without_raise(c : Client) -> Unit noraise {
+  c.close()
+}
+
+///|
+async test "Client::transaction raises PgError(25P02) on COMMIT -> ROLLBACK and uses SAVEPOINTs when nested" {
+  let sql_log : Array[String] = []
+  let handshake_done : Ref[Bool] = { val: false, }
+  let tx_status : Ref[Byte] = { val: b'I', }
+  let (transport, _, _) = make_scripted_transport(fn(data) {
+    if !handshake_done.val {
+      handshake_done.val = true
+      let w = ByteWriter::new()
+      let auth = ByteWriter::new()
+      auth.write_i32_be(0)
+      w.write_framed(b'R', auth)
+      w.write_bytes(build_framed_msg(b'Z', b"I"))
+      return [w.to_bytes()]
+    }
+    let sql = extract_parse_sql(data)
+    if sql.length() > 0 {
+      sql_log.push(sql)
+    }
+    if sql == "INSERT INTO dup VALUES (1)" {
+      if tx_status.val == b'T' {
+        tx_status.val = b'E'
+      }
+      let w = ByteWriter::new()
+      w.write_bytes(
+        build_framed_msg(
+          b'E',
+          build_error_payload(
+            severity="ERROR",
+            code="23505",
+            message="duplicate key",
+          ),
+        ),
+      )
+      w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, tx_status.val)))
+      return [w.to_bytes()]
+    }
+    let cmd_tag = if sql == "BEGIN" {
+      tx_status.val = b'T'
+      "BEGIN"
+    } else if sql == "COMMIT" {
+      if tx_status.val == b'E' {
+        tx_status.val = b'I'
+        "ROLLBACK"
+      } else {
+        tx_status.val = b'I'
+        "COMMIT"
+      }
+    } else if sql == "ROLLBACK" {
+      tx_status.val = b'I'
+      "ROLLBACK"
+    } else if sql.has_prefix("SAVEPOINT ") {
+      "SAVEPOINT"
+    } else if sql.has_prefix("RELEASE SAVEPOINT ") {
+      "RELEASE"
+    } else if sql.has_prefix("ROLLBACK TO SAVEPOINT ") {
+      if tx_status.val == b'E' {
+        tx_status.val = b'T'
+      }
+      "ROLLBACK"
+    } else {
+      "INSERT 0 1"
+    }
+    let w = ByteWriter::new()
+    w.write_bytes(build_framed_msg(b'1', b""))
+    w.write_bytes(build_framed_msg(b'2', b""))
+    w.write_bytes(build_framed_msg(b'n', b""))
+    w.write_bytes(
+      build_framed_msg(b'C', @cf_sys.encode_utf8(cmd_tag + "\u0000")),
+    )
+    w.write_bytes(build_framed_msg(b'Z', Bytes::make(1, tx_status.val)))
+    [w.to_bytes()]
+  })
+
+  let client = Client::connect_with_transport(
+    transport,
+    host="pg.local",
+    port=5432,
+    user="app",
+    password="",
+    database="appdb",
+    application_name="moonflare",
+    trace=false,
+  )
+
+  // 1. Silent COMMIT -> ROLLBACK after caught PgError raises PgError(25P02)
+  let silent_rb_res : (String, String) = try {
+    let _ = client.transaction(async fn(tx) {
+      let _ = tx.exec_sql("INSERT INTO dup VALUES (1)") catch {
+        _ => { columns: [], rows: [], row_count: 0, command_tag: "", }
+      }
+      42
+    })
+    ("", "")
+  } catch {
+    PgError(code~, message~, ..) => (code, message)
+    _ => ("other", "")
+  }
+  assert_eq(silent_rb_res.0, "25P02")
+  assert_eq(silent_rb_res.1.contains("ROLLBACK"), true)
+
+  // 2. Nested transactions use unique SAVEPOINT / RELEASE / ROLLBACK TO SAVEPOINT
+  sql_log.clear()
+  let nested_val = client.transaction(async fn(tx) {
+    let _ = tx.exec_sql("INSERT INTO t VALUES (1)")
+    let a = tx.transaction(async fn(inner) {
+      let _ = inner.exec_sql("INSERT INTO t VALUES (2)")
+      10
+    })
+    let b = tx.transaction(async fn(inner) {
+      let _ = inner.exec_sql("INSERT INTO t VALUES (3)")
+      raise DomainAbort("intentional 4xx")
+    }) catch {
+      DomainAbort(_) => 0
+      err => raise err
+    }
+    a + b
+  })
+  assert_eq(nested_val, 10)
+  assert_eq(sql_log, [
+    "BEGIN", "INSERT INTO t VALUES (1)", "SAVEPOINT mf_sp_1", "INSERT INTO t VALUES (2)",
+    "RELEASE SAVEPOINT mf_sp_1", "SAVEPOINT mf_sp_2", "INSERT INTO t VALUES (3)",
+    "ROLLBACK TO SAVEPOINT mf_sp_2", "COMMIT",
+  ])
+
+  close_without_raise(client)
+  assert_eq(client.is_closed(), true)
 }

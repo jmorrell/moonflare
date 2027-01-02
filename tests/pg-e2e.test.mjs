@@ -195,6 +195,7 @@ function startMockPgServer() {
     let scram = null;
     let txStatus = "I";
     let txSnapshot = null; // Map clone while in tx
+    let savepoints = []; // stack of { name, rows, txStatus }
     let currentSql = "";
     let currentParams = [];
     let pendingResponses = [];
@@ -228,18 +229,69 @@ function startMockPgServer() {
       if (upper === "BEGIN") {
         txStatus = "T";
         txSnapshot = new Map(state.rows);
+        savepoints.length = 0;
         return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("BEGIN")];
       }
+      if (upper.startsWith("SAVEPOINT ")) {
+        if (txStatus === "E") {
+          return [
+            buildError({
+              code: "25P02",
+              message: "current transaction is aborted, commands ignored until end of transaction block",
+            }),
+          ];
+        }
+        const spName = trimmed.slice("SAVEPOINT ".length).trim();
+        savepoints.push({
+          name: spName,
+          rows: new Map(activeRows()),
+        });
+        return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("SAVEPOINT")];
+      }
+      if (upper.startsWith("RELEASE SAVEPOINT ")) {
+        if (txStatus === "E") {
+          return [
+            buildError({
+              code: "25P02",
+              message: "current transaction is aborted, commands ignored until end of transaction block",
+            }),
+          ];
+        }
+        const spName = trimmed.slice("RELEASE SAVEPOINT ".length).trim();
+        const idx = savepoints.findIndex((s) => s.name === spName);
+        if (idx >= 0) {
+          savepoints.length = idx;
+        }
+        return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("RELEASE")];
+      }
+      if (upper.startsWith("ROLLBACK TO SAVEPOINT ")) {
+        const spName = trimmed.slice("ROLLBACK TO SAVEPOINT ".length).trim();
+        const idx = savepoints.findIndex((s) => s.name === spName);
+        if (idx >= 0) {
+          txSnapshot = new Map(savepoints[idx].rows);
+          savepoints.length = idx + 1;
+          txStatus = "T";
+        }
+        return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("ROLLBACK")];
+      }
       if (upper === "COMMIT") {
+        if (txStatus === "E") {
+          txSnapshot = null;
+          savepoints.length = 0;
+          txStatus = "I";
+          return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("ROLLBACK")];
+        }
         if (txSnapshot) {
           state.rows = txSnapshot;
           txSnapshot = null;
         }
+        savepoints.length = 0;
         txStatus = "I";
         return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("COMMIT")];
       }
       if (upper === "ROLLBACK") {
         txSnapshot = null;
+        savepoints.length = 0;
         txStatus = "I";
         return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("ROLLBACK")];
       }
@@ -568,6 +620,12 @@ struct CountRow {
 }
 
 ///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct ByteaRow {
+  payload : @pg.Bytea
+}
+
+///|
 pub async fn fetch(
   req : @http.Request,
   env : @workers.Env,
@@ -785,6 +843,127 @@ pub async fn fetch(
         err => "\{err}"
       }
       @http.Response::json({ "error": msg })
+    }
+    "/tx-silent-rollback" => {
+      let url = "postgres://alice:clear-pass@127.0.0.1:\{port}/db_clear?sslmode=disable"
+      let (code, message) = @pg.Client::with_url(url, async fn(client) {
+        try {
+          let _ = client.transaction(async fn(tx) {
+            let meta : @json.Json = { "tags": ["dup"] }
+            let q_dup = @workers.SqlQuery::new()
+            q_dup <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{1}, \{"dup"}, \{true}, \{(None : String?)}, \{meta})"
+            let _ = tx.exec(q_dup) catch {
+              _ => {
+                columns: [],
+                rows: [],
+                row_count: 0,
+                command_tag: "",
+              }
+            }
+            "should-not-commit"
+          })
+          ("", "unexpected-commit")
+        } catch {
+          @pg.PgError::PgError(code~, message~, ..) => (code, message)
+          other => ("other", "\{other}")
+        }
+      })
+      @http.Response::json({ "code": code, "message": message })
+    }
+    "/tx-nested-savepoints" => {
+      let url = "postgres://alice:clear-pass@127.0.0.1:\{port}/db_clear?sslmode=disable"
+      let result = @pg.Client::with_url(url, async fn(client) {
+        client.transaction(async fn(tx) {
+          let meta : @json.Json = { "tags": ["sp"] }
+          let q20 = @workers.SqlQuery::new()
+          q20 <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{20}, \{"outer"}, \{true}, \{(None : String?)}, \{meta})"
+          let _ = tx.exec(q20)
+
+          let _ = tx.transaction(async fn(sp1) {
+            let q21 = @workers.SqlQuery::new()
+            q21 <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{21}, \{"sp1-ok"}, \{true}, \{(None : String?)}, \{meta})"
+            let _ = sp1.exec(q21)
+          })
+
+          let _ = tx.transaction(async fn(sp2) {
+            let q22 = @workers.SqlQuery::new()
+            q22 <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{22}, \{"sp2-rb"}, \{true}, \{(None : String?)}, \{meta})"
+            let _ = sp2.exec(q22)
+            fail("rollback savepoint 2")
+          }) catch {
+            _ => ()
+          }
+
+          let _ = tx.transaction(async fn(sp3) {
+            let q23 = @workers.SqlQuery::new()
+            q23 <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{23}, \{"sp3-ok"}, \{true}, \{(None : String?)}, \{meta})"
+            let _ = sp3.exec(q23)
+          })
+
+          "ok"
+        })
+      })
+      let (has20, has21, has22, has23) = @pg.Client::with_url(url, async fn(
+        client,
+      ) {
+        let check = async fn(id : Int) -> Bool {
+          let q = @workers.SqlQuery::new()
+          q <+ "SELECT id, name, active, bio, meta FROM items WHERE id = \{id}"
+          let r : Item? = client.first_as(q)
+          r is Some(_)
+        }
+        (check(20), check(21), check(22), check(23))
+      })
+      @http.Response::json({
+        "result": result,
+        "has20": has20,
+        "has21": has21,
+        "has22": has22,
+        "has23": has23,
+      })
+    }
+    "/bytea-struct" => {
+      let url = "postgres://alice:clear-pass@127.0.0.1:\{port}/db_clear?sslmode=disable"
+      let raw = b"\x00\xde\xad\xbe\xef\xff"
+      let (roundtrip_ok, hex_ok) = @pg.Client::with_url(url, async fn(client) {
+        let q = @workers.SqlQuery::new()
+        q <+ "SELECT \{@pg.Bytea(raw)}::bytea AS payload"
+        let row : ByteaRow? = client.first_as(q)
+        let ok = match row {
+          Some(r) => r.payload == @pg.Bytea(raw) && r.payload.to_bytes() == raw
+          None => false
+        }
+        let from_hex : @pg.Bytea = @json.from_json(
+          Json::string("\\x00deadbeefff"),
+        )
+        (ok, from_hex == @pg.Bytea(raw))
+      })
+      @http.Response::json({ "roundtrip_ok": roundtrip_ok, "hex_ok": hex_ok })
+    }
+    "/with-hyperdrive" => {
+      let hd = @cf.Hyperdrive::from_env(env, "DB")
+      let name = @pg.Client::with_hyperdrive(hd, async fn(client) {
+        let q = @workers.SqlQuery::new()
+        q <+ "SELECT id, name, active, bio, meta FROM items WHERE id = \{1}"
+        let item : Item? = client.first_as(q)
+        match item {
+          Some(it) => it.name
+          None => ""
+        }
+      })
+      @http.Response::json({ "name": name })
+    }
+    "/with-url-error" => {
+      let url = "postgres://alice:clear-pass@127.0.0.1:\{port}/db_clear?sslmode=disable"
+      let caught = try {
+        let _ : Unit = @pg.Client::with_url(url, (_client) => {
+          fail("boom inside with_url")
+        })
+        false
+      } catch {
+        _ => true
+      }
+      @http.Response::json({ "caught": caught })
     }
     _ => @http.Response::not_found()
   }
@@ -1082,6 +1261,79 @@ describe("Moonflare @pg PostgreSQL v3 wire-protocol E2E in workerd / Miniflare 5
     expect(resp.status, text).toBe(200);
     const body = JSON.parse(text);
     expect(body.error).toContain("declined SSL/TLS");
+  });
+
+  it("raises PgError(25P02) when COMMIT returns command_tag ROLLBACK after a caught PgError", async () => {
+    const resp = await mf.dispatchFetch(
+      `https://example.com/tx-silent-rollback?port=${pgPort}`,
+    );
+    const text = await resp.text();
+    expect(resp.status, text).toBe(200);
+    const body = JSON.parse(text);
+    expect(body.code).toBe("25P02");
+    expect(body.message).toContain("ROLLBACK");
+  });
+
+  it("uses unique SAVEPOINT / RELEASE / ROLLBACK TO SAVEPOINT for nested transactions", async () => {
+    pgState.queryLog.length = 0;
+    const resp = await mf.dispatchFetch(
+      `https://example.com/tx-nested-savepoints?port=${pgPort}`,
+    );
+    const text = await resp.text();
+    expect(resp.status, text).toBe(200);
+    expect(JSON.parse(text)).toEqual({
+      result: "ok",
+      has20: true,
+      has21: true,
+      has22: false,
+      has23: true,
+    });
+    const txSqls = pgState.queryLog
+      .map((entry) => entry.sql.trim())
+      .filter((s) =>
+        /^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT |RELEASE SAVEPOINT |ROLLBACK TO SAVEPOINT )/.test(
+          s,
+        ),
+      );
+    expect(txSqls).toEqual([
+      "BEGIN",
+      "SAVEPOINT mf_sp_1",
+      "RELEASE SAVEPOINT mf_sp_1",
+      "SAVEPOINT mf_sp_2",
+      "ROLLBACK TO SAVEPOINT mf_sp_2",
+      "SAVEPOINT mf_sp_3",
+      "RELEASE SAVEPOINT mf_sp_3",
+      "COMMIT",
+    ]);
+  });
+
+  it("round-trips @pg.Bytea through SqlQuery bind, OID_BYTEA result, and FromJson", async () => {
+    const resp = await mf.dispatchFetch(
+      `https://example.com/bytea-struct?port=${pgPort}`,
+    );
+    const text = await resp.text();
+    expect(resp.status, text).toBe(200);
+    expect(JSON.parse(text)).toEqual({ roundtrip_ok: true, hex_ok: true });
+  });
+
+  it("supports Client::with_hyperdrive and Client::with_url (closing on error too)", async () => {
+    const beforeTerminated = pgState.terminatedCount;
+    const r1 = await mf.dispatchFetch(
+      `https://example.com/with-hyperdrive?port=${pgPort}`,
+    );
+    const t1 = await r1.text();
+    expect(r1.status, t1).toBe(200);
+    expect(JSON.parse(t1)).toEqual({ name: "alpha" });
+
+    const r2 = await mf.dispatchFetch(
+      `https://example.com/with-url-error?port=${pgPort}`,
+    );
+    const t2 = await r2.text();
+    expect(r2.status, t2).toBe(200);
+    expect(JSON.parse(t2)).toEqual({ caught: true });
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(pgState.terminatedCount).toBeGreaterThanOrEqual(beforeTerminated + 2);
   });
 
   it("adds minimal gzipped bundle-size overhead when importing @pg in release builds", async () => {

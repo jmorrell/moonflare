@@ -105,6 +105,27 @@ fn record_pg_span_error(span : @cf_sys.Span, err : Error) -> Unit {
 }
 
 ///|
+/// Record the outcome of an aborted `TRANSACTION` span.
+///
+/// Only actual database/transport failures (`PgError` and `@cf_sys.CfError`)
+/// mark the span as an OTel error with an exception event. User-domain or HTTP
+/// control-flow errors that intentionally trigger a rollback only set
+/// `db.transaction.rolled_back = true`.
+fn record_tx_span_error(
+  span : @cf_sys.Span,
+  err : Error,
+  rolled_back : Bool,
+) -> Unit {
+  if rolled_back {
+    let _ = span.set_attr("db.transaction.rolled_back", true) catch { _ => () }
+  }
+  match err {
+    PgError(_) | @cf_sys.CfError::_ => record_pg_span_error(span, err)
+    _ => ()
+  }
+}
+
+///|
 /// Execute `work` inside an active Cloudflare OpenTelemetry span following
 /// stable OpenTelemetry Database / PostgreSQL client semantic conventions
 /// (v1.33+) when `enabled == true` and `@workers.tracing()` is available.
@@ -117,6 +138,7 @@ async fn[T] with_pg_span(
   op_name : String,
   query_text : String?,
   on_result : (@cf_sys.Span, T) -> Unit,
+  on_error~ : (@cf_sys.Span, Error) -> Unit = record_pg_span_error,
   work : async () -> T raise Error,
 ) -> T raise Error {
   if !enabled {
@@ -147,7 +169,7 @@ async fn[T] with_pg_span(
         res
       }
       Err(err) => {
-        record_pg_span_error(span, err)
+        on_error(span, err)
         raise err
       }
     }

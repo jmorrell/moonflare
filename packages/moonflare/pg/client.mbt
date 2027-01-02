@@ -26,6 +26,7 @@ struct Client {
   mut closed : Bool
   mut tx_status : Byte
   mut backend_pid : Int32
+  mut savepoint_seq : Int32
   server_params : Map[String, String]
 }
 
@@ -114,6 +115,48 @@ pub async fn Client::connect_url(
     application_name=cfg.application_name,
     trace~,
   )
+}
+
+///|
+/// Connect to PostgreSQL through a Cloudflare Hyperdrive binding, run
+/// `f(client)`, and always close the client afterwards (even when `f` raises).
+///
+/// Avoids calling `async` `close()` inside `defer` (which triggers warning
+/// `W0098`).
+pub async fn[T] Client::with_hyperdrive(
+  hd : @cf_sys.Hyperdrive,
+  ssl~ : SslMode = Off,
+  application_name~ : String = "moonflare",
+  trace~ : Bool = true,
+  f : async (Client) -> T raise Error,
+) -> T raise Error {
+  let client = Client::connect_hyperdrive(hd, ssl~, application_name~, trace~)
+  let outcome : Result[T, Error] = Ok(f(client)) catch { err => Err(err) }
+  client.close()
+  match outcome {
+    Ok(res) => res
+    Err(err) => raise err
+  }
+}
+
+///|
+/// Connect to PostgreSQL from a `postgres://` or `postgresql://` URL, run
+/// `f(client)`, and always close the client afterwards (even when `f` raises).
+///
+/// Avoids calling `async` `close()` inside `defer` (which triggers warning
+/// `W0098`).
+pub async fn[T] Client::with_url(
+  url : String,
+  trace~ : Bool = true,
+  f : async (Client) -> T raise Error,
+) -> T raise Error {
+  let client = Client::connect_url(url, trace~)
+  let outcome : Result[T, Error] = Ok(f(client)) catch { err => Err(err) }
+  client.close()
+  match outcome {
+    Ok(res) => res
+    Err(err) => raise err
+  }
 }
 
 ///|
@@ -214,6 +257,7 @@ async fn Client::connect_with_transport(
     closed: false,
     tx_status: b'I',
     backend_pid: 0,
+    savepoint_seq: 0,
     server_params: Map([]),
   }
   let outcome : Result[Unit, Error] = try {
@@ -553,10 +597,24 @@ pub async fn Client::exec_sql(
 ///|
 /// Run `f(self)` inside a PostgreSQL transaction (`BEGIN` -> `f(self)` ->
 /// `COMMIT`), automatically issuing `ROLLBACK` if `f` raises an error.
+///
+/// If `self.in_transaction()` is already `true`, automatically uses a unique
+/// `SAVEPOINT mf_sp_<n>` / `RELEASE SAVEPOINT mf_sp_<n>` /
+/// `ROLLBACK TO SAVEPOINT mf_sp_<n>` instead of issuing a duplicate `BEGIN`.
+///
+/// Raises `PgError` with SQLSTATE `25P02` if `COMMIT` does not complete with
+/// command tag `"COMMIT"` (for example, when PostgreSQL silently answers
+/// `"ROLLBACK"` because a caught error left the transaction aborted).
+///
+/// On rollback, the `TRANSACTION` tracing span records
+/// `db.transaction.rolled_back = true`. Only `PgError` and `@cf_sys.CfError`
+/// mark the span as an OTel error; user-domain/HTTP errors thrown to abort a
+/// transaction do not set error status or record an exception event.
 pub async fn[T] Client::transaction(
   self : Client,
   f : async (Client) -> T raise Error,
 ) -> T raise Error {
+  let rolled_back : Ref[Bool] = { val: false, }
   with_pg_span(
     self.trace,
     self.host,
@@ -565,16 +623,44 @@ pub async fn[T] Client::transaction(
     "TRANSACTION",
     None,
     fn(_span, _res : T) { () },
+    on_error=fn(span, err) {
+      record_tx_span_error(span, err, rolled_back.val)
+    },
     async fn() {
-      let _ = self.run_extended_query("BEGIN", [])
+      let is_nested = self.in_transaction()
+      let (begin_sql, commit_sql, rollback_sql) = if is_nested {
+        self.savepoint_seq = self.savepoint_seq + 1
+        let sp = "mf_sp_\{self.savepoint_seq}"
+        (
+          "SAVEPOINT \{sp}",
+          "RELEASE SAVEPOINT \{sp}",
+          "ROLLBACK TO SAVEPOINT \{sp}",
+        )
+      } else {
+        ("BEGIN", "COMMIT", "ROLLBACK")
+      }
+      let _ = self.run_extended_query(begin_sql, [])
       let outcome : Result[T, Error] = Ok(f(self)) catch { err => Err(err) }
       match outcome {
         Ok(res) => {
-          let _ = self.run_extended_query("COMMIT", [])
+          let commit_res = self.run_extended_query(commit_sql, [])
+          if (!is_nested && commit_res.command_tag != "COMMIT") ||
+            (is_nested && commit_res.command_tag == "ROLLBACK") {
+            rolled_back.val = true
+            raise PgError(
+              message="PostgreSQL transaction was rolled back instead of committed (command tag: \{commit_res.command_tag})",
+              code="25P02",
+              severity="ERROR",
+              detail=None,
+              hint=None,
+              constraint=None,
+            )
+          }
           res
         }
         Err(err) => {
-          let _ = self.run_extended_query("ROLLBACK", []) catch {
+          rolled_back.val = true
+          let _ = self.run_extended_query(rollback_sql, []) catch {
             _ => { columns: [], rows: [], row_count: 0, command_tag: "", }
           }
           raise err
@@ -587,7 +673,7 @@ pub async fn[T] Client::transaction(
 ///|
 /// Gracefully close the PostgreSQL connection by sending `Terminate` ('X') and
 /// closing the underlying TCP socket. Idempotent and never raises.
-pub async fn Client::close(self : Client) -> Unit {
+pub async fn Client::close(self : Client) -> Unit noraise {
   if self.closed {
     return
   }

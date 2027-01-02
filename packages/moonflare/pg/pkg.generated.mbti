@@ -27,9 +27,16 @@ pub fn PgError::to_string(Self) -> String
 pub impl Show for PgError
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Bytea(Bytes)
+pub fn Bytea::to_bytes(Self) -> Bytes
+pub impl @cf_sys.ToSqlValue for Bytea
+pub impl @json.FromJson for Bytea
+pub impl @json.ToJson for Bytea
+
 type Client
 pub fn Client::backend_pid(Self) -> Int32
-pub async fn Client::close(Self) -> Unit
+pub async fn Client::close(Self) -> Unit noraise
 pub async fn Client::connect(host~ : String, port? : Int32, user~ : String, password? : String, database~ : String, ssl? : SslMode, application_name? : String, trace? : Bool) -> Self
 pub async fn Client::connect_hyperdrive(@cf_sys.Hyperdrive, ssl? : SslMode, application_name? : String, trace? : Bool) -> Self
 pub async fn Client::connect_url(String, trace? : Bool) -> Self
@@ -46,6 +53,8 @@ pub async fn[T : @json.FromJson] Client::query_as(Self, @cf_sys.SqlQuery) -> Arr
 pub async fn Client::query_sql(Self, String, params? : Array[@cf_sys.SqlValue]) -> PgResult
 pub fn Client::server_param(Self, String) -> String?
 pub async fn[T] Client::transaction(Self, async (Self) -> T) -> T
+pub async fn[T] Client::with_hyperdrive(@cf_sys.Hyperdrive, ssl? : SslMode, application_name? : String, trace? : Bool, async (Self) -> T) -> T
+pub async fn[T] Client::with_url(String, trace? : Bool, async (Self) -> T) -> T
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PgColumn {

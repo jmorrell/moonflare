@@ -288,8 +288,72 @@ fn encode_bytea_hex(data : Bytes) -> String {
 }
 
 ///|
-/// Decode a PostgreSQL `BYTEA` text representation (standard hex format
-/// `\x...` or legacy escape format) into raw `Bytes`.
+/// Wrapper around raw `Bytes` for PostgreSQL `BYTEA` columns.
+///
+/// - `FromJson` accepts either standard Base64 strings (produced when `@pg`
+///   decodes `OID_BYTEA` result cells into JSON) or PostgreSQL hex strings
+///   (`\x...` / `\X...`).
+/// - `ToJson` encodes as a standard Base64 JSON string (matching `OID_BYTEA`
+///   result cells).
+/// - `@cf_sys.ToSqlValue` binds the underlying bytes as `SqlValue::Blob`, which
+///   `@pg` encodes in PostgreSQL hex format (`\x...`).
+#derive(Eq, Debug)
+pub(all) struct Bytea(Bytes)
+
+///|
+/// Return the underlying raw `Bytes`.
+pub fn Bytea::to_bytes(self : Bytea) -> Bytes {
+  self.0
+}
+
+///|
+pub impl @json.ToJson for Bytea with fn to_json(self) {
+  Json::string(base64_encode(self.0))
+}
+
+///|
+pub impl @json.FromJson for Bytea with fn from_json(json, path) {
+  match json {
+    String(s) => {
+      let raw = if s.length() >= 2 &&
+        s[0] == '\\' &&
+        (s[1] == 'x' || s[1] == 'X') {
+        decode_bytea(s) catch {
+          err =>
+            raise @json.JsonDecodeError(
+              (path, "Bytea::from_json: \{err.message()}"),
+            )
+        }
+      } else {
+        decode_base64(s) catch {
+          err =>
+            raise @json.JsonDecodeError(
+              (path, "Bytea::from_json: \{err.message()}"),
+            )
+        }
+      }
+      Bytea(raw)
+    }
+    _ =>
+      raise @json.JsonDecodeError((path, "Bytea::from_json: expected string"))
+  }
+}
+
+///|
+pub impl @cf_sys.ToSqlValue for Bytea with fn to_sql_value(self) {
+  @cf_sys.SqlValue::Blob(self.0)
+}
+
+///|
+/// Decode a raw PostgreSQL `BYTEA` wire-protocol text representation (standard
+/// hex format `\x...` or legacy escape format) into raw `Bytes`.
+///
+/// **Do NOT call this on JSON cells returned by `PgResult::rows`!** `@pg`
+/// decodes `OID_BYTEA` result cells into standard Base64 JSON strings; passing
+/// a Base64 string to `decode_bytea` will silently interpret it as legacy
+/// Postgres escape ASCII and return corrupted bytes. Decode `BYTEA` result
+/// columns using `@pg.Bytea` (via `rows_as`/`first_as`) or `@pg.decode_base64`
+/// instead.
 pub fn decode_bytea(raw : String) -> Bytes raise @cf_sys.CfError {
   let len = raw.length()
   if len >= 2 && raw[0] == '\\' && (raw[1] == 'x' || raw[1] == 'X') {
@@ -379,8 +443,8 @@ fn encode_sql_value(value : @cf_sys.SqlValue) -> Bytes? {
 ///   with exact `repr` (or `Json::string` for `NaN`/`Infinity`/`-Infinity`)
 /// - `114` (`JSON`), `3802` (`JSONB`) -> parsed `@json.Json`
 /// - `17` (`BYTEA`) -> decoded from PostgreSQL hex/escape format and
-///   represented as a standard Base64 `Json::string` (use `decode_base64` for
-///   raw `Bytes`)
+///   represented as a standard Base64 `Json::string` (decode into `@pg.Bytea`
+///   via `rows_as`/`first_as`, or call `decode_base64` — NOT `decode_bytea`)
 /// - All other OIDs (`TEXT`, `VARCHAR`, `UUID`, `TIMESTAMP`, `DATE`, etc.) ->
 ///   `Json::string`
 fn decode_pg_value(type_oid : Int32, raw : Bytes) -> @json.Json {
