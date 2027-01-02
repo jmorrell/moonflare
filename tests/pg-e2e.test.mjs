@@ -290,8 +290,17 @@ function startMockPgServer() {
       if (upper.startsWith("SELECT") && upper.includes("FROM ITEMS")) {
         const tbl = activeRows();
         let matched;
-        if (upper.includes("SELECT NULL WHERE FALSE")) {
+        if (upper.includes("WHERE ID IN (SELECT NULL WHERE FALSE)")) {
+          return [
+            buildError({
+              code: "42883",
+              message: "operator does not exist: integer = text",
+            }),
+          ];
+        } else if (upper.includes("WHERE ID = ANY('{}')")) {
           matched = [];
+        } else if (upper.includes("WHERE ID <> ALL('{}')")) {
+          matched = [...tbl.values()];
         } else if (upper.includes("WHERE ID IN")) {
           const wanted = new Set(params.map((p) => Number(p)));
           matched = [...tbl.values()].filter((r) => wanted.has(r.id));
@@ -601,7 +610,7 @@ pub async fn fetch(
       q <+ "/* chunked */ SELECT id, name, active, bio, meta FROM items WHERE id IN (\{q => q.write_in(ids)})"
       let rows : Array[Item] = client.query(q).rows_as()
 
-      // Empty write_in([]) rewrites SELECT NULL WHERE 0 -> SELECT NULL WHERE FALSE
+      // Empty write_in([]) rewrites IN (SELECT NULL WHERE 0) -> = ANY('{}')
       let empty : Array[Int] = []
       let q_empty = @workers.SqlQuery::new()
       q_empty <+ "SELECT id, name, active, bio, meta FROM items WHERE id IN (\{q => q.write_in(empty)})"

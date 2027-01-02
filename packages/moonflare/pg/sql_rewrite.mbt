@@ -163,21 +163,62 @@ fn skip_quoted_or_comment(sql : String, start : Int32) -> Int32? {
 }
 
 ///|
+const EMPTY_IN_MARKER : String = "SELECT NULL WHERE 0"
+
+///|
+/// Match `[NOT] IN (SELECT NULL WHERE 0)` starting at `start` (must sit at a
+/// word boundary on `N`/`n`/`I`/`i`). Returns `(end_index_exclusive, is_not)`.
+fn match_empty_in_clause(sql : String, start : Int32) -> (Int32, Bool)? {
+  let len = sql.length()
+  if start >= len || (start > 0 && is_ident_char(sql[start - 1])) {
+    return None
+  }
+  let (after_in, is_not) = match match_keyword(sql, start, "NOT") {
+    Some(after_not) =>
+      match match_keyword(sql, after_not, "IN") {
+        Some(p) => (p, true)
+        None => return None
+      }
+    None =>
+      match match_keyword(sql, start, "IN") {
+        Some(p) => (p, false)
+        None => return None
+      }
+  }
+  let lparen = skip_ws_and_comments(sql, after_in)
+  if lparen >= len || sql[lparen] != '(' {
+    return None
+  }
+  let inner = skip_ws_and_comments(sql, lparen + 1)
+  if !matches_at(sql, inner, EMPTY_IN_MARKER) {
+    return None
+  }
+  let rparen = skip_ws_and_comments(sql, inner + EMPTY_IN_MARKER.length())
+  if rparen >= len || sql[rparen] != ')' {
+    return None
+  }
+  Some((rparen + 1, is_not))
+}
+
+///|
 /// Rewrite SQLite-style `?` placeholders into PostgreSQL `$1, $2, ...`
 /// positional parameters while safely skipping string literals, escape strings,
 /// double-quoted identifiers, comments, and dollar-quoted strings.
 ///
-/// Also rewrites `SqlQuery::write_in([])`'s empty-set subquery
-/// `SELECT NULL WHERE 0` (when bounded by `(...)`) to PostgreSQL-valid
-/// `SELECT NULL WHERE FALSE`.
+/// Also rewrites `SqlQuery::write_in([])`'s empty-set subquery so it works
+/// against every PostgreSQL column type (`INT`, `BIGINT`, `UUID`, `TEXT`,
+/// `JSONB`, etc.) instead of failing with `42883: operator does not exist:
+/// integer = text`:
+/// - `IN (SELECT NULL WHERE 0)` -> `= ANY('{}')`
+/// - `NOT IN (SELECT NULL WHERE 0)` -> `<> ALL('{}')`
+/// - Standalone `(SELECT NULL WHERE 0)` fallback -> `(SELECT NULL WHERE FALSE)`
 fn rewrite_sql_placeholders(sql : String) -> (String, Int32) {
   let len = sql.length()
   let buf = StringBuilder()
   let mut i = 0
   let mut seg_start = 0
   let mut param_count = 0
-  let empty_in_marker = "SELECT NULL WHERE 0"
-  let marker_len = empty_in_marker.length()
+  let marker_len = EMPTY_IN_MARKER.length()
 
   while i < len {
     match skip_quoted_or_comment(sql, i) {
@@ -188,9 +229,28 @@ fn rewrite_sql_placeholders(sql : String) -> (String, Int32) {
       None => ()
     }
     let ch = sql[i]
-    // Empty write_in([]) subquery: (SELECT NULL WHERE 0) -> (SELECT NULL WHERE FALSE)
+    // Empty write_in([]) in IN / NOT IN clause -> polymorphic empty-array
+    // comparison (`= ANY('{}')` / `<> ALL('{}')`). In PostgreSQL,
+    // `id IN (SELECT NULL WHERE FALSE)` fails with SQLSTATE 42883 because an
+    // untyped NULL subquery column resolves to `text`.
+    if ch == 'N' || ch == 'n' || ch == 'I' || ch == 'i' {
+      match match_empty_in_clause(sql, i) {
+        Some((end_idx, is_not)) => {
+          if i > seg_start {
+            buf.write_stringview(sql[seg_start:i])
+          }
+          buf.write_string(if is_not { "<> ALL('{}')" } else { "= ANY('{}')" })
+          i = end_idx
+          seg_start = i
+          continue
+        }
+        None => ()
+      }
+    }
+    // Standalone empty write_in([]) subquery fallback:
+    // (SELECT NULL WHERE 0) -> (SELECT NULL WHERE FALSE)
     if ch == 'S' &&
-      matches_at(sql, i, empty_in_marker) &&
+      matches_at(sql, i, EMPTY_IN_MARKER) &&
       (i == 0 || sql[i - 1] == '(' || is_sql_whitespace(sql[i - 1])) &&
       (i + marker_len == len || sql[i + marker_len] == ')') {
       if i > seg_start {

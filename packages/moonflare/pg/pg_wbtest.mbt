@@ -58,10 +58,37 @@ test "SQL placeholder rewriter handles SqlQuery <+ with write_in (non-empty and 
     #|FROM users
     #|WHERE org = $1
     #|  AND id IN ($2, $3, $4)
-    #|  AND tag NOT IN (SELECT NULL WHERE FALSE)
+    #|  AND tag <> ALL('{}')
     #|  AND active = $5
   assert_eq(pg_sql, expected)
   assert_eq(q.params().length(), 5)
+}
+
+///|
+test "SQL placeholder rewriter converts empty IN/NOT IN to polymorphic PostgreSQL empty-array checks" {
+  let (s1, c1) = rewrite_sql_placeholders(
+    "SELECT * FROM t WHERE id IN (SELECT NULL WHERE 0) AND active = ?",
+  )
+  assert_eq(s1, "SELECT * FROM t WHERE id = ANY('{}') AND active = $1")
+  assert_eq(c1, 1)
+
+  let (s2, c2) = rewrite_sql_placeholders(
+    "SELECT * FROM t WHERE id not  in ( SELECT NULL WHERE 0 ) AND name in (SELECT NULL WHERE 0)",
+  )
+  assert_eq(s2, "SELECT * FROM t WHERE id <> ALL('{}') AND name = ANY('{}')")
+  assert_eq(c2, 0)
+
+  // Standalone subquery outside IN / NOT IN still falls back to FALSE.
+  let (s3, _) = rewrite_sql_placeholders(
+    "SELECT * FROM t JOIN (SELECT NULL WHERE 0) s ON TRUE",
+  )
+  assert_eq(s3, "SELECT * FROM t JOIN (SELECT NULL WHERE FALSE) s ON TRUE")
+
+  // Quoted literals are never rewritten.
+  let (s4, _) = rewrite_sql_placeholders(
+    "SELECT 'IN (SELECT NULL WHERE 0)' AS literal",
+  )
+  assert_eq(s4, "SELECT 'IN (SELECT NULL WHERE 0)' AS literal")
 }
 
 ///|
