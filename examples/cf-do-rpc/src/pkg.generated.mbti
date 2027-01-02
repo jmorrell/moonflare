@@ -23,8 +23,9 @@ pub fn AppEnv::from(@workers.Env) -> Self
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
+pub fn AppExports::ambient() -> Self
 pub fn AppExports::counter(Self) -> CounterNamespace
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 
 type CounterNamespace
 pub fn CounterNamespace::get_by_id(Self, String, location_hint? : String) -> CounterStub

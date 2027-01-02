@@ -102,15 +102,20 @@ pub async fn CounterStub::get_stats(
 
 ///|
 struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }
 
 ///|
-pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}
+
+///|
+pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }
 
 ///|
 pub fn AppExports::counter(self : AppExports) -> CounterNamespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "Counter"), }
+  { ns: match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, "Counter"); None => @workers.DurableObjectNamespace::from_ambient_exports("Counter") }, }
 }

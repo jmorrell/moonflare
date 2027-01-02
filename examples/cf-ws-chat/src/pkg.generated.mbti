@@ -20,8 +20,9 @@ pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
+pub fn AppExports::ambient() -> Self
 pub fn AppExports::chat_room(Self) -> ChatRoomNamespace
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 
 pub struct ChatRoom {
   ctx : @workers.DurableObjectContext

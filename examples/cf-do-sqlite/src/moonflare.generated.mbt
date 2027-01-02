@@ -153,15 +153,20 @@ pub async fn NotesStub::all_notes(
 
 ///|
 struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }
 
 ///|
-pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}
+
+///|
+pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }
 
 ///|
 pub fn AppExports::notes(self : AppExports) -> NotesNamespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "Notes"), }
+  { ns: match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, "Notes"); None => @workers.DurableObjectNamespace::from_ambient_exports("Notes") }, }
 }

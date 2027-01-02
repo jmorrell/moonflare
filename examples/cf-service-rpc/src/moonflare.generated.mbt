@@ -61,15 +61,20 @@ pub async fn MathServiceClient::compute(
 
 ///|
 struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }
 
 ///|
-pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}
+
+///|
+pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }
 
 ///|
 pub fn AppExports::math_service(self : AppExports, props? : Json) -> MathServiceClient {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "MathService", props?), }
+  { svc: match self.ctx { Some(ctx) => @workers.ServiceFetcher::from_exports(ctx, "MathService", props?); None => @workers.ServiceFetcher::from_ambient_exports("MathService", props?) }, }
 }

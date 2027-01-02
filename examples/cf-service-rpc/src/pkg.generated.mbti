@@ -21,7 +21,8 @@ pub fn AppEnv::math(Self) -> MathServiceClient
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::ambient() -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::math_service(Self, props? : @json.Json) -> MathServiceClient
 
 #derive(Eq, @json.FromJson, @json.ToJson)

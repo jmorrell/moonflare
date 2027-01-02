@@ -85,15 +85,20 @@ pub async fn ChatRoomStub::get_users(self : ChatRoomStub) -> Array[String] raise
 
 ///|
 struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }
 
 ///|
-pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}
+
+///|
+pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }
 
 ///|
 pub fn AppExports::chat_room(self : AppExports) -> ChatRoomNamespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "ChatRoom"), }
+  { ns: match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, "ChatRoom"); None => @workers.DurableObjectNamespace::from_ambient_exports("ChatRoom") }, }
 }

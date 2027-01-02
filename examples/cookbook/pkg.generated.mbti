@@ -111,7 +111,8 @@ pub fn AppEnv::vectors(Self) -> @cf_sys.Vectorize raise @cf_sys.CfError
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::ambient() -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::image_resizer(Self, props? : @json.Json) -> ImageResizerClient
 pub fn AppExports::session_cache(Self, props? : @json.Json) -> SessionCacheClient
 pub fn AppExports::user_vault(Self) -> UserVaultNamespace

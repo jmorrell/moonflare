@@ -21,8 +21,9 @@ pub fn AppEnv::from(@workers.Env) -> Self
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
+pub fn AppExports::ambient() -> Self
 pub fn AppExports::counter(Self) -> CounterNamespace
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::greeter(Self, props? : @json.Json) -> GreeterClient
 
 pub struct Counter {

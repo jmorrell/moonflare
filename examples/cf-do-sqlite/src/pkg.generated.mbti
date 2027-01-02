@@ -22,7 +22,8 @@ pub fn AppEnv::notes(Self) -> NotesNamespace
 pub impl @workers.FromEnv for AppEnv
 
 type AppExports
-pub fn AppExports::from(@workers.ExecutionContext) -> Self
+pub fn AppExports::ambient() -> Self
+pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::notes(Self) -> NotesNamespace
 
 type NotesNamespace

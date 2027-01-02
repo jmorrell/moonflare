@@ -236,25 +236,30 @@ pub async fn SessionCacheClient::invalidate(
 
 ///|
 struct AppExports {
-  ctx : @workers.ExecutionContext
+  ctx : (&@workers.ExportsContext)?
 }
 
 ///|
-pub fn AppExports::from(ctx : @workers.ExecutionContext) -> AppExports {
-  { ctx, }
+pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
+  { ctx: Some(ctx), }
+}
+
+///|
+pub fn AppExports::ambient() -> AppExports {
+  { ctx: None, }
 }
 
 ///|
 pub fn AppExports::user_vault(self : AppExports) -> UserVaultNamespace {
-  { ns: @workers.DurableObjectNamespace::from_exports(self.ctx, "UserVault"), }
+  { ns: match self.ctx { Some(ctx) => @workers.DurableObjectNamespace::from_exports(ctx, "UserVault"); None => @workers.DurableObjectNamespace::from_ambient_exports("UserVault") }, }
 }
 
 ///|
 pub fn AppExports::image_resizer(self : AppExports, props? : Json) -> ImageResizerClient {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "ImageResizer", props?), }
+  { svc: match self.ctx { Some(ctx) => @workers.ServiceFetcher::from_exports(ctx, "ImageResizer", props?); None => @workers.ServiceFetcher::from_ambient_exports("ImageResizer", props?) }, }
 }
 
 ///|
 pub fn AppExports::session_cache(self : AppExports, props? : Json) -> SessionCacheClient {
-  { svc: @workers.ServiceFetcher::from_exports(self.ctx, "SessionCache", props?), }
+  { svc: match self.ctx { Some(ctx) => @workers.ServiceFetcher::from_exports(ctx, "SessionCache", props?); None => @workers.ServiceFetcher::from_ambient_exports("SessionCache", props?) }, }
 }
