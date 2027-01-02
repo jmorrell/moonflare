@@ -109,13 +109,22 @@ pub async fn SseWriter::close(
 }
 
 ///|
+extern "js" fn js_console_error(message : String) -> Unit =
+  #| (message) => { console.error(message); }
+
+///|
 /// Create an SSE streaming response. The producer runs as a detached
 /// background task (so its host calls survive `fetch` returning) and the writer
-/// is closed when it finishes, or aborted with the error reason if it raises.
+/// is closed when it finishes. If the producer (or closing the writer) raises,
+/// `on_error` is invoked when provided (otherwise the error is logged via
+/// `console.error`) and the underlying writer is aborted with the error reason.
+/// A caller-supplied `cache-control` header (case-insensitive) is preserved;
+/// otherwise `cache-control: no-cache` is set by default.
 pub async fn Response::sse(
   producer : async (SseWriter) -> Unit raise Error,
   status~ : Int32 = 200,
   headers? : &ToHeaders,
+  on_error? : (Error) -> Unit,
 ) -> Response raise @cf_sys.CfError {
   let (stream, writer) = create_stream_pair()
   let sse = SseWriter::new(writer)
@@ -123,7 +132,9 @@ pub async fn Response::sse(
     Some(h) => Headers::from(h)
     None => Headers::new()
   }
-  response_headers.set("cache-control", "no-cache")
+  if !response_headers.has("cache-control") {
+    response_headers.set("cache-control", "no-cache")
+  }
   let response = Response::stream(
     stream,
     status~,
@@ -136,6 +147,10 @@ pub async fn Response::sse(
       sse.close()
     } catch {
       err => {
+        match on_error {
+          Some(handler) => handler(err)
+          None => js_console_error("Response::sse producer error: \{err}")
+        }
         let _ = writer.abort(reason="\{err}") catch { _ => () }
       }
     }

@@ -78,6 +78,7 @@ pub fn Headers::has(Self, String) -> Bool
 pub fn Headers::new() -> Self
 pub fn Headers::set(Self, String, String) -> Unit
 pub impl @cf_sys.HeadersInput for Headers
+pub impl @cf_sys.R2ConditionalInput for Headers
 pub impl ToHeaders for Headers
 pub impl @json.FromJson for Headers
 pub impl @json.ToJson for Headers
@@ -176,7 +177,7 @@ pub async fn[T : @json.FromJson] Response::read_json_as(Self) -> T
 pub async fn Response::read_text(Self) -> String raise @cf_sys.CfError
 pub fn Response::redirect(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::redirected(Self) -> Bool
-pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders) -> Self raise @cf_sys.CfError
+pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders, on_error? : (Error) -> Unit) -> Self raise @cf_sys.CfError
 pub fn Response::status(Self) -> Int32
 pub fn Response::stream(@cf_sys.ReadableStream, status? : Int32, headers? : &ToHeaders, content_type? : String) -> Self
 pub fn Response::stream_js(Self) -> @cf_sys.JsValue?

@@ -59,8 +59,21 @@ pub impl ToHeaders for @cf_sys.Headers with fn to_header_pairs(self) {
 }
 
 ///|
-pub impl @cf_sys.HeadersInput for Headers with to_js_headers(self) {
+extern "js" fn js_headers_from_init(init : @cf_sys.JsValue) -> @cf_sys.JsValue =
+  #| (init) => new Headers(init)
+
+///|
+pub impl @cf_sys.HeadersInput for Headers with fn to_js_headers(self) {
   @cf_sys.headers_init_to_js(self.items)
+}
+
+///|
+/// Pass `@http.Headers` as a native JS `Headers` instance for R2 conditional
+/// options (`R2GetOptions::new(only_if=...)`, `R2PutOptions::new(only_if=...)`).
+pub impl @cf_sys.R2ConditionalInput for Headers with fn to_js_r2_conditional(
+  self,
+) {
+  js_headers_from_init(@cf_sys.HeadersInput::to_js_headers(self))
 }
 
 ///|

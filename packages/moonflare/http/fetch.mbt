@@ -104,6 +104,9 @@ extern "js" fn js_global_fetch_unified(
 #derive(Eq, Debug)
 pub(all) enum FetchRedirect {
   Follow
+  /// Reject the request on redirect responses. In `workerd`, this requires
+  /// `compatibilityFlags: ["fetch_redirect_error"]` (or a compatibility date
+  /// that enables it by default).
   Error
   Manual
 }

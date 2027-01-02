@@ -898,3 +898,220 @@ test "WebSocket attachments and WebSocketMessage variants live in @http" {
   ws.serialize_attachment_structured(payload)
   assert_eq(ws.deserialize_attachment_structured(), Some(payload))
 }
+
+///|
+extern "js" fn js_sse_capture_console_error_install() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const calls = [];
+  #|   const prev = console.error;
+  #|   console.error = (...args) => {
+  #|     const line = args.map(String).join(" ");
+  #|     if (line.includes("Response::sse producer error")) {
+  #|       calls.push(line);
+  #|     } else {
+  #|       prev.apply(console, args);
+  #|     }
+  #|   };
+  #|   return { calls, prev };
+  #| }
+
+///|
+extern "js" fn js_sse_capture_console_error_restore(
+  state : @cf_sys.JsValue,
+) -> Unit =
+  #| (state) => {
+  #|   console.error = state.prev;
+  #| }
+
+///|
+extern "js" fn js_sse_capture_console_error_json(
+  state : @cf_sys.JsValue,
+) -> String =
+  #| (state) => JSON.stringify(state.calls)
+
+///|
+extern "js" fn js_sse_flush_microtasks() -> @cf_sys.JsPromise =
+  #| () => new Promise((resolve) => setTimeout(resolve, 0))
+
+///|
+extern "js" fn js_is_headers_instance(v : @cf_sys.JsValue) -> Bool =
+  #| (v) => v instanceof Headers
+
+///|
+extern "js" fn js_headers_get_raw(v : @cf_sys.JsValue, name : String) -> String =
+  #| (v, name) => v.get(name) ?? ""
+
+///|
+async test "Response::sse preserves caller cache-control header case-insensitively" {
+  let resp_mixed = Response::sse(async fn(sse) { sse.send("ok") }, headers=[
+    ("Cache-Control", "no-store, no-transform"),
+  ])
+  assert_eq(resp_mixed.header("cache-control"), Some("no-store, no-transform"))
+  assert_eq(resp_mixed.headers_all("cache-control"), ["no-store, no-transform"])
+  match resp_mixed.stream_js() {
+    Some(raw) => {
+      let _ = ReadableStream::from_js_value(raw).read_all()
+    }
+    None => fail("expected stream")
+  }
+
+  let resp_upper = Response::sse(async fn(sse) { sse.send("ok") }, headers=[
+    ("CACHE-CONTROL", "public, max-age=5"),
+  ])
+  assert_eq(resp_upper.header("cache-control"), Some("public, max-age=5"))
+  match resp_upper.stream_js() {
+    Some(raw) => {
+      let _ = ReadableStream::from_js_value(raw).read_all()
+    }
+    None => fail("expected stream")
+  }
+
+  let resp_default = Response::sse(async fn(sse) { sse.send("ok") }, headers=[
+    ("x-custom", "1"),
+  ])
+  assert_eq(resp_default.header("cache-control"), Some("no-cache"))
+  assert_eq(resp_default.header("x-custom"), Some("1"))
+  match resp_default.stream_js() {
+    Some(raw) => {
+      let _ = ReadableStream::from_js_value(raw).read_all()
+    }
+    None => fail("expected stream")
+  }
+}
+
+///|
+#warnings("-67")
+async test "Response::sse invokes on_error, aborts stream, and closes cleanly on success" {
+  let seen_error : Ref[String] = { val: "", }
+  let resp = Response::sse(
+    async fn(sse) {
+      sse.send("first")
+      raise @cf_sys.CfError::from_message("boom")
+    },
+    on_error=fn(err) { seen_error.val = "\{err}" },
+  )
+  let read_err : Ref[String] = { val: "", }
+  match resp.stream_js() {
+    Some(raw) => {
+      let stream = ReadableStream::from_js_value(raw)
+      try {
+        let _ = stream.read_all()
+      } catch {
+        err => read_err.val = "\{err}"
+      }
+    }
+    None => fail("expected stream")
+  }
+  assert_true(seen_error.val.contains("boom"))
+  assert_true(read_err.val.contains("boom"))
+
+  let immediate_err : Ref[String] = { val: "", }
+  let resp_imm = Response::sse(
+    async fn(_sse) { raise @cf_sys.CfError::from_message("immediate-fail") },
+    on_error=fn(err) { immediate_err.val = "\{err}" },
+  )
+  let read_imm_err : Ref[String] = { val: "", }
+  match resp_imm.stream_js() {
+    Some(raw) => {
+      let stream = ReadableStream::from_js_value(raw)
+      try {
+        let _ = stream.read_all()
+      } catch {
+        err => read_imm_err.val = "\{err}"
+      }
+    }
+    None => fail("expected stream")
+  }
+  assert_true(immediate_err.val.contains("immediate-fail"))
+  assert_true(read_imm_err.val.contains("immediate-fail"))
+
+  let after_close_err : Ref[String] = { val: "", }
+  let resp_after_close = Response::sse(
+    async fn(sse) {
+      sse.send("done")
+      sse.close()
+      raise @cf_sys.CfError::from_message("after-close")
+    },
+    on_error=fn(err) { after_close_err.val = "\{err}" },
+  )
+  match resp_after_close.stream_js() {
+    Some(raw) => {
+      let all = ReadableStream::from_js_value(raw).read_all()
+      assert_eq(@cf_sys.decode_utf8_lossy(all), "data: done\n\n")
+    }
+    None => fail("expected stream")
+  }
+  let _ = @cf_sys.await_promise(js_sse_flush_microtasks())
+  assert_true(after_close_err.val.contains("after-close"))
+
+  let ok_error_called : Ref[Bool] = { val: false, }
+  let resp_ok = Response::sse(
+    async fn(sse) {
+      sse.send("alpha")
+      sse.send("beta")
+    },
+    on_error=fn(_err) { ok_error_called.val = true },
+  )
+  match resp_ok.stream_js() {
+    Some(raw) => {
+      let all = ReadableStream::from_js_value(raw).read_all()
+      assert_eq(@cf_sys.decode_utf8_lossy(all), "data: alpha\n\ndata: beta\n\n")
+    }
+    None => fail("expected stream")
+  }
+  assert_false(ok_error_called.val)
+}
+
+///|
+#warnings("-67")
+async test "Response::sse logs to console.error and aborts when on_error is omitted" {
+  let state = js_sse_capture_console_error_install()
+  errdefer js_sse_capture_console_error_restore(state)
+  let read_err : Ref[String] = { val: "", }
+  let resp = Response::sse(async fn(_sse) {
+    raise @cf_sys.CfError::from_message("no-handler-boom")
+  })
+  match resp.stream_js() {
+    Some(raw) => {
+      let stream = ReadableStream::from_js_value(raw)
+      try {
+        let _ = stream.read_all()
+      } catch {
+        err => read_err.val = "\{err}"
+      }
+    }
+    None => fail("expected stream")
+  }
+  let logged = js_sse_capture_console_error_json(state)
+  js_sse_capture_console_error_restore(state)
+  assert_true(read_err.val.contains("no-handler-boom"))
+  assert_true(logged.contains("Response::sse producer error"))
+  assert_true(logged.contains("no-handler-boom"))
+}
+
+///|
+test "Headers implements @cf_sys.R2ConditionalInput as native JS Headers" {
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://example.com/object.bin"),
+    headers=[
+      ("If-None-Match", "\"etag-1\""),
+      ("If-Modified-Since", "Wed, 21 Oct 2015 07:28:00 GMT"),
+    ],
+  )
+  let get_opts = @cf_sys.R2GetOptions::new(only_if=req.headers())
+  let get_js = get_opts.to_js_value()
+  let get_only_if = @cf_sys.js_object_get(get_js, "onlyIf")
+  assert_true(js_is_headers_instance(get_only_if))
+  assert_eq(js_headers_get_raw(get_only_if, "if-none-match"), "\"etag-1\"")
+  assert_eq(
+    js_headers_get_raw(get_only_if, "if-modified-since"),
+    "Wed, 21 Oct 2015 07:28:00 GMT",
+  )
+
+  let put_opts = @cf_sys.R2PutOptions::new(only_if=req.headers())
+  let put_js = put_opts.to_js_value()
+  let put_only_if = @cf_sys.js_object_get(put_js, "onlyIf")
+  assert_true(js_is_headers_instance(put_only_if))
+  assert_eq(js_headers_get_raw(put_only_if, "if-none-match"), "\"etag-1\"")
+}
