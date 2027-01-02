@@ -1,0 +1,8 @@
+node_modules/
+_build/
+target/
+.cloudflare/
+dist/
+.env
+.env.*
+.DS_Store

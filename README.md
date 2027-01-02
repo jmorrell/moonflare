@@ -8,9 +8,21 @@ MoonFlare ships as a thin MoonBit library plus a single Vite plugin (`import { m
 
 ---
 
-## Quickstart (`cf` CLI + Vite — Zero Custom CLI)
+## Quickstart
 
-Write a single MoonBit file (`src/worker.mbt`):
+Scaffold and run a MoonBit Worker in three commands:
+
+```bash
+npm create moonflare my-worker
+cd my-worker
+npm run dev
+```
+
+Pick a template with `--template starter` (default), `--template router`, or `--template durable-object`.
+
+Each scaffold includes `cloudflare.config.ts`, `vite.config.ts` (with `moonflare()` from `moonflare/vite`), `moon.mod`, `src/worker.mbt`, `src/moonflare.generated.mbt`, and `AGENTS.md` pointing agents to `node_modules/moonflare/skills/moonflare/SKILL.md`.
+
+Or wire an existing repo manually — write `src/worker.mbt`:
 
 ```moonbit
 ///|
