@@ -596,7 +596,7 @@ async test "TestEnv nested run_async inside ctx.wait_until rejected without dead
 
 ///|
 test "test_request and test_json_request accept Map headers via &ToHeaders" {
-  let req = test_request("https://example.com/check", http_method="OPTIONS", headers={
+  let req = test_request("https://example.com/check", http_method=Options, headers={
     "origin": "https://app.example.com",
     "x-req": "1",
   })
@@ -625,7 +625,7 @@ test "TestEnv fetch mock supports unified &FetchInput (String, Url, Request with
     let _ = @http.fetch(@http.Url::parse("https://example.com/url?k=1"))
     let post_req = test_request(
       "https://example.com/req",
-      http_method="POST",
+      http_method=Post,
       headers=[("x-tok", "secret")],
       body=@workers.encode_utf8("req-body"),
     )

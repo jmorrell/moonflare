@@ -107,3 +107,26 @@ test "workers ExecutionContext::props_as, CfError matching, RetryBackoff, Secure
   let same_env : @workers.Env = @workers.FromEnv::from_env(raw_env)
   assert_eq(same_env.var_opt("MISSING"), None)
 }
+
+///|
+test "workers re-exports binary and 64-bit codecs from cf_sys" {
+  let raw = b"\x00\xde\xad\xbe\xef"
+  let hex = @workers.encode_hex(raw)
+  assert_eq(hex, "00deadbeef")
+  assert_eq(@workers.decode_hex(hex), Some(raw))
+
+  let b64 = @workers.encode_base64(raw)
+  assert_eq(@workers.decode_base64(b64), raw)
+
+  let b64u = @workers.encode_base64url(raw)
+  assert_eq(@workers.decode_base64url(b64u), raw)
+
+  assert_eq(@workers.parse_int64("9223372036854775807"), Some(9223372036854775807L))
+  assert_eq(@workers.parse_int64("bad"), None)
+
+  let dec = @workers.Utf8StreamDecoder::new()
+  assert_eq(dec.decode(b"hi") + dec.flush(), "hi")
+
+  let safe : @workers.SafeInt64 = @json.from_json(("9223372036854775807" : Json))
+  assert_eq(safe.0, 9223372036854775807L)
+}

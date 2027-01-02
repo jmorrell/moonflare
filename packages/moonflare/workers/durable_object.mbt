@@ -96,6 +96,27 @@ extern "js" fn js_do_storage_delete(
   #| }
 
 ///|
+extern "js" fn js_do_storage_delete_many(
+  storage : @cf_sys.JsValue,
+  keys : @cf_sys.JsValue,
+  opts : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
+  #| (s, keys, opts) => {
+  #|   try { return opts !== undefined ? s.delete(keys, opts) : s.delete(keys); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
+
+///|
+extern "js" fn js_do_storage_delete_all(
+  storage : @cf_sys.JsValue,
+  opts : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
+  #| (s, opts) => {
+  #|   try { return opts !== undefined ? s.deleteAll(opts) : s.deleteAll(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
+
+///|
 extern "js" fn js_do_storage_list(
   storage : @cf_sys.JsValue,
   opts : @cf_sys.JsValue,
@@ -109,27 +130,30 @@ extern "js" fn js_do_storage_list(
 extern "js" fn js_do_storage_set_alarm(
   storage : @cf_sys.JsValue,
   ms : Double,
+  opts : @cf_sys.JsValue,
 ) -> @cf_sys.JsPromise =
-  #| (s, ms) => {
-  #|   try { return s.setAlarm(ms); }
+  #| (s, ms, opts) => {
+  #|   try { return opts !== undefined ? s.setAlarm(ms, opts) : s.setAlarm(ms); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
 
 ///|
 extern "js" fn js_do_storage_get_alarm(
   storage : @cf_sys.JsValue,
+  opts : @cf_sys.JsValue,
 ) -> @cf_sys.JsPromise =
-  #| (s) => {
-  #|   try { return s.getAlarm(); }
+  #| (s, opts) => {
+  #|   try { return opts !== undefined ? s.getAlarm(opts) : s.getAlarm(); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
 
 ///|
 extern "js" fn js_do_storage_delete_alarm(
   storage : @cf_sys.JsValue,
+  opts : @cf_sys.JsValue,
 ) -> @cf_sys.JsPromise =
-  #| (s) => {
-  #|   try { return s.deleteAlarm(); }
+  #| (s, opts) => {
+  #|   try { return opts !== undefined ? s.deleteAlarm(opts) : s.deleteAlarm(); }
   #|   catch (err) { return Promise.reject(err); }
   #| }
 
@@ -331,6 +355,82 @@ extern "js" fn js_do_state_set_ws_auto_response(
   #|       : { request, response };
   #|     state.setWebSocketAutoResponse(pair);
   #|     return { ok: true, value: undefined };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_abort(
+  state : @cf_sys.JsValue,
+  reason : @cf_sys.JsValue,
+) -> Unit =
+  #| (state, reason) => {
+  #|   if (state && typeof state.abort === "function") {
+  #|     if (reason !== undefined) state.abort(reason);
+  #|     else state.abort();
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_get_ws_auto_response_timestamp(
+  state : @cf_sys.JsValue,
+  ws : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (state, ws) => {
+  #|   try {
+  #|     if (typeof state.getWebSocketAutoResponseTimestamp !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement getWebSocketAutoResponseTimestamp()" };
+  #|     }
+  #|     const ts = state.getWebSocketAutoResponseTimestamp(ws);
+  #|     if (ts == null) return { ok: true, value: null };
+  #|     if (ts instanceof Date) return { ok: true, value: ts.getTime() };
+  #|     if (typeof ts === "number") return { ok: true, value: ts };
+  #|     return { ok: true, value: null };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_set_hibernatable_ws_event_timeout(
+  state : @cf_sys.JsValue,
+  timeout_ms : Int32,
+) -> @cf_sys.JsValue =
+  #| (state, timeoutMs) => {
+  #|   try {
+  #|     if (typeof state.setHibernatableWebSocketEventTimeout !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement setHibernatableWebSocketEventTimeout()" };
+  #|     }
+  #|     state.setHibernatableWebSocketEventTimeout(timeoutMs);
+  #|     return { ok: true, value: undefined };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_broadcast_text(
+  state : @cf_sys.JsValue,
+  text : String,
+  tag : @cf_sys.JsValue,
+  exclude : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (state, text, tag, exclude) => {
+  #|   try {
+  #|     if (typeof state.getWebSockets !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement getWebSockets()" };
+  #|     }
+  #|     const list = tag !== undefined ? state.getWebSockets(String(tag)) : state.getWebSockets();
+  #|     let sent = 0;
+  #|     for (const ws of list || []) {
+  #|       if (exclude !== undefined && ws === exclude) continue;
+  #|       try {
+  #|         ws.send(text);
+  #|         sent += 1;
+  #|       } catch {}
+  #|     }
+  #|     return { ok: true, value: sent };
   #|   } catch (err) {
   #|     return { ok: false, error: err };
   #|   }
@@ -600,6 +700,9 @@ pub async fn DurableObjectStub::fetch(
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @cf_sys.CfError {
+  errdefer {
+    self.cached_stub = None
+  }
   fetcher_fetch_unified(
     self.resolve_stub_js(),
     input,
@@ -617,9 +720,50 @@ pub async fn DurableObjectStub::rpc_js(
   method_name : String,
   args~ : Array[@cf_sys.JsValue] = [],
 ) -> @cf_sys.JsValue raise @cf_sys.CfError {
+  errdefer {
+    self.cached_stub = None
+  }
   let stub = self.resolve_stub_js()
   @cf_sys.await_promise(
     js_service_rpc(stub, method_name, @cf_sys.js_array_from_values(args)),
+  )
+}
+
+///|
+/// Retry a Durable Object RPC or fetch call with exponential backoff ONLY
+/// when it raises a `@cf_sys.CfError` where `is_retryable() && !is_overloaded()`.
+pub async fn[T] retry_do_rpc(
+  max_attempts~ : Int32 = 3,
+  base_delay_ms~ : Int32 = 25,
+  work : async () -> T raise Error,
+) -> T raise Error {
+  let limit = if max_attempts < 1 { 1 } else { max_attempts }
+  let base : Int64 = if base_delay_ms > 0 {
+    base_delay_ms.to_int64()
+  } else {
+    0L
+  }
+  for attempt = 1; attempt <= limit; attempt = attempt + 1 {
+    try {
+      return work()
+    } catch {
+      @cf_sys.CfError::_ as err if attempt < limit &&
+        err.is_retryable() &&
+        !err.is_overloaded() => {
+        let shift = if attempt - 1 > 10 { 10 } else { attempt - 1 }
+        let delay64 = base * (1L << shift)
+        let delay : Int32 = if delay64 > 2_147_483_647L {
+          2_147_483_647
+        } else {
+          delay64.to_int()
+        }
+        sleep_ms(delay)
+      }
+      err => raise err
+    }
+  }
+  raise @cf_sys.CfError::from_message(
+    "[moonflare] retry_do_rpc exhausted without result",
   )
 }
 
@@ -775,6 +919,104 @@ pub fn SqlStorage::exec_query_raw(
 ) -> SqlStorageRawResult raise @cf_sys.CfError {
   q.validate()
   self.exec_raw(q.sql(), params=q.params())
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` (built via `<+`) synchronously
+/// against a SQLite-backed Durable Object, returning object rows.
+pub fn SqlStorage::run_query(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> SqlStorageResult raise @cf_sys.CfError {
+  self.exec_query(q)
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` and decode every row into `T`.
+pub fn[T : @json.FromJson] SqlStorage::query_as(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> Array[T] raise Error {
+  self.exec_query(q).rows_as()
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` and decode the first row into `T`.
+pub fn[T : @json.FromJson] SqlStorage::first_as(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> T? raise Error {
+  self.exec_query(q).one_as()
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` and return the first column of
+/// the first row as `Int64?` (`None` if no row or `NULL`).
+pub fn SqlStorage::scalar_int64(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> Int64? raise @cf_sys.CfError {
+  match self.exec_query_raw(q).one() {
+    Some(row) if row.length() > 0 =>
+      match row[0] {
+        SqlValue::Null => None
+        SqlValue::Int(n) => Some(n)
+        SqlValue::Text(s) =>
+          match @cf_sys.parse_int64(s) {
+            Some(n) => Some(n)
+            None =>
+              raise @cf_sys.CfError::from_message(
+                "SqlStorage::scalar_int64 expected integer text, got \"\{s}\"",
+              )
+          }
+        other =>
+          raise @cf_sys.CfError::from_message(
+            "SqlStorage::scalar_int64 expected integer or NULL, got \{other.to_json().stringify()}",
+          )
+      }
+    _ => None
+  }
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` and return the first column of
+/// the first row as `Int32?` (`None` if no row or `NULL`).
+pub fn SqlStorage::scalar_int(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> Int32? raise @cf_sys.CfError {
+  match self.scalar_int64(q) {
+    None => None
+    Some(n) =>
+      if n < -2_147_483_648L || n > 2_147_483_647L {
+        raise @cf_sys.CfError::from_message(
+          "SqlStorage::scalar_int value out of Int32 range: \{n}",
+        )
+      } else {
+        Some(n.to_int())
+      }
+  }
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` and return the first column of
+/// the first row as `String?` (`None` if no row or `NULL`).
+pub fn SqlStorage::scalar_text(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> String? raise @cf_sys.CfError {
+  match self.exec_query_raw(q).one() {
+    Some(row) if row.length() > 0 =>
+      match row[0] {
+        SqlValue::Null => None
+        SqlValue::Text(s) => Some(s)
+        other =>
+          raise @cf_sys.CfError::from_message(
+            "SqlStorage::scalar_text expected text or NULL, got \{other.to_json().stringify()}",
+          )
+      }
+    _ => None
+  }
 }
 
 ///|
@@ -1012,6 +1254,43 @@ pub fn SyncKvStorage::list(
 }
 
 ///|
+/// Synchronously scan and decode typed JSON entries from SQLite DO `storage.kv`.
+pub fn[T : @json.FromJson] SyncKvStorage::list_as(
+  self : SyncKvStorage,
+  prefix? : String,
+  start? : String,
+  start_after? : String,
+  end? : String,
+  reverse? : Bool,
+  limit? : Int32,
+) -> Array[(String, T)] raise Error {
+  let raw = self.list(prefix?, start?, start_after?, end?, reverse?, limit?)
+  let out : Array[(String, T)] = Array(capacity=raw.length())
+  for pair in raw {
+    let decoded : T = @json.from_json(pair.1)
+    out.push((pair.0, decoded))
+  }
+  out
+}
+
+///|
+/// Synchronously delete multiple keys from SQLite DO `storage.kv` and return
+/// the number of keys that existed and were deleted.
+pub fn SyncKvStorage::delete_many(
+  self : SyncKvStorage,
+  keys : Array[String],
+) -> Int32 raise @cf_sys.CfError {
+  let kv = self.raw_kv()
+  let mut deleted = 0
+  for key in keys {
+    if kv.delete(key) {
+      deleted = deleted + 1
+    }
+  }
+  deleted
+}
+
+///|
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
@@ -1110,6 +1389,69 @@ pub async fn DurableObjectStorage::delete(
 }
 
 ///|
+fn build_storage_write_opts(
+  allow_concurrency : Bool?,
+  allow_unconfirmed : Bool?,
+) -> @cf_sys.JsValue {
+  match (allow_concurrency, allow_unconfirmed) {
+    (None, None) => @cf_sys.js_undefined()
+    _ => {
+      let opts = @cf_sys.js_object_new()
+      match allow_concurrency {
+        Some(ac) =>
+          @cf_sys.js_object_set(
+            opts,
+            "allowConcurrency",
+            @cf_sys.js_from_bool(ac),
+          )
+        None => ()
+      }
+      match allow_unconfirmed {
+        Some(au) =>
+          @cf_sys.js_object_set(
+            opts,
+            "allowUnconfirmed",
+            @cf_sys.js_from_bool(au),
+          )
+        None => ()
+      }
+      opts
+    }
+  }
+}
+
+///|
+pub async fn DurableObjectStorage::delete_many(
+  self : DurableObjectStorage,
+  keys : Array[String],
+  allow_concurrency? : Bool,
+  allow_unconfirmed? : Bool,
+) -> Int32 raise @cf_sys.CfError {
+  if keys.is_empty() {
+    return 0
+  }
+  let js_keys = @cf_sys.js_array_from_values(keys.map(@cf_sys.js_from_string))
+  let opts = build_storage_write_opts(allow_concurrency, allow_unconfirmed)
+  let count = @cf_sys.await_promise(
+    js_do_storage_delete_many(self.raw_storage, js_keys, opts),
+  )
+  @cf_sys.js_as_double(count).to_int()
+}
+
+///|
+pub async fn DurableObjectStorage::delete_all(
+  self : DurableObjectStorage,
+  allow_concurrency? : Bool,
+  allow_unconfirmed? : Bool,
+) -> Unit raise @cf_sys.CfError {
+  let opts = build_storage_write_opts(allow_concurrency, allow_unconfirmed)
+  let _ = @cf_sys.await_promise(
+    js_do_storage_delete_all(self.raw_storage, opts),
+  )
+  ()
+}
+
+///|
 pub async fn DurableObjectStorage::list(
   self : DurableObjectStorage,
   prefix? : String,
@@ -1134,9 +1476,16 @@ pub async fn DurableObjectStorage::list(
 pub async fn DurableObjectStorage::set_alarm(
   self : DurableObjectStorage,
   scheduled_time_ms : Int64,
+  allow_concurrency? : Bool,
+  allow_unconfirmed? : Bool,
 ) -> Unit raise @cf_sys.CfError {
+  let opts = build_storage_write_opts(allow_concurrency, allow_unconfirmed)
   let _ = @cf_sys.await_promise(
-    js_do_storage_set_alarm(self.raw_storage, scheduled_time_ms.to_double()),
+    js_do_storage_set_alarm(
+      self.raw_storage,
+      scheduled_time_ms.to_double(),
+      opts,
+    ),
   )
   ()
 }
@@ -1144,8 +1493,11 @@ pub async fn DurableObjectStorage::set_alarm(
 ///|
 pub async fn DurableObjectStorage::get_alarm(
   self : DurableObjectStorage,
+  allow_concurrency? : Bool,
+  allow_unconfirmed? : Bool,
 ) -> Int64? raise @cf_sys.CfError {
-  let v = @cf_sys.await_promise(js_do_storage_get_alarm(self.raw_storage))
+  let opts = build_storage_write_opts(allow_concurrency, allow_unconfirmed)
+  let v = @cf_sys.await_promise(js_do_storage_get_alarm(self.raw_storage, opts))
   if @cf_sys.js_is_nullish(v) {
     None
   } else {
@@ -1156,9 +1508,74 @@ pub async fn DurableObjectStorage::get_alarm(
 ///|
 pub async fn DurableObjectStorage::delete_alarm(
   self : DurableObjectStorage,
+  allow_concurrency? : Bool,
+  allow_unconfirmed? : Bool,
 ) -> Unit raise @cf_sys.CfError {
-  let _ = @cf_sys.await_promise(js_do_storage_delete_alarm(self.raw_storage))
+  let opts = build_storage_write_opts(allow_concurrency, allow_unconfirmed)
+  let _ = @cf_sys.await_promise(
+    js_do_storage_delete_alarm(self.raw_storage, opts),
+  )
   ()
+}
+
+///|
+/// Set an alarm at `scheduled_time_ms` only if no alarm is currently scheduled
+/// or the existing alarm is later than `scheduled_time_ms`. Returns `true` if
+/// the alarm was updated.
+pub async fn DurableObjectStorage::set_alarm_if_earlier(
+  self : DurableObjectStorage,
+  scheduled_time_ms : Int64,
+) -> Bool raise @cf_sys.CfError {
+  match self.get_alarm() {
+    Some(existing) if existing <= scheduled_time_ms => false
+    _ => {
+      self.set_alarm(scheduled_time_ms)
+      true
+    }
+  }
+}
+
+///|
+/// Run ordered `(version, ddl)` SQLite schema migrations once inside
+/// `transaction_sync`, persisting the highest applied version in `storage.kv`
+/// under `version_key`. Returns the number of migrations applied.
+pub fn DurableObjectStorage::migrate_sql(
+  self : DurableObjectStorage,
+  migrations : Array[(Int32, String)],
+  version_key~ : String = "schema_version",
+) -> Int32 raise Error {
+  self.transaction_sync(() => {
+    let mut current : Int32 = match self.kv.get(version_key) {
+      None => 0
+      Some(Json::Null) => 0
+      Some(Json::Number(n, ..)) => n.to_int()
+      Some(Json::String(s)) =>
+        match parse_int(s) {
+          Some(n) => n
+          None =>
+            raise @cf_sys.CfError::from_message(
+              "Invalid schema version stored at \"\{version_key}\": \"\{s}\"",
+            )
+        }
+      Some(other) =>
+        raise @cf_sys.CfError::from_message(
+          "Invalid schema version value stored at \"\{version_key}\": \{other.stringify()}",
+        )
+    }
+    let ordered = migrations.copy()
+    ordered.sort_by_key(fn(entry) { entry.0 })
+    let mut applied = 0
+    for entry in ordered {
+      let (version, ddl) = entry
+      if version > current {
+        let _ = self.sql.exec(ddl)
+        current = version
+        self.kv.put(version_key, Json::number(current.to_double()))
+        applied = applied + 1
+      }
+    }
+    applied
+  })
 }
 
 ///|
@@ -1316,6 +1733,35 @@ pub async fn[T] DurableObjectContext::get_or_init(
 }
 
 ///|
+/// Synchronously get or lazily initialize the MoonBit Durable Object instance
+/// scoped to this JS Durable Object's lifetime (`this`).
+pub fn[T] DurableObjectContext::get_or_init_sync(
+  self : DurableObjectContext,
+  init : () -> T raise Error,
+) -> T raise Error {
+  if js_do_has_cached_instance(self.raw_owner) {
+    return unsafe_js_cast(js_do_get_cached_instance(self.raw_owner))
+  }
+  let inst = init()
+  js_do_set_cached_instance(self.raw_owner, unsafe_js_cast(inst))
+  inst
+}
+
+///|
+/// Immediately abort this Durable Object instance (`state.abort(reason)`),
+/// resetting in-memory state and aborting any pending output gates.
+pub fn DurableObjectContext::abort(
+  self : DurableObjectContext,
+  reason? : String,
+) -> Unit {
+  let reason_arg = match reason {
+    Some(r) => @cf_sys.js_from_string(r)
+    None => @cf_sys.js_undefined()
+  }
+  js_do_state_abort(self.raw_state, reason_arg)
+}
+
+///|
 pub fn DurableObjectContext::accept_websocket(
   self : DurableObjectContext,
   ws : @http.WebSocket,
@@ -1369,6 +1815,86 @@ pub fn DurableObjectContext::set_websocket_auto_response(
     js_do_state_set_ws_auto_response(self.raw_state, request, response),
   )
   ()
+}
+
+///|
+/// Return the Unix timestamp (ms) when `ws` last received an auto-response
+/// frame, or `None` if it has never matched one.
+pub fn DurableObjectContext::get_websocket_auto_response_timestamp(
+  self : DurableObjectContext,
+  ws : @http.WebSocket,
+) -> Int64? raise @cf_sys.CfError {
+  let v = unwrap_sync_envelope(
+    js_do_state_get_ws_auto_response_timestamp(
+      self.raw_state,
+      ws.raw().as_js_value(),
+    ),
+  )
+  if @cf_sys.js_is_nullish(v) {
+    None
+  } else {
+    Some(@cf_sys.js_as_double(v).to_int64())
+  }
+}
+
+///|
+/// Configure the maximum duration (in ms) for hibernatable WebSocket event
+/// handlers (`state.setHibernatableWebSocketEventTimeout(timeoutMs)`).
+pub fn DurableObjectContext::set_hibernatable_websocket_event_timeout(
+  self : DurableObjectContext,
+  timeout_ms : Int32,
+) -> Unit raise @cf_sys.CfError {
+  let _ = unwrap_sync_envelope(
+    js_do_state_set_hibernatable_ws_event_timeout(self.raw_state, timeout_ms),
+  )
+  ()
+}
+
+///|
+/// Broadcast a text frame to every accepted WebSocket (optionally filtered by
+/// `tag` and excluding `exclude` by JS identity `===`). Individual send errors
+/// are skipped so one closed socket cannot abort the broadcast. Returns the
+/// number of sockets sent to.
+pub fn DurableObjectContext::broadcast_text(
+  self : DurableObjectContext,
+  text : String,
+  tag? : String,
+  exclude? : @http.WebSocket,
+) -> Int32 raise @cf_sys.CfError {
+  let tag_arg = match tag {
+    Some(t) => @cf_sys.js_from_string(t)
+    None => @cf_sys.js_undefined()
+  }
+  let exclude_arg = match exclude {
+    Some(ws) => ws.raw().as_js_value()
+    None => @cf_sys.js_undefined()
+  }
+  let sent = unwrap_sync_envelope(
+    js_do_state_broadcast_text(self.raw_state, text, tag_arg, exclude_arg),
+  )
+  @cf_sys.js_as_double(sent).to_int()
+}
+
+///|
+/// Broadcast a JSON payload as a text frame to accepted WebSockets.
+pub fn DurableObjectContext::broadcast_json(
+  self : DurableObjectContext,
+  payload : @json.Json,
+  tag? : String,
+  exclude? : @http.WebSocket,
+) -> Int32 raise @cf_sys.CfError {
+  self.broadcast_text(stringify_json(payload), tag?, exclude?)
+}
+
+///|
+/// Broadcast any `@json.ToJson` value as a JSON text frame to accepted WebSockets.
+pub fn[T : @json.ToJson] DurableObjectContext::broadcast_value(
+  self : DurableObjectContext,
+  payload : T,
+  tag? : String,
+  exclude? : @http.WebSocket,
+) -> Int32 raise @cf_sys.CfError {
+  self.broadcast_json(ToJson::to_json(payload), tag?, exclude?)
 }
 
 ///|

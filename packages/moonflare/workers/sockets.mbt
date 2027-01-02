@@ -87,7 +87,16 @@ extern "js" fn js_tcp_start_tls(
   #|     upgraded.closed.catch(() => {});
   #|   }
   #|   if (upgraded && upgraded.opened) {
-  #|     await upgraded.opened;
+  #|     try {
+  #|       await upgraded.opened;
+  #|     } catch (err) {
+  #|       try {
+  #|         if (upgraded && typeof upgraded.close === "function") {
+  #|           await upgraded.close();
+  #|         }
+  #|       } catch {}
+  #|       throw err;
+  #|     }
   #|   }
   #|   return { socket: upgraded, reader: null, writer: null, closed: false };
   #| })();

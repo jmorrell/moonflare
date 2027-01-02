@@ -13,16 +13,31 @@ pub struct ServiceFetcher {
   priv export_ctx : @cf_sys.JsValue?
   priv export_name : String?
   priv props : Json?
+  priv raw_fetcher : @cf_sys.JsValue?
 }
 
 ///|
 pub fn service(env : Env, binding : String) -> ServiceFetcher {
-  { binding, env, export_ctx: None, export_name: None, props: None, }
+  {
+    binding,
+    env,
+    export_ctx: None,
+    export_name: None,
+    props: None,
+    raw_fetcher: None,
+  }
 }
 
 ///|
 pub fn assets(env : Env, binding~ : String = "ASSETS") -> ServiceFetcher {
-  { binding, env, export_ctx: None, export_name: None, props: None, }
+  {
+    binding,
+    env,
+    export_ctx: None,
+    export_name: None,
+    props: None,
+    raw_fetcher: None,
+  }
 }
 
 ///|
@@ -63,6 +78,26 @@ pub struct EmailMessage {
   priv raw_message : @cf_sys.ForwardableEmailMessage?
   priv fallback_raw : Bytes?
   priv mut cached_raw_bytes : Bytes?
+}
+
+///|
+/// Construct an `EmailMessage` from raw MIME bytes (useful in unit tests and
+/// synthetic Email Routing dispatch).
+pub fn EmailMessage::from_raw(
+  from~ : String,
+  to~ : String,
+  raw~ : Bytes,
+  headers~ : Array[(String, String)] = [],
+) -> EmailMessage {
+  {
+    from,
+    to,
+    headers,
+    raw_size: raw.length(),
+    raw_message: None,
+    fallback_raw: Some(raw),
+    cached_raw_bytes: None,
+  }
 }
 
 ///|

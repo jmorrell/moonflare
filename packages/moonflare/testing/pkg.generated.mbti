@@ -9,9 +9,11 @@ import {
 }
 
 // Values
-pub fn test_json_request(String, @json.Json, http_method? : String, headers? : &@http.ToHeaders) -> @http.Request
+pub fn test_email(from~ : String, to~ : String, raw~ : String, headers? : Array[(String, String)]) -> @workers.EmailMessage
 
-pub fn test_request(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Request
+pub fn test_json_request(String, @json.Json, http_method? : @http.Method, headers? : &@http.ToHeaders) -> @http.Request
+
+pub fn test_request(String, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Request
 
 // Errors
 

@@ -48,7 +48,7 @@ test "custom FromJson newtypes validate URLs, titles, and emails with field-leve
       "tags": ["moonbit", "edge"],
       "notify_email": "ada@example.com",
     },
-    http_method="POST",
+    http_method=Post,
   )
   let valid_resp = env.dispatch_request(
     async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
@@ -67,7 +67,7 @@ test "custom FromJson newtypes validate URLs, titles, and emails with field-leve
       "starred": false,
       "tags": [],
     },
-    http_method="POST",
+    http_method=Post,
   )
   let bad_url_resp = env.dispatch_request(
     async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
@@ -88,7 +88,7 @@ test "custom FromJson newtypes validate URLs, titles, and emails with field-leve
       "tags": [],
       "notify_email": "not-an-email",
     },
-    http_method="POST",
+    http_method=Post,
   )
   let bad_email_resp = env.dispatch_request(
     async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
@@ -147,7 +147,7 @@ test "router health route and CORS preflight run in TestEnv" {
 
   let preflight = @testing.test_request(
     "https://app.example.com/api/v1/me",
-    http_method="OPTIONS",
+    http_method=Options,
     headers={
       "origin": "https://app.example.com",
       "access-control-request-method": "GET",

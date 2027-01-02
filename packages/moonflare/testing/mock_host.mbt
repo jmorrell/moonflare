@@ -768,7 +768,15 @@ extern "js" fn js_create_test_helpers_with(
   #|       delete(key) {
   #|         const rej = checkAsync();
   #|         if (rej) return rej;
-  #|         return Promise.resolve(state.do_storage.get(doId).delete(String(key)));
+  #|         const m = state.do_storage.get(doId);
+  #|         if (Array.isArray(key)) {
+  #|           let count = 0;
+  #|           for (const k of key) {
+  #|             if (m.delete(String(k))) count += 1;
+  #|           }
+  #|           return Promise.resolve(count);
+  #|         }
+  #|         return Promise.resolve(m.delete(String(key)));
   #|       },
   #|       list(opts) {
   #|         const rej = checkAsync();

@@ -4,7 +4,7 @@ export default defineConfig({
   worker: {
     name: "{{WORKER_NAME}}",
     entrypoint: "./src/worker.mbt",
-    compatibilityDate: "2026-03-01",
+    compatibilityDate: "2026-04-07",
     env: {
       APP_NAME: bindings.text("{{WORKER_NAME}}"),
     },

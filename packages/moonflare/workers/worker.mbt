@@ -226,6 +226,36 @@ pub fn ExecutionContext::wait_until(
 }
 
 ///|
+/// Return the raw `ctx.exports` loopback exports object on this execution
+/// context (`undefined` when absent).
+pub fn ExecutionContext::exports_js(self : ExecutionContext) -> @cf_sys.JsValue {
+  if @cf_sys.js_is_nullish(self.raw) {
+    @cf_sys.js_undefined()
+  } else {
+    @cf_sys.js_object_get(self.raw, "exports")
+  }
+}
+
+///|
+/// Schedule background work via `ctx.waitUntil(...)`, catching any raised
+/// error and emitting a structured `log_error` tagged with `label`.
+pub fn ExecutionContext::wait_until_logged(
+  self : ExecutionContext,
+  label : String,
+  f : async () -> Unit raise Error,
+) -> Unit {
+  self.wait_until(async fn() noraise {
+    f() catch {
+      err =>
+        log_error(
+          "wait_until_failed",
+          data={ "label": label, "error": "\{err}" },
+        )
+    }
+  })
+}
+
+///|
 /// Fall back to origin on unhandled exceptions (`ctx.passThroughOnException()`).
 pub fn ExecutionContext::pass_through_on_exception(
   self : ExecutionContext,

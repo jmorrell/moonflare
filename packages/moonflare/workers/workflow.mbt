@@ -45,7 +45,17 @@ extern "js" fn js_workflow_step_sleep_until(
   timestamp_iso : String,
 ) -> @cf_sys.JsPromise =
   #| (step, name, timestampIso) => {
-  #|   try { return step.sleepUntil(name, new Date(timestampIso)); } catch (err) { return Promise.reject(err); }
+  #|   try {
+  #|     const parsedMs = Date.parse(timestampIso);
+  #|     if (Number.isNaN(parsedMs)) {
+  #|       return Promise.reject(
+  #|         new Error(`[moonflare] Invalid timestamp for WorkflowStep::sleep_until: "${timestampIso}"`),
+  #|       );
+  #|     }
+  #|     return step.sleepUntil(name, new Date(parsedMs));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
   #| }
 
 ///|
@@ -277,6 +287,20 @@ pub async fn[T : ToJson + @json.FromJson] WorkflowStep::do_step_as(
     ToJson::to_json(callback(ctx))
   })
   @json.from_json(result)
+}
+
+///|
+/// Run a named durable step whose callback returns `Unit`.
+pub async fn WorkflowStep::do_step_unit(
+  self : WorkflowStep,
+  name : String,
+  f : async () -> Unit raise Error,
+) -> Unit raise Error {
+  let _ = self.do_step_js(name, async fn(_ctx) {
+    f()
+    @cf_sys.js_undefined()
+  })
+  ()
 }
 
 ///|

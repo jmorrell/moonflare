@@ -32,6 +32,22 @@ extern "js" fn js_service_resolve_export(
   #| }
 
 ///|
+/// Wrap an existing `@cf_sys.Fetcher` handle (for example from a service
+/// binding, loopback export, or test stub) as a `ServiceFetcher`.
+pub fn ServiceFetcher::from_fetcher(
+  fetcher : @cf_sys.Fetcher,
+) -> ServiceFetcher {
+  {
+    binding: "",
+    env: Env::new(),
+    export_ctx: None,
+    export_name: None,
+    props: None,
+    raw_fetcher: Some(fetcher.as_js_value()),
+  }
+}
+
+///|
 pub fn ServiceFetcher::from_exports(
   ctx : &ExportsContext,
   export_name : String,
@@ -43,6 +59,7 @@ pub fn ServiceFetcher::from_exports(
     export_ctx: Some(ctx.raw_exports_ctx()),
     export_name: Some(export_name),
     props,
+    raw_fetcher: None,
   }
 }
 
@@ -57,6 +74,7 @@ pub fn ServiceFetcher::from_ambient_exports(
     export_ctx: None,
     export_name: Some(export_name),
     props,
+    raw_fetcher: None,
   }
 }
 
@@ -64,6 +82,10 @@ pub fn ServiceFetcher::from_ambient_exports(
 fn ServiceFetcher::resolve_js(
   self : ServiceFetcher,
 ) -> @cf_sys.JsValue raise @cf_sys.CfError {
+  match self.raw_fetcher {
+    Some(f) => return f
+    None => ()
+  }
   match self.export_name {
     Some(name) => {
       let raw_ctx = match self.export_ctx {

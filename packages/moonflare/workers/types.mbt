@@ -304,6 +304,7 @@ pub(all) struct MessageBatch {
   queue_name : String
   messages : Array[QueueMessage]
   priv raw_batch : @cf_sys.JsValue
+  priv msg_map : Map[String, @cf_sys.JsValue]
 }
 
 ///|
@@ -311,13 +312,18 @@ fn MessageBatch::new(
   queue_name : String,
   messages : Array[QueueMessage],
   raw_batch : @cf_sys.JsValue,
+  msg_map : Map[String, @cf_sys.JsValue],
 ) -> MessageBatch {
-  { queue_name, messages, raw_batch }
+  { queue_name, messages, raw_batch, msg_map }
 }
 
 ///|
 pub fn MessageBatch::ack(self : MessageBatch, id : String) -> Unit {
-  js_queue_ack_id(self.raw_batch, id)
+  let msg = match self.msg_map.get(id) {
+    Some(m) => m
+    None => @cf_sys.js_undefined()
+  }
+  js_queue_ack_msg(self.raw_batch, msg, id)
 }
 
 ///|
@@ -326,11 +332,15 @@ pub fn MessageBatch::retry(
   id : String,
   delay_seconds? : Int32,
 ) -> Unit {
+  let msg = match self.msg_map.get(id) {
+    Some(m) => m
+    None => @cf_sys.js_undefined()
+  }
   let delay_arg = match delay_seconds {
     Some(d) => @cf_sys.js_from_int(d)
     None => @cf_sys.js_undefined()
   }
-  js_queue_retry_id(self.raw_batch, id, delay_arg)
+  js_queue_retry_msg(self.raw_batch, msg, id, delay_arg)
 }
 
 ///|
@@ -339,8 +349,15 @@ pub fn MessageBatch::ack_all(self : MessageBatch) -> Unit {
 }
 
 ///|
-pub fn MessageBatch::retry_all(self : MessageBatch) -> Unit {
-  js_queue_retry_all(self.raw_batch)
+pub fn MessageBatch::retry_all(
+  self : MessageBatch,
+  delay_seconds? : Int32,
+) -> Unit {
+  let delay_arg = match delay_seconds {
+    Some(d) => @cf_sys.js_from_int(d)
+    None => @cf_sys.js_undefined()
+  }
+  js_queue_retry_all(self.raw_batch, delay_arg)
 }
 
 ///|

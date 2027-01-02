@@ -61,7 +61,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
 test "testing black-box: test_request, DO storage helpers, and alarms" {
   let req = @testing.test_request(
     "https://example.com/items?limit=5",
-    http_method="PUT",
+    http_method=Put,
     headers=[("x-token", "abc")],
     body=@workers.encode_utf8("payload"),
   )
@@ -72,9 +72,17 @@ test "testing black-box: test_request, DO storage helpers, and alarms" {
   let env = @testing.TestEnv::new().with_do_storage("do-a")
   env.do_storage_put("do-a", "k2", Json::number(2.0))
   env.do_storage_put("do-a", "k1", Json::number(1.0))
-  assert_eq(env.do_storage_list("do-a").length(), 2)
+  env.do_storage_put("do-a", "k3", Json::number(3.0))
+  env.do_storage_put("do-a", "k4", Json::number(4.0))
+  assert_eq(env.do_storage_list("do-a").length(), 4)
   assert_eq(env.do_storage_delete("do-a", "k1"), true)
   assert_eq(env.do_storage_get("do-a", "k1"), None)
+  env.run(async fn(raw_env, _ctx) {
+    let do_ctx = env.do_context(raw_env, "do-a")
+    assert_eq(do_ctx.storage.delete_many(["k3", "missing"]), 1)
+    assert_eq(do_ctx.storage.kv.delete_many(["k4", "missing"]), 1)
+  })
+  assert_eq(env.do_storage_list("do-a").length(), 1)
   env.do_alarm_set("do-a", 5000L)
   assert_eq(env.do_alarm_get("do-a"), Some(5000L))
   env.do_alarm_delete("do-a")
@@ -378,4 +386,23 @@ test "testing black-box: unified SqlValue is shared identically across @cf and @
     @workers.SqlValue::Text(s) => assert_eq(s, "unified")
     _ => fail("expected unified SqlValue::Text match")
   }
+}
+
+///|
+test "testing black-box: test_email constructs EmailMessage with headers and lazy raw body" {
+  let msg = @testing.test_email(
+    from="alice@example.com",
+    to="inbox@example.com",
+    raw="Subject: Hello\r\n\r\nBody",
+    headers=[("Subject", "Hello"), ("X-Tag", "p1")],
+  )
+  assert_eq(msg.from, "alice@example.com")
+  assert_eq(msg.to, "inbox@example.com")
+  assert_eq(msg.header("x-tag"), Some("p1"))
+  assert_eq(msg.raw_size, 22)
+  let env = @testing.TestEnv::new()
+  env.run(async fn(_raw_env, _ctx) {
+    let body = @workers.decode_utf8_lossy(msg.raw_bytes())
+    assert_eq(body, "Subject: Hello\r\n\r\nBody")
+  })
 }

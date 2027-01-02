@@ -303,16 +303,11 @@ pub fn TestEnv::with_fetch_mock(
 /// Build a synthetic HTTP request for a Worker handler.
 pub fn test_request(
   url : String,
-  http_method~ : String = "GET",
+  http_method~ : @http.Method = @http.Method::Get,
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
 ) -> @http.Request {
-  @http.Request::new(
-    @http.Method::parse(http_method),
-    @http.Url::parse(url),
-    headers?,
-    body~,
-  )
+  @http.Request::new(http_method, @http.Url::parse(url), headers?, body~)
 }
 
 ///|
@@ -320,7 +315,7 @@ pub fn test_request(
 pub fn test_json_request(
   url : String,
   body : Json,
-  http_method~ : String = "POST",
+  http_method~ : @http.Method = @http.Method::Post,
   headers? : &@http.ToHeaders,
 ) -> @http.Request {
   let out_headers = match headers {
@@ -335,6 +330,22 @@ pub fn test_json_request(
     http_method~,
     headers=out_headers,
     body=@workers.encode_utf8(@workers.stringify_json(body)),
+  )
+}
+
+///|
+/// Build a synthetic Email Routing message for testing `on_email` handlers.
+pub fn test_email(
+  from~ : String,
+  to~ : String,
+  raw~ : String,
+  headers~ : Array[(String, String)] = [],
+) -> @workers.EmailMessage {
+  @workers.EmailMessage::from_raw(
+    from~,
+    to~,
+    raw=@workers.encode_utf8(raw),
+    headers~,
   )
 }
 
