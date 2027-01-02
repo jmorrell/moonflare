@@ -12,9 +12,7 @@ pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::app_name(Self) -> String
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self

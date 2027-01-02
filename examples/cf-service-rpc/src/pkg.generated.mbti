@@ -13,17 +13,13 @@ pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::math(Self) -> MathServiceClient
 pub impl @workers.FromEnv for AppEnv
 
-pub struct AppExports {
-  // private fields
-}
+type AppExports
 pub fn AppExports::ambient() -> Self
 pub fn AppExports::from(&@workers.ExportsContext) -> Self
 pub fn AppExports::math_service(Self, props? : @json.Json) -> MathServiceClient
@@ -50,9 +46,7 @@ pub fn MathService::compute(Self, CalcInput) -> CalcResult raise
 pub fn MathService::init(@workers.ExecutionContext, AppEnv) -> Self
 pub impl @workers.WorkerEntrypoint for MathService
 
-pub struct MathServiceClient {
-  // private fields
-}
+type MathServiceClient
 pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
 pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
 

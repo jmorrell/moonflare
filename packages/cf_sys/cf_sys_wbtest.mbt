@@ -2151,9 +2151,7 @@ test "Wave 2A-1: SqlValue Bool/Json and PG-aware SqlQuery::scan_sql" {
   // PG E'...' backslash escapes and $$...$$ / $tag$...$tag$ dollar quotes
   let q_ok = SqlQuery::new()
   q_ok <+
-    $|SELECT E'it\\'s fine \\\\', 'can''t break', $$has 'quote' inside$$, $tag$nested $$ 'x' $tag$, $1
-    $|/* outer /* nested */ still comment */
-    $|WHERE id = \{42}
+    "SELECT E'it\\'s fine \\\\', 'can''t break', $$has 'quote' inside$$, $tag$nested $$ 'x' $tag$, $1\n/* outer /* nested */ still comment */\nWHERE id = \{42}"
   q_ok.validate()
   assert_eq(q_ok.params(), [SqlValue::Int(42L)])
 

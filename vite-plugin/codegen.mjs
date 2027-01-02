@@ -245,8 +245,8 @@ function renderAppEnvAccessor({
 function renderNamespace(spec) {
   const name = spec.name;
   return [
-    `pub struct ${name}Namespace {
-  priv ns : @workers.DurableObjectNamespace
+    `struct ${name}Namespace {
+  ns : @workers.DurableObjectNamespace
 }`,
     `pub fn ${name}Namespace::get_by_name(
   self : ${name}Namespace,
@@ -335,8 +335,8 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const preferredJsonAlias = sharedJsonAlias;
   const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
-    `pub struct ${stubName} {
-  priv stub : @workers.DurableObjectStub
+    `struct ${stubName} {
+  stub : @workers.DurableObjectStub
 }`,
   ];
   if (httpAlias && spec.hasFetch) {
@@ -380,8 +380,8 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const preferredJsonAlias = sharedJsonAlias;
   const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
-    `pub struct ${clientName} {
-  priv svc : @workers.ServiceFetcher
+    `struct ${clientName} {
+  svc : @workers.ServiceFetcher
 }`,
   ];
   if (httpAlias && spec.hasFetch) {
@@ -446,8 +446,8 @@ function renderAppExports(
   }
 
   const items = [
-    `pub struct AppExports {
-  priv ctx : (&@workers.ExportsContext)?
+    `struct AppExports {
+  ctx : (&@workers.ExportsContext)?
 }`,
     `pub fn AppExports::from(ctx : &@workers.ExportsContext) -> AppExports {
   { ctx: Some(ctx), }
@@ -493,8 +493,8 @@ function assembleAppEnvItems({
   const jsonAlias = resolveJsonAlias(importedAliases);
   const items = [];
 
-  items.push(`pub struct AppEnv {
-  priv env : @workers.Env
+  items.push(`struct AppEnv {
+  env : @workers.Env
 }`);
   items.push(`pub fn AppEnv::from(raw_env : @workers.Env) -> AppEnv {
   { env: raw_env, }

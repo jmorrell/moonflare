@@ -285,14 +285,14 @@ describe("generateMoonflareTypes", () => {
       expect(result.durableObjects.map((d) => d.name)).toEqual(["Notes"]);
 
       const content = result.content;
-      expect(content).toContain("pub struct AppEnv {");
-      expect(content).toContain("priv env : @workers.Env");
+      expect(content).toContain("struct AppEnv {");
+      expect(content).toContain("env : @workers.Env");
       expect(content).toContain("pub fn AppEnv::from(raw_env : @workers.Env) -> AppEnv");
       expect(content).toContain("pub fn AppEnv::notes(self : AppEnv) -> NotesNamespace");
-      expect(content).toContain("pub struct NotesNamespace {");
-      expect(content).toContain("priv ns : @workers.DurableObjectNamespace");
-      expect(content).toContain("pub struct NotesStub {");
-      expect(content).toContain("priv stub : @workers.DurableObjectStub");
+      expect(content).toContain("struct NotesNamespace {");
+      expect(content).toContain("ns : @workers.DurableObjectNamespace");
+      expect(content).toContain("struct NotesStub {");
+      expect(content).toContain("stub : @workers.DurableObjectStub");
       expect(content).toContain("pub fn NotesNamespace::get_by_name(");
       expect(content).toContain("pub async fn NotesStub::create_note(");
       expect(content).toContain("title : String,");
@@ -6224,12 +6224,12 @@ describe("P1 & P2 codegen ergonomics, build hygiene, and standalone CLI", () => 
         moduleName: "gate",
         config: { worker: { name: "gate", env: [], exports: [], triggers: [] } },
       });
-      expect(gen.content).toContain("pub struct RpcOnlyDoStub {");
-      expect(gen.content).toContain("priv stub : @workers.DurableObjectStub");
+      expect(gen.content).toContain("struct RpcOnlyDoStub {");
+      expect(gen.content).toContain("stub : @workers.DurableObjectStub");
       expect(gen.content).not.toContain("RpcOnlyDoStub::fetch(");
       expect(gen.content).toContain("pub async fn HttpDoStub::fetch(");
-      expect(gen.content).toContain("pub struct RpcOnlySvcClient {");
-      expect(gen.content).toContain("priv svc : @workers.ServiceFetcher");
+      expect(gen.content).toContain("struct RpcOnlySvcClient {");
+      expect(gen.content).toContain("svc : @workers.ServiceFetcher");
       expect(gen.content).not.toContain("RpcOnlySvcClient::fetch(");
       expect(gen.content).toContain("pub async fn HttpSvcClient::fetch(");
       expect(gen.content).toContain(
@@ -6298,15 +6298,15 @@ describe("P1 & P2 codegen ergonomics, build hygiene, and standalone CLI", () => 
       });
       expect(gen.envGeneratedPath).toBe(path.join(envDir, "moonflare.generated.mbt"));
       expect(fs.existsSync(gen.envGeneratedPath)).toBe(true);
-      expect(gen.envContent).toContain("pub struct AppEnv {");
+      expect(gen.envContent).toContain("struct AppEnv {");
       expect(gen.envContent).toContain("pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace");
       expect(gen.envContent).toContain(
         "pub fn AppEnv::counter(self : AppEnv) -> @workers.DurableObjectNamespace",
       );
       expect(gen.envContent).toContain('self.env.var_opt("GREETING").unwrap_or("hi")');
       expect(gen.content).not.toContain("struct AppEnv");
-      expect(gen.content).toContain("pub struct CounterNamespace {");
-      expect(gen.content).toContain("pub struct AppExports {");
+      expect(gen.content).toContain("struct CounterNamespace {");
+      expect(gen.content).toContain("struct AppExports {");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
