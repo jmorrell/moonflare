@@ -1,0 +1,9 @@
+import {
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/workers",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

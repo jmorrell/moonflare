@@ -1,0 +1,1066 @@
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct TestUserRow {
+  id : Int32
+  big_id : Int64
+  name : String
+  active : Bool
+  bio : String?
+  score : Double
+  exact_price : String
+  meta : @json.Json
+}
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct TestCountRow {
+  total : Int32
+  max_snowflake : Int64
+  amount : Double
+}
+
+///|
+test "SQL placeholder rewriter skips quotes, escapes, identifiers, comments, and dollar-quotes" {
+  let sql =
+    #|SELECT 'what''s up?', E'it\'s ok? \\', "col?name", "q""?id",
+    #|       $$dollar ? quote$$, $fn$nested $$ ? $$ body$fn$, $1
+    #|FROM items -- line comment ? ignored
+    #|/* block ? /* nested ? */ comment ? */
+    #|WHERE a = ? AND b = ? AND c = ?
+  let (out, count) = rewrite_sql_placeholders(sql)
+  assert_eq(count, 3)
+  let expected =
+    #|SELECT 'what''s up?', E'it\'s ok? \\', "col?name", "q""?id",
+    #|       $$dollar ? quote$$, $fn$nested $$ ? $$ body$fn$, $1
+    #|FROM items -- line comment ? ignored
+    #|/* block ? /* nested ? */ comment ? */
+    #|WHERE a = $1 AND b = $2 AND c = $3
+  assert_eq(out, expected)
+}
+
+///|
+test "SQL placeholder rewriter handles SqlQuery <+ with write_in (non-empty and empty) and emoji" {
+  let ids : Array[Int32] = [10, 20, 30]
+  let empty_tags : Array[String] = []
+  let q = @workers.SqlQuery::new()
+  q <+
+    $|SELECT id, '🔥?' AS badge
+    $|FROM users
+    $|WHERE org = \{"acme"}
+    $|  AND id IN (\{q => q.write_in(ids)})
+    $|  AND tag NOT IN (\{q => q.write_in(empty_tags)})
+    $|  AND active = \{true}
+  q.validate()
+  let (pg_sql, count) = rewrite_sql_placeholders(q.sql())
+  assert_eq(count, 5)
+  let expected =
+    #|SELECT id, '🔥?' AS badge
+    #|FROM users
+    #|WHERE org = $1
+    #|  AND id IN ($2, $3, $4)
+    #|  AND tag NOT IN (SELECT NULL WHERE FALSE)
+    #|  AND active = $5
+  assert_eq(pg_sql, expected)
+  assert_eq(q.params().length(), 5)
+}
+
+///|
+test "normalize_raw_sql preserves Postgres $1 with JSONB ? operator and rewrites SQLite-style ?" {
+  assert_eq(
+    normalize_raw_sql("SELECT data ? 'key' FROM docs WHERE id = $1", [
+      @workers.SqlValue::from_int(7),
+    ]),
+    "SELECT data ? 'key' FROM docs WHERE id = $1",
+  )
+  assert_eq(
+    normalize_raw_sql("SELECT data ? 'key' FROM docs", []),
+    "SELECT data ? 'key' FROM docs",
+  )
+  assert_eq(
+    normalize_raw_sql("SELECT * FROM users WHERE org = ? AND id = ?", [
+      @workers.SqlValue::Text("acme"),
+      @workers.SqlValue::from_int(9),
+    ]),
+    "SELECT * FROM users WHERE org = $1 AND id = $2",
+  )
+}
+
+///|
+test "extract_sql_operation handles comments, whitespace, CTEs, and empty strings" {
+  assert_eq(extract_sql_operation("select * from t"), "SELECT")
+  assert_eq(
+    extract_sql_operation(
+      "  -- lead\n  /* nested /* c */ */ insert into t values ($1)",
+    ),
+    "INSERT",
+  )
+  assert_eq(
+    extract_sql_operation("WITH recent AS (SELECT 1) SELECT * FROM recent"),
+    "WITH",
+  )
+  assert_eq(extract_sql_operation("UPDATE users SET a = $1"), "UPDATE")
+  assert_eq(extract_sql_operation("DELETE FROM users"), "DELETE")
+  assert_eq(extract_sql_operation("BEGIN"), "BEGIN")
+  assert_eq(extract_sql_operation("   -- only comment"), "QUERY")
+}
+
+///|
+test "truncate_sql caps long strings without splitting UTF-16 surrogate pairs" {
+  let s = "abc🔥def" // 'a'(0) 'b'(1) 'c'(2) high(3) low(4) 'd'(5) 'e'(6) 'f'(7)
+  assert_eq(truncate_sql(s, 4), "abc")
+  assert_eq(truncate_sql(s, 5), "abc🔥")
+  assert_eq(truncate_sql(s, 100), s)
+}
+
+///|
+test "MD5 matches RFC 1321 test vectors and PostgreSQL md5 password hashing" {
+  assert_eq(bytes_to_hex_lower(md5(b"")), "d41d8cd98f00b204e9800998ecf8427e")
+  assert_eq(bytes_to_hex_lower(md5(b"a")), "0cc175b9c0f1b6a831c399e269772661")
+  assert_eq(bytes_to_hex_lower(md5(b"abc")), "900150983cd24fb0d6963f7d28e17f72")
+  assert_eq(
+    bytes_to_hex_lower(md5(b"message digest")),
+    "f96b697d7cb7938d525a2f31aaf161d0",
+  )
+  assert_eq(
+    bytes_to_hex_lower(md5(b"abcdefghijklmnopqrstuvwxyz")),
+    "c3fcd3d76192e4007dfb496cca67e13b",
+  )
+  // PostgreSQL MD5: "md5" + md5(md5(password + user) + salt)
+  let salt = b"\x01\x02\x03\x04"
+  let expected_inner = bytes_to_hex_lower(md5(b"secretpostgres"))
+  let combined = ByteWriter::new()
+  combined.write_bytes(@cf_sys.encode_utf8(expected_inner))
+  combined.write_bytes(salt)
+  let expected = "md5" + bytes_to_hex_lower(md5(combined.to_bytes()))
+  assert_eq(
+    pg_md5_password(user="postgres", password="secret", salt~),
+    expected,
+  )
+}
+
+///|
+test "Base64 encode and decode round-trips binary payloads and rejects invalid input" {
+  assert_eq(base64_encode(b""), "")
+  assert_eq(base64_encode(b"f"), "Zg==")
+  assert_eq(base64_encode(b"fo"), "Zm8=")
+  assert_eq(base64_encode(b"foo"), "Zm9v")
+  assert_eq(base64_encode(b"foobar"), "Zm9vYmFy")
+  assert_eq(decode_base64(""), b"")
+  assert_eq(decode_base64("Zg=="), b"f")
+  assert_eq(decode_base64("Zm8="), b"fo")
+  assert_eq(decode_base64("Zm9vYmFy"), b"foobar")
+  assert_eq(decode_base64("3q2+7w=="), b"\xde\xad\xbe\xef")
+  let bad = try {
+    let _ = decode_base64("abc")
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(bad, true)
+}
+
+///|
+async test "SCRAM-SHA-256 matches official RFC 7677 Section 3 test vector" {
+  let client_nonce = "rOprNGfwEbeRWgbNEkqO"
+  let (bare, client_first) = scram_client_first("user", client_nonce)
+  assert_eq(bare, "n=user,r=rOprNGfwEbeRWgbNEkqO")
+  assert_eq(client_first, "n,,n=user,r=rOprNGfwEbeRWgbNEkqO")
+
+  let server_first_raw = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"
+  let parsed = parse_scram_server_first(server_first_raw, client_nonce)
+  assert_eq(parsed.iterations, 4096)
+  assert_eq(parsed.salt.length(), 16)
+
+  let (client_final, expected_server_sig) = scram_compute_client_final(
+    password="pencil",
+    client_first_bare=bare,
+    server_first_raw~,
+    server_first=parsed,
+  )
+  assert_eq(
+    client_final, "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=",
+  )
+
+  // Valid server-final-message from RFC 7677
+  verify_scram_server_final(
+    "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=", expected_server_sig,
+  )
+
+  // Tampered server signature MUST fail
+  let tampered_rejected = try {
+    verify_scram_server_final(
+      "v=7rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=", expected_server_sig,
+    )
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(tampered_rejected, true)
+
+  // Server nonce that does not start with client nonce MUST fail
+  let bad_nonce_rejected = try {
+    let _ = parse_scram_server_first(
+      "r=wrongnonce,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096", client_nonce,
+    )
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(bad_nonce_rejected, true)
+}
+
+///|
+test "Wire encoders build valid SSLRequest, StartupMessage, and Extended Query pipeline" {
+  assert_eq(encode_ssl_request(), b"\x00\x00\x00\x08\x04\xd2\x16\x2f")
+  assert_eq(encode_terminate(), b"X\x00\x00\x00\x04")
+
+  let startup = encode_startup_message(
+    user="alice",
+    database="app",
+    application_name="moonflare",
+  )
+  let r = PayloadReader::new(startup)
+  assert_eq(r.read_i32_be(), startup.length())
+  assert_eq(r.read_i32_be(), 196608)
+  assert_eq(r.read_cstr(), "user")
+  assert_eq(r.read_cstr(), "alice")
+  assert_eq(r.read_cstr(), "database")
+  assert_eq(r.read_cstr(), "app")
+  assert_eq(r.read_cstr(), "client_encoding")
+  assert_eq(r.read_cstr(), "UTF8")
+  assert_eq(r.read_cstr(), "application_name")
+  assert_eq(r.read_cstr(), "moonflare")
+  assert_eq(r.read_byte(), b'\x00')
+
+  // Extended query pipeline: Parse + Bind + Describe + Execute + Sync
+  let wire = encode_extended_query_pipeline(
+    "INSERT INTO t VALUES ($1, $2, $3, $4, $5)",
+    [
+      @workers.SqlValue::Null,
+      @workers.SqlValue::Int(42L),
+      @workers.SqlValue::Real(3.5),
+      @workers.SqlValue::Text("hi"),
+      @workers.SqlValue::Blob(b"\xde\xad"),
+    ],
+  )
+  let pr = PayloadReader::new(wire)
+  // Parse
+  assert_eq(pr.read_byte(), b'P')
+  let p_len = pr.read_i32_be()
+  let p_body = PayloadReader::new(pr.read_bytes(p_len - 4))
+  assert_eq(p_body.read_cstr(), "")
+  assert_eq(p_body.read_cstr(), "INSERT INTO t VALUES ($1, $2, $3, $4, $5)")
+  assert_eq(p_body.read_i16_be(), 0)
+  // Bind
+  assert_eq(pr.read_byte(), b'B')
+  let b_len = pr.read_i32_be()
+  let b_body = PayloadReader::new(pr.read_bytes(b_len - 4))
+  assert_eq(b_body.read_cstr(), "")
+  assert_eq(b_body.read_cstr(), "")
+  assert_eq(b_body.read_i16_be(), 0) // param format codes
+  assert_eq(b_body.read_i16_be(), 5) // 5 params
+  assert_eq(b_body.read_i32_be(), -1) // NULL
+  assert_eq(b_body.read_bytes(b_body.read_i32_be()), b"42")
+  assert_eq(b_body.read_bytes(b_body.read_i32_be()), b"3.5")
+  assert_eq(b_body.read_bytes(b_body.read_i32_be()), b"hi")
+  assert_eq(b_body.read_bytes(b_body.read_i32_be()), b"\\xdead")
+  assert_eq(b_body.read_i16_be(), 0) // result format codes
+  // Describe
+  assert_eq(pr.read_byte(), b'D')
+  let d_len = pr.read_i32_be()
+  let d_body = PayloadReader::new(pr.read_bytes(d_len - 4))
+  assert_eq(d_body.read_byte(), b'P')
+  assert_eq(d_body.read_cstr(), "")
+  // Execute
+  assert_eq(pr.read_byte(), b'E')
+  let e_len = pr.read_i32_be()
+  let e_body = PayloadReader::new(pr.read_bytes(e_len - 4))
+  assert_eq(e_body.read_cstr(), "")
+  assert_eq(e_body.read_i32_be(), 0)
+  // Sync
+  assert_eq(pr.read_byte(), b'S')
+  assert_eq(pr.read_i32_be(), 4)
+  assert_eq(pr.remaining(), 0)
+}
+
+///|
+fn build_framed_msg(tag : Byte, payload : Bytes) -> Bytes {
+  let w = ByteWriter::new(capacity=payload.length() + 5)
+  w.write_byte(tag)
+  w.write_i32_be(payload.length() + 4)
+  w.write_bytes(payload)
+  w.to_bytes()
+}
+
+///|
+fn build_row_desc_payload(cols : Array[(String, Int32)]) -> Bytes {
+  let w = ByteWriter::new()
+  w.write_i16_be(cols.length())
+  for col in cols {
+    w.write_cstr(col.0)
+    w.write_i32_be(0) // table_oid
+    w.write_i16_be(0) // column_attr
+    w.write_i32_be(col.1) // type_oid
+    w.write_i16_be(-1) // type_size
+    w.write_i32_be(-1) // type_modifier
+    w.write_i16_be(0) // text format
+  }
+  w.to_bytes()
+}
+
+///|
+fn build_data_row_payload(cells : Array[String?]) -> Bytes {
+  let w = ByteWriter::new()
+  w.write_i16_be(cells.length())
+  for cell in cells {
+    match cell {
+      None => w.write_i32_be(-1)
+      Some(s) => {
+        let bs = @cf_sys.encode_utf8(s)
+        w.write_i32_be(bs.length())
+        w.write_bytes(bs)
+      }
+    }
+  }
+  w.to_bytes()
+}
+
+///|
+fn build_error_payload(
+  severity~ : String,
+  code~ : String,
+  message~ : String,
+  detail? : String,
+  hint? : String,
+  constraint? : String,
+) -> Bytes {
+  let w = ByteWriter::new()
+  w.write_byte(b'V')
+  w.write_cstr(severity)
+  w.write_byte(b'S')
+  w.write_cstr("LOCALIZED")
+  w.write_byte(b'C')
+  w.write_cstr(code)
+  w.write_byte(b'M')
+  w.write_cstr(message)
+  match detail {
+    Some(d) => {
+      w.write_byte(b'D')
+      w.write_cstr(d)
+    }
+    None => ()
+  }
+  match hint {
+    Some(h) => {
+      w.write_byte(b'H')
+      w.write_cstr(h)
+    }
+    None => ()
+  }
+  match constraint {
+    Some(c) => {
+      w.write_byte(b'n')
+      w.write_cstr(c)
+    }
+    None => ()
+  }
+  w.write_byte(b'\x00')
+  w.to_bytes()
+}
+
+///|
+async test "ByteReader handles 1-byte TCP chunks, empty chunks, coalesced frames, and compaction" {
+  let m1 = build_framed_msg(b'1', b"")
+  let m2 = build_framed_msg(b'C', b"SELECT 2\x00")
+  let m3 = build_framed_msg(b'Z', b"I")
+  let big_payload = Bytes::make(6000, b'a')
+  let m4 = build_framed_msg(b'D', big_payload)
+
+  // Split m1 + m2 into 1-byte chunks with occasional empty chunks, coalesce m3 + m4
+  let chunks : Array[Bytes] = []
+  let combined12 = ByteWriter::new()
+  combined12.write_bytes(m1)
+  combined12.write_bytes(m2)
+  let raw12 = combined12.to_bytes()
+  for i = 0; i < raw12.length(); i = i + 1 {
+    if i % 3 == 0 {
+      chunks.push(b"")
+    }
+    chunks.push(Bytes::make(1, raw12[i]))
+  }
+  let combined34 = ByteWriter::new()
+  combined34.write_bytes(m3)
+  combined34.write_bytes(m4)
+  chunks.push(combined34.to_bytes())
+  // Trigger compaction path by sending another frame right after a large unaligned read
+  let m5 = build_framed_msg(b'Z', b"T")
+  chunks.push(m5)
+
+  let idx : Ref[Int32] = { val: 0, }
+  let reader = ByteReader::new(fn() {
+    if idx.val >= chunks.length() {
+      None
+    } else {
+      let c = chunks[idx.val]
+      idx.val = idx.val + 1
+      Some(c)
+    }
+  })
+
+  assert_eq(reader.read_message(), (b'1', b""))
+  assert_eq(reader.read_message(), (b'C', b"SELECT 2\x00"))
+  assert_eq(reader.read_message(), (b'Z', b"I"))
+  let (t4, p4) = reader.read_message()
+  assert_eq(t4, b'D')
+  assert_eq(p4.length(), 6000)
+  assert_eq(reader.read_message(), (b'Z', b"T"))
+}
+
+///|
+test "OID decoding and PgResult::rows_as / first_as decode all Postgres types cleanly" {
+  let cols = decode_row_description(
+    build_row_desc_payload([
+      ("id", OID_INT4),
+      ("big_id", OID_INT8),
+      ("name", 25),
+      ("active", OID_BOOL),
+      ("bio", 25),
+      ("score", OID_FLOAT8),
+      ("exact_price", OID_NUMERIC),
+      ("meta", OID_JSONB),
+    ]),
+  )
+  let r1 = decode_data_row(
+    build_data_row_payload([
+      Some("7"),
+      Some("9223372036854775807"),
+      Some("alice"),
+      Some("t"),
+      None,
+      Some("98.5"),
+      Some("19.9500"),
+      Some("{\"role\":\"admin\",\"flags\":[1,2]}"),
+    ]),
+    cols,
+  )
+  let r2 = decode_data_row(
+    build_data_row_payload([
+      Some("8"),
+      Some("42"),
+      Some("bob"),
+      Some("f"),
+      Some("hello"),
+      Some("12.25"),
+      Some("0.50"),
+      Some("{\"role\":\"member\"}"),
+    ]),
+    cols,
+  )
+  let res : PgResult = {
+    columns: cols,
+    rows: [r1, r2],
+    row_count: 2,
+    command_tag: "SELECT 2",
+  }
+  let users : Array[TestUserRow] = res.rows_as()
+  assert_eq(users.length(), 2)
+  assert_eq(users[0].id, 7)
+  assert_eq(users[0].big_id, 9223372036854775807L)
+  assert_eq(users[0].name, "alice")
+  assert_eq(users[0].active, true)
+  assert_eq(users[0].bio, None)
+  assert_eq(users[0].score, 98.5)
+  assert_eq(users[0].exact_price, "19.9500")
+  assert_eq(users[0].meta, { "role": "admin", "flags": [1, 2] })
+  // Second row has small INT8 ("42") decoded into Int64 AND NUMERIC ("0.50") decoded into String
+  assert_eq(users[1].big_id, 42L)
+  assert_eq(users[1].bio, Some("hello"))
+  assert_eq(users[1].exact_price, "0.50")
+
+  let first : TestUserRow? = res.first_as()
+  assert_eq(first, Some(users[0]))
+
+  // Verify INT8 decoded as Int (e.g. COUNT(*)) alongside INT8 as Int64 and NUMERIC as Double
+  let cols2 = decode_row_description(
+    build_row_desc_payload([
+      ("total", OID_INT8),
+      ("max_snowflake", OID_INT8),
+      ("amount", OID_NUMERIC),
+    ]),
+  )
+  let row2 = decode_data_row(
+    build_data_row_payload([Some("15"), Some("99"), Some("42.75")]),
+    cols2,
+  )
+  let res2 : PgResult = {
+    columns: cols2,
+    rows: [row2],
+    row_count: 1,
+    command_tag: "SELECT 1",
+  }
+  let decoded2 : TestCountRow? = res2.first_as()
+  assert_eq(decoded2, Some({ total: 15, max_snowflake: 99L, amount: 42.75, }))
+
+  // BYTEA decoding: hex format and legacy escape format -> base64 -> decode_base64
+  assert_eq(
+    decode_pg_value(OID_BYTEA, b"\\xdeadbeef"),
+    Json::string("3q2+7w=="),
+  )
+  assert_eq(decode_base64("3q2+7w=="), b"\xde\xad\xbe\xef")
+  assert_eq(decode_bytea("\\\\\\000\\377A"), b"\\\x00\xffA")
+
+  // ErrorResponse prefers non-localized V over localized S and preserves SQLSTATE
+  let pg_err = decode_error_response(
+    build_error_payload(
+      severity="ERROR",
+      code="23505",
+      message="duplicate key value violates unique constraint",
+      detail="Key (email)=(a@b.com) already exists.",
+      hint="Use ON CONFLICT",
+      constraint="users_email_key",
+    ),
+  )
+  assert_eq(pg_err.code(), "23505")
+  assert_eq(pg_err.severity(), "ERROR")
+  assert_eq(pg_err.detail(), Some("Key (email)=(a@b.com) already exists."))
+  assert_eq(pg_err.hint(), Some("Use ON CONFLICT"))
+  assert_eq(pg_err.constraint(), Some("users_email_key"))
+}
+
+///|
+test "parse_postgres_url parses schemes, credentials, IPv6, sslmode, and application_name" {
+  let c1 = parse_postgres_url(
+    "postgres://admin:p%40ss%3Aword@db.example.com:6432/mydb?sslmode=disable&application_name=worker-1",
+  )
+  assert_eq(c1.host, "db.example.com")
+  assert_eq(c1.port, 6432)
+  assert_eq(c1.user, "admin")
+  assert_eq(c1.password, "p@ss:word")
+  assert_eq(c1.database, "mydb")
+  assert_eq(c1.ssl, SslMode::Off)
+  assert_eq(c1.application_name, "worker-1")
+
+  let c2 = parse_postgres_url(
+    "postgresql://u@[::1]:5433/app?sslmode=require&sslnegotiation=direct",
+  )
+  assert_eq(c2.host, "::1")
+  assert_eq(c2.port, 5433)
+  assert_eq(c2.user, "u")
+  assert_eq(c2.password, "")
+  assert_eq(c2.database, "app")
+  assert_eq(c2.ssl, SslMode::On)
+
+  let c3 = parse_postgres_url("postgres://alice@localhost")
+  assert_eq(c3.host, "localhost")
+  assert_eq(c3.port, 5432)
+  assert_eq(c3.database, "alice")
+  assert_eq(c3.ssl, SslMode::StartTls)
+
+  // Invalid scheme error does not leak password
+  let err_msg = try {
+    let _ = parse_postgres_url("mysql://u:supersecret@host/db")
+    ""
+  } catch {
+    err => err.message()
+  }
+  assert_eq(err_msg.contains("postgres://"), true)
+  assert_eq(err_msg.contains("supersecret"), false)
+}
+
+///|
+extern "js" fn install_mock_pg_tracing() -> Unit =
+  #| () => {
+  #|   const spans = [];
+  #|   globalThis.__mf_pg_trace_spans = spans;
+  #|   globalThis.__mf_cf_workers = {
+  #|     tracing: {
+  #|       startActiveSpan(name, fn) {
+  #|         const rec = { name, attrs: {}, statuses: [], exceptions: [], ended: false };
+  #|         spans.push(rec);
+  #|         const span = {
+  #|           setAttribute(k, v) { rec.attrs[k] = v; return span; },
+  #|           setStatus(s) { rec.statuses.push(s); return span; },
+  #|           recordException(e) { rec.exceptions.push(e); return span; },
+  #|           end() { rec.ended = true; },
+  #|         };
+  #|         return Promise.resolve(fn(span)).finally(() => { rec.ended = true; });
+  #|       },
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn clear_mock_pg_tracing() -> Unit =
+  #| () => {
+  #|   delete globalThis.__mf_pg_trace_spans;
+  #|   delete globalThis.__mf_cf_workers;
+  #| }
+
+///|
+extern "js" fn read_mock_pg_trace_spans_json() -> String =
+  #| () => JSON.stringify(globalThis.__mf_pg_trace_spans || [])
+
+///|
+/// Build an in-memory mock `PgTransport` that scripts server replies per write.
+fn make_scripted_transport(
+  on_write : (Bytes) -> Array[Bytes],
+) -> (PgTransport, Ref[Array[Bytes]], Ref[Bool]) {
+  let writes : Ref[Array[Bytes]] = { val: [], }
+  let queue : Array[Bytes] = []
+  let closed : Ref[Bool] = { val: false, }
+  let transport : PgTransport = {
+    write: fn(data) {
+      writes.val.push(data)
+      for reply in on_write(data) {
+        queue.push(reply)
+      }
+    },
+    read: fn() {
+      if queue.length() == 0 {
+        None
+      } else {
+        Some(queue.remove(0))
+      }
+    },
+    close: fn() { closed.val = true },
+  }
+  (transport, writes, closed)
+}
+
+///|
+async test "Client auto-instruments OTel spans with sanitized SQL, row counts, and SQLSTATE on error" {
+  install_mock_pg_tracing()
+  let step : Ref[Int32] = { val: 0, }
+  let (transport, writes, closed) = make_scripted_transport(fn(_data) {
+    let s = step.val
+    step.val = s + 1
+    match s {
+      0 => {
+        // Startup -> AuthOk + ParamStatus + BackendKey + ReadyForQuery
+        let w = ByteWriter::new()
+        let auth = ByteWriter::new()
+        auth.write_i32_be(0)
+        w.write_framed(b'R', auth)
+        let ps = ByteWriter::new()
+        ps.write_cstr("server_version")
+        ps.write_cstr("16.4")
+        w.write_framed(b'S', ps)
+        let bk = ByteWriter::new()
+        bk.write_i32_be(1234)
+        bk.write_i32_be(5678)
+        w.write_framed(b'K', bk)
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      1 => {
+        // Query 1: SELECT returning 1 row
+        let w = ByteWriter::new()
+        w.write_bytes(build_framed_msg(b'1', b""))
+        w.write_bytes(build_framed_msg(b'2', b""))
+        w.write_bytes(
+          build_framed_msg(
+            b'T',
+            build_row_desc_payload([("id", OID_INT4), ("name", 25)]),
+          ),
+        )
+        w.write_bytes(
+          build_framed_msg(
+            b'D',
+            build_data_row_payload([Some("1"), Some("alice")]),
+          ),
+        )
+        w.write_bytes(build_framed_msg(b'C', b"SELECT 1\x00"))
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      2 => {
+        // Query 2: INSERT failing with SQLSTATE 23505 + ReadyForQuery
+        let w = ByteWriter::new()
+        w.write_bytes(
+          build_framed_msg(
+            b'E',
+            build_error_payload(
+              severity="ERROR",
+              code="23505",
+              message="duplicate email",
+              constraint="users_email_key",
+            ),
+          ),
+        )
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      3 => {
+        // Query 3: connection still healthy after 23505 error!
+        let w = ByteWriter::new()
+        w.write_bytes(build_framed_msg(b'1', b""))
+        w.write_bytes(build_framed_msg(b'2', b""))
+        w.write_bytes(build_framed_msg(b'n', b""))
+        w.write_bytes(build_framed_msg(b'C', b"UPDATE 3\x00"))
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      _ => []
+    }
+  })
+
+  let client = Client::connect_with_transport(
+    transport,
+    host="pg.internal",
+    port=5432,
+    user="app",
+    password="",
+    database="prod_db",
+    application_name="moonflare",
+    trace=true,
+  )
+  assert_eq(client.server_param("server_version"), Some("16.4"))
+  assert_eq(client.backend_pid(), 1234)
+
+  // Sensitive parameter MUST NOT appear in db.query.text!
+  let secret_val = "TOP_SECRET_VALUE_999"
+  let q1 = @workers.SqlQuery::new()
+  q1 <+ "SELECT id, name FROM users WHERE secret = \{secret_val}"
+  let r1 = client.query(q1)
+  assert_eq(r1.row_count, 1)
+
+  let q2 = @workers.SqlQuery::new()
+  q2 <+ "INSERT INTO users (email) VALUES (\{"dup@example.com"})"
+  let dup_code = try {
+    let _ = client.exec(q2)
+    ""
+  } catch {
+    PgError(code~, ..) => code
+    _ => "other"
+  }
+  assert_eq(dup_code, "23505")
+
+  // Connection remains healthy after PgError
+  let r3 = client.exec_sql("UPDATE users SET active = true")
+  assert_eq(r3.row_count, 3)
+
+  client.close()
+  client.close() // idempotent
+  assert_eq(client.is_closed(), true)
+  assert_eq(closed.val, true)
+  assert_eq(writes.val[writes.val.length() - 1], b"X\x00\x00\x00\x04")
+
+  let spans_raw = read_mock_pg_trace_spans_json()
+  clear_mock_pg_tracing()
+
+  // Verify raw parameter values NEVER leak into trace spans
+  assert_eq(spans_raw.contains(secret_val), false)
+  assert_eq(spans_raw.contains("dup@example.com"), false)
+
+  let spans = @json.parse(spans_raw)
+  match spans {
+    Array(arr) => {
+      assert_eq(arr.length(), 3)
+      // Span 0: SELECT
+      match arr[0] {
+        Object(s0) => {
+          assert_eq(s0.get("name"), Some(Json::string("postgresql SELECT")))
+          assert_eq(s0.get("ended"), Some(Json::boolean(true)))
+          match s0.get("attrs") {
+            Some(Object(a)) => {
+              assert_eq(a.get("db.system"), Some(Json::string("postgresql")))
+              assert_eq(a.get("db.namespace"), Some(Json::string("prod_db")))
+              assert_eq(
+                a.get("db.operation.name"),
+                Some(Json::string("SELECT")),
+              )
+              assert_eq(
+                a.get("db.query.text"),
+                Some(
+                  Json::string("SELECT id, name FROM users WHERE secret = $1"),
+                ),
+              )
+              assert_eq(
+                a.get("server.address"),
+                Some(Json::string("pg.internal")),
+              )
+              assert_eq(a.get("server.port"), Some(Json::number(5432.0)))
+              assert_eq(
+                a.get("db.response.returned_rows"),
+                Some(Json::number(1.0)),
+              )
+            }
+            _ => fail("expected attrs")
+          }
+        }
+        _ => fail("expected span object")
+      }
+      // Span 1: failed INSERT with SQLSTATE 23505
+      match arr[1] {
+        Object(s1) => {
+          assert_eq(s1.get("name"), Some(Json::string("postgresql INSERT")))
+          match s1.get("attrs") {
+            Some(Object(a)) =>
+              assert_eq(
+                a.get("db.response.status_code"),
+                Some(Json::string("23505")),
+              )
+            _ => fail("expected attrs")
+          }
+          match s1.get("exceptions") {
+            Some(Array(excs)) => assert_eq(excs.length(), 1)
+            _ => fail("expected recorded exception")
+          }
+          match s1.get("statuses") {
+            Some(Array(sts)) => assert_eq(sts.length(), 1)
+            _ => fail("expected error status")
+          }
+        }
+        _ => fail("expected span object")
+      }
+      // Span 2: UPDATE returning row_count 3
+      match arr[2] {
+        Object(s2) => {
+          assert_eq(s2.get("name"), Some(Json::string("postgresql UPDATE")))
+          match s2.get("attrs") {
+            Some(Object(a)) =>
+              assert_eq(
+                a.get("db.response.returned_rows"),
+                Some(Json::number(3.0)),
+              )
+            _ => fail("expected attrs")
+          }
+        }
+        _ => fail("expected span object")
+      }
+    }
+    _ => fail("expected spans array")
+  }
+
+  // Part 2: transaction() records parent TRANSACTION span + child BEGIN/INSERT/COMMIT spans
+  clear_mock_pg_tracing()
+  install_mock_pg_tracing()
+  let tx_handshake_done : Ref[Bool] = { val: false, }
+  let (tx_transport, _, _) = make_scripted_transport(fn(_data) {
+    if !tx_handshake_done.val {
+      tx_handshake_done.val = true
+      let w = ByteWriter::new()
+      let ok = ByteWriter::new()
+      ok.write_i32_be(0)
+      w.write_framed(b'R', ok)
+      w.write_bytes(build_framed_msg(b'Z', b"I"))
+      return [w.to_bytes()]
+    }
+    let w = ByteWriter::new()
+    w.write_bytes(build_framed_msg(b'1', b""))
+    w.write_bytes(build_framed_msg(b'2', b""))
+    w.write_bytes(build_framed_msg(b'n', b""))
+    w.write_bytes(build_framed_msg(b'C', b"OK\x00"))
+    w.write_bytes(build_framed_msg(b'Z', b"I"))
+    [w.to_bytes()]
+  })
+  let tx_client = Client::connect_with_transport(
+    tx_transport,
+    host="db.edge",
+    port=5432,
+    user="app",
+    password="",
+    database="orders",
+    application_name="moonflare",
+    trace=true,
+  )
+  let _ = tx_client.transaction(async fn(tx) {
+    let _ = tx.exec_sql("INSERT INTO orders (id) VALUES ($1)", params=[
+      @workers.SqlValue::from_int(1),
+    ])
+  })
+  tx_client.close()
+
+  let tx_spans_raw = read_mock_pg_trace_spans_json()
+  clear_mock_pg_tracing()
+  match @json.parse(tx_spans_raw) {
+    Array(arr) => {
+      assert_eq(arr.length(), 4)
+      let names = arr.map(fn(s) {
+        match s {
+          Object(m) =>
+            match m.get("name") {
+              Some(String(n)) => n
+              _ => ""
+            }
+          _ => ""
+        }
+      })
+      assert_eq(names, [
+        "postgresql TRANSACTION", "postgresql BEGIN", "postgresql INSERT", "postgresql COMMIT",
+      ])
+    }
+    _ => fail("expected tx spans array")
+  }
+}
+
+///|
+async test "Client::transaction issues BEGIN/COMMIT on success and BEGIN/ROLLBACK on error" {
+  let sql_log : Array[String] = []
+  let handshake_done : Ref[Bool] = { val: false, }
+  let (transport, _, _) = make_scripted_transport(fn(data) {
+    if !handshake_done.val {
+      handshake_done.val = true
+      let w = ByteWriter::new()
+      let auth = ByteWriter::new()
+      auth.write_i32_be(0)
+      w.write_framed(b'R', auth)
+      w.write_bytes(build_framed_msg(b'Z', b"I"))
+      return [w.to_bytes()]
+    }
+    // Extract Parse query string from data
+    if data.length() > 6 && data[0] == b'P' {
+      let r = PayloadReader::new(data)
+      let _ = r.read_byte() catch { _ => b'\x00' }
+      let _ = r.read_i32_be() catch { _ => 0 }
+      let _ = r.read_cstr() catch { _ => "" }
+      let sql = r.read_cstr() catch { _ => "" }
+      sql_log.push(sql)
+    }
+    let w = ByteWriter::new()
+    w.write_bytes(build_framed_msg(b'1', b""))
+    w.write_bytes(build_framed_msg(b'2', b""))
+    w.write_bytes(build_framed_msg(b'n', b""))
+    w.write_bytes(build_framed_msg(b'C', b"OK\x00"))
+    w.write_bytes(build_framed_msg(b'Z', b"I"))
+    [w.to_bytes()]
+  })
+
+  let client = Client::connect_with_transport(
+    transport,
+    host="localhost",
+    port=5432,
+    user="postgres",
+    password="",
+    database="test",
+    application_name="moonflare",
+    trace=false,
+  )
+
+  let v = client.transaction(async fn(tx) {
+    let _ = tx.exec_sql("INSERT INTO a VALUES (1)")
+    99
+  })
+  assert_eq(v, 99)
+
+  let failed = try {
+    let _ : Int32 = client.transaction(async fn(tx) {
+      let _ = tx.exec_sql("INSERT INTO a VALUES (2)")
+      fail("abort tx")
+    })
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(failed, true)
+  client.close()
+
+  assert_eq(sql_log, [
+    "BEGIN", "INSERT INTO a VALUES (1)", "COMMIT", "BEGIN", "INSERT INTO a VALUES (2)",
+    "ROLLBACK",
+  ])
+}
+
+///|
+async test "Client handshake completes Cleartext and MD5 authentication and validates SqlQuery" {
+  // 1. Cleartext password auth
+  let ct_step : Ref[Int32] = { val: 0, }
+  let seen_ct_pass : Ref[String] = { val: "", }
+  let (ct_transport, _, _) = make_scripted_transport(fn(data) {
+    let s = ct_step.val
+    ct_step.val = s + 1
+    match s {
+      0 => {
+        let auth = ByteWriter::new()
+        auth.write_i32_be(3)
+        let w = ByteWriter::new()
+        w.write_framed(b'R', auth)
+        [w.to_bytes()]
+      }
+      1 => {
+        let r = PayloadReader::new(data)
+        let _ = r.read_byte() catch { _ => b'\x00' }
+        let _ = r.read_i32_be() catch { _ => 0 }
+        seen_ct_pass.val = r.read_cstr() catch { _ => "" }
+        let w = ByteWriter::new()
+        let ok = ByteWriter::new()
+        ok.write_i32_be(0)
+        w.write_framed(b'R', ok)
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      _ => []
+    }
+  })
+  let ct_client = Client::connect_with_transport(
+    ct_transport,
+    host="localhost",
+    port=5432,
+    user="alice",
+    password="clear-password",
+    database="app",
+    application_name="moonflare",
+    trace=false,
+  )
+  assert_eq(seen_ct_pass.val, "clear-password")
+  // SqlQuery interpolation inside single quotes is rejected before touching wire
+  let bad_q = @workers.SqlQuery::new()
+  let term = "oops"
+  bad_q <+ "SELECT * FROM t WHERE name LIKE '%\{term}%'"
+  let quote_rejected = try {
+    let _ = ct_client.query(bad_q)
+    false
+  } catch {
+    @cf_sys.CfError::_ => true
+    _ => false
+  }
+  assert_eq(quote_rejected, true)
+  ct_client.close()
+
+  // 2. MD5 password auth
+  let salt = b"\xaa\xbb\xcc\xdd"
+  let md5_step : Ref[Int32] = { val: 0, }
+  let seen_md5_pass : Ref[String] = { val: "", }
+  let (md5_transport, _, _) = make_scripted_transport(fn(data) {
+    let s = md5_step.val
+    md5_step.val = s + 1
+    match s {
+      0 => {
+        let auth = ByteWriter::new()
+        auth.write_i32_be(5)
+        auth.write_bytes(salt)
+        let w = ByteWriter::new()
+        w.write_framed(b'R', auth)
+        [w.to_bytes()]
+      }
+      1 => {
+        let r = PayloadReader::new(data)
+        let _ = r.read_byte() catch { _ => b'\x00' }
+        let _ = r.read_i32_be() catch { _ => 0 }
+        seen_md5_pass.val = r.read_cstr() catch { _ => "" }
+        let w = ByteWriter::new()
+        let ok = ByteWriter::new()
+        ok.write_i32_be(0)
+        w.write_framed(b'R', ok)
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      _ => []
+    }
+  })
+  let md5_client = Client::connect_with_transport(
+    md5_transport,
+    host="localhost",
+    port=5432,
+    user="bob",
+    password="secret",
+    database="app",
+    application_name="moonflare",
+    trace=false,
+  )
+  assert_eq(
+    seen_md5_pass.val,
+    pg_md5_password(user="bob", password="secret", salt~),
+  )
+  md5_client.close()
+}

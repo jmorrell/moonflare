@@ -330,7 +330,9 @@ pub fn TailEvent::as_trace_item(Self) -> @cf_sys.TraceItem raise @cf_sys.CfError
 
 type TcpSocket
 pub async fn TcpSocket::close(Self) -> Unit raise @cf_sys.CfError
+pub async fn TcpSocket::from_socket(@cf_sys.Socket) -> Self raise @cf_sys.CfError
 pub async fn TcpSocket::read(Self) -> Bytes? raise @cf_sys.CfError
+pub async fn TcpSocket::start_tls(Self, expected_server_hostname? : String) -> Self raise @cf_sys.CfError
 pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @cf_sys.CfError
 
 pub(all) struct WorkflowEvent {

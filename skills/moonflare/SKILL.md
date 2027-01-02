@@ -9,13 +9,14 @@ Moonflare compiles Cloudflare Workers in **idiomatic MoonBit 1.0 targeting JavaS
 
 For pure-compute Wasm kernels, compile the kernel separately as a standalone Wasm module imported into your JS Worker or behind a Service Binding.
 
-## Package Map (4 Core Packages)
+## Package Map (5 Core Packages)
 
 | Alias | Import path | Purpose |
 | --- | --- | --- |
-| `@workers` | `jmorrell/moonflare/workers` | `cloudflare:workers`: `Env`, `ExecutionContext`, `fetch`/`scheduled`/`queue`/`tail`/`email` handlers, `DurableObject` (+ SQLite, `SyncKvStorage`, WS hibernation, `DurableObjectConfig::retryable`), `WorkerEntrypoint`, `WorkflowEntrypoint` (+ `NonRetryableError`), `PipelineTransformationEntrypoint`, `connect_tcp`, `tracing`, `cache`, `wait_until`, `exports` |
+| `@workers` | `jmorrell/moonflare/workers` | `cloudflare:workers`: `Env`, `ExecutionContext`, `fetch`/`scheduled`/`queue`/`tail`/`email` handlers, `DurableObject` (+ SQLite, `SyncKvStorage`, WS hibernation, `DurableObjectConfig::retryable`), `WorkerEntrypoint`, `WorkflowEntrypoint` (+ `NonRetryableError`), `PipelineTransformationEntrypoint`, `connect_tcp` (+ `start_tls`), `tracing`, `cache`, `wait_until`, `exports` |
 | `@http` | `jmorrell/moonflare/http` | `Request`, `Response`, `Headers`, `&ToHeaders`, `&FetchInput`, `fetch(&FetchInput)`, `Html <+`, `Url`, `Method`, `Cors`, `FormData`, `TypedKey`, `ReadableStream`, `WebSocket`/`WebSocketPair` (zero dep on `@workers`) |
 | `@router` | `jmorrell/moonflare/router` | Optional HTTP router (`:params`, `*wildcards`, `mount`, middleware, `TypedKey` locals, OTel route tracing) |
+| `@pg` | `jmorrell/moonflare/pg` | Pure-MoonBit PostgreSQL v3 wire-protocol client (`connect_hyperdrive`, `connect`, `connect_url`, `SCRAM-SHA-256`/`MD5`/`Cleartext`, `SqlQuery <+` `?`→`$1`, `rows_as`/`first_as`, `transaction`, auto OTel DB spans) |
 | `@cf` | `jmorrell/moonflare/cf` | Direct V8 bindings re-exported from `jmorrell/cf_sys`: KV, D1, R2, Queue, AI, Vectorize, Hyperdrive, Workflow, Images, RateLimit, option structs, `SqlQuery`, `CfError`, `StructuredValue` |
 
 Unit tests can also import `jmorrell/moonflare/testing` (`TestEnv`). Add `"moonbitlang/core/json"` to `src/moon.pkg` whenever you call `@json.from_json`.
@@ -27,6 +28,7 @@ Read the generated `.mbti` interface files before using an unfamiliar method or 
 - `node_modules/moonflare/packages/http/pkg.generated.mbti`
 - `node_modules/moonflare/packages/workers/pkg.generated.mbti`
 - `node_modules/moonflare/packages/router/pkg.generated.mbti`
+- `node_modules/moonflare/packages/pg/pkg.generated.mbti`
 - `node_modules/moonflare/packages/cf/pkg.generated.mbti`
 - `node_modules/moonflare/packages/cf_sys/pkg.generated.mbti` (or `node_modules/@cf_sys` / repo `packages/cf_sys/pkg.generated.mbti`)
 
@@ -44,7 +46,7 @@ Note: raw `fetch_request` exists only on low-level `cf_sys` — always use `@htt
 
 ### Parameterized SQL (`SqlQuery <+`)
 
-Shared across D1 (`db.query`, `db.query_as`, `db.first_as`, `db.run_query`) and DO `SqlStorage` (`sql.exec_query`, `sql.exec_query_raw`):
+Shared across D1 (`db.query`, `db.query_as`, `db.first_as`, `db.run_query`), DO `SqlStorage` (`sql.exec_query`, `sql.exec_query_raw`), and PostgreSQL `@pg` (`client.query`, `client.exec`, `client.query_as`, `client.first_as` via `@pg.Client::connect_hyperdrive(env.db())`):
 
 ```moonbit
 let q = @cf.SqlQuery::new()

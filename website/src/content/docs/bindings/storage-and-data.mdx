@@ -320,7 +320,56 @@ pub async fn purge_session_tag(session_id : String) -> Bool raise @cf.CfError {
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters (`connection_string()`, `host()`, `port() -> Int`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect directly with `@workers.connect_tcp(hd.host(), hd.port())`. Never log or return `connection_string()` or `password()` in an HTTP response.
+Import `jmorrell/moonflare/pg` (`@pg`) for a pure-MoonBit PostgreSQL v3 wire-protocol client built directly on Cloudflare TCP sockets (`@workers.connect_tcp`), sharing Moonflare's `@workers.SqlQuery <+` builder and `rows_as()` / `first_as()` decoding with D1 and Durable Object SQLite:
+
+- **Hyperdrive, direct TCP/TLS/StartTLS, and URL connections:** `Client::connect_hyperdrive(env.db())` reads `host`, `port`, `user`, `password`, and `database` from the binding automatically (using `SslMode::Off` by default because Hyperdrive terminates TLS on Cloudflare's side, with optional `ssl?` override). Direct connections support `SslMode::StartTls` (default), `SslMode::On`, `SslMode::Off`, `Cleartext`, `MD5`, and WebCrypto `SCRAM-SHA-256` authentication.
+- **Same `SqlQuery <+` builder:** `@pg` validates `q.validate()`, rewrites `?` placeholders to PostgreSQL `$1, $2, ...` (skipping string literals, identifiers, comments, and `$$...$$` dollar quotes), converts empty `write_in([])` to `SELECT NULL WHERE FALSE`, and executes stateless unnamed `Parse`/`Bind`/`Describe`/`Execute`/`Sync` pipelines safe for Hyperdrive and PgBouncer transaction pooling.
+- **Automatic OpenTelemetry spans (`trace=true` by default):** every `query`, `exec`, `query_sql`, `exec_sql`, and `transaction` call opens an active `"postgresql <OP>"` span with `db.system`, `db.namespace`, `db.operation.name`, sanitized parameterized `db.query.text` (never bound parameter values), `server.address`, `server.port`, `db.response.returned_rows`, and SQLSTATE `db.response.status_code` on `PgError`.
+
+```moonbit
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct Account {
+  id : Int
+  email : String
+  active : Bool
+  bio : String? // SQL NULL decodes to None
+  meta : @json.Json
+}
+
+pub async fn create_and_list_accounts(
+  env : AppEnv,
+  email : String,
+  ids : Array[Int],
+) -> Array[Account] raise Error {
+  let client = @pg.Client::connect_hyperdrive(env.db())
+  defer {
+    client.close()
+  }
+
+  // Runs BEGIN -> callback -> COMMIT (auto-ROLLBACK on any error)
+  client.transaction(async fn(tx) {
+    let ins = @workers.SqlQuery::new()
+    let meta : @json.Json = { "source": "edge" }
+    ins <+
+      $|INSERT INTO accounts (email, active, bio, meta)
+      $|VALUES (\{email}, \{true}, \{(None : String?)}, \{meta})
+    let _ = tx.exec(ins)
+  }) catch {
+    @pg.PgError::PgError(code="23505", ..) => () // duplicate key; connection stays reusable
+    err => raise err
+  }
+
+  let q = @workers.SqlQuery::new()
+  q <+
+    $|SELECT id, email, active, bio, meta
+    $|FROM accounts
+    $|WHERE id IN (\{q => q.write_in(ids)})
+    $|ORDER BY id
+  client.query(q).rows_as()
+}
+```
+
+Never log or return `hd.connection_string()` or `hd.password()` in an HTTP response. For direct connections without Hyperdrive, use `@pg.Client::connect(host=..., user=..., password=..., database=...)` or `@pg.Client::connect_url("postgres://user:pass@host:5432/db?sslmode=require")`.
 
 ## Artifacts
 

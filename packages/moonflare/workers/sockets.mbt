@@ -47,12 +47,61 @@ extern "js" fn js_tcp_read(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| })();
 
 ///|
+extern "js" fn js_tcp_from_socket(socket : @cf_sys.Socket) -> @cf_sys.JsPromise =
+  #| (socket) => (async () => {
+  #|   if (socket && socket.closed && typeof socket.closed.catch === "function") {
+  #|     socket.closed.catch(() => {});
+  #|   }
+  #|   if (socket && socket.opened) {
+  #|     await socket.opened;
+  #|   }
+  #|   return { socket, reader: null, writer: null, closed: false };
+  #| })();
+
+///|
+extern "js" fn js_tcp_start_tls(
+  state : @cf_sys.JsValue,
+  expected_server_hostname : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
+  #| (state, expectedServerHostname) => (async () => {
+  #|   if (!state || state.closed) throw new Error("TCP socket is not open");
+  #|   if (state.reader) {
+  #|     try { state.reader.releaseLock(); } catch {}
+  #|     state.reader = null;
+  #|   }
+  #|   if (state.writer) {
+  #|     try { state.writer.releaseLock(); } catch {}
+  #|     state.writer = null;
+  #|   }
+  #|   const opts =
+  #|     expectedServerHostname !== undefined &&
+  #|     expectedServerHostname !== null &&
+  #|     String(expectedServerHostname) !== ""
+  #|       ? { expectedServerHostname: String(expectedServerHostname) }
+  #|       : undefined;
+  #|   const upgraded = opts
+  #|     ? state.socket.startTls(opts)
+  #|     : state.socket.startTls();
+  #|   state.closed = true;
+  #|   if (upgraded && upgraded.closed && typeof upgraded.closed.catch === "function") {
+  #|     upgraded.closed.catch(() => {});
+  #|   }
+  #|   if (upgraded && upgraded.opened) {
+  #|     await upgraded.opened;
+  #|   }
+  #|   return { socket: upgraded, reader: null, writer: null, closed: false };
+  #| })();
+
+///|
 extern "js" fn js_tcp_close(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| (state) => (async () => {
   #|   if (!state || state.closed) return;
   #|   state.closed = true;
   #|   try {
   #|     if (state.reader) state.reader.cancel().catch(() => {});
+  #|   } catch {}
+  #|   try {
+  #|     if (state.writer) state.writer.releaseLock();
   #|   } catch {}
   #|   await state.socket.close();
   #| })();
@@ -76,7 +125,7 @@ pub fn SecureTransport::to_string(self : SecureTransport) -> String {
 }
 
 ///|
-pub impl Show for SecureTransport with output(self, logger) {
+pub impl Show for SecureTransport with fn output(self, logger) {
   logger.write_string(self.to_string())
 }
 
@@ -108,9 +157,7 @@ pub async fn TcpSocket::write(
 }
 
 ///|
-pub async fn TcpSocket::read(
-  self : TcpSocket,
-) -> Bytes? raise @cf_sys.CfError {
+pub async fn TcpSocket::read(self : TcpSocket) -> Bytes? raise @cf_sys.CfError {
   let raw = @cf_sys.await_promise(js_tcp_read(self.state))
   if @cf_sys.js_is_nullish(raw) {
     None
@@ -120,9 +167,33 @@ pub async fn TcpSocket::read(
 }
 
 ///|
-pub async fn TcpSocket::close(
+/// Wrap an existing Cloudflare `@cf_sys.Socket` (such as one returned by
+/// `Hyperdrive::connect()`) as a `TcpSocket`, awaiting `socket.opened`.
+pub async fn TcpSocket::from_socket(
+  socket : @cf_sys.Socket,
+) -> TcpSocket raise @cf_sys.CfError {
+  let raw = @cf_sys.await_promise(js_tcp_from_socket(socket))
+  { state: raw, }
+}
+
+///|
+/// Upgrade a `SecureTransport::StartTls` socket to TLS (`socket.startTls()`),
+/// releasing any active stream locks on the plaintext socket first and
+/// returning the TLS-upgraded `TcpSocket`.
+pub async fn TcpSocket::start_tls(
   self : TcpSocket,
-) -> Unit raise @cf_sys.CfError {
+  expected_server_hostname? : String,
+) -> TcpSocket raise @cf_sys.CfError {
+  let host_js = match expected_server_hostname {
+    Some(h) => @cf_sys.js_from_string(h)
+    None => @cf_sys.js_undefined()
+  }
+  let raw = @cf_sys.await_promise(js_tcp_start_tls(self.state, host_js))
+  { state: raw, }
+}
+
+///|
+pub async fn TcpSocket::close(self : TcpSocket) -> Unit raise @cf_sys.CfError {
   let _ = @cf_sys.await_promise(js_tcp_close(self.state))
   ()
 }

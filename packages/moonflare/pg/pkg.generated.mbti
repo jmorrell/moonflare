@@ -1,0 +1,83 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/pg"
+
+import {
+  "jmorrell/cf_sys",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn decode_base64(String) -> Bytes raise @cf_sys.CfError
+
+pub fn decode_bytea(String) -> Bytes raise @cf_sys.CfError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PgError {
+  PgError(message~ : String, code~ : String, severity~ : String, detail~ : String?, hint~ : String?, constraint~ : String?)
+}
+pub fn PgError::code(Self) -> String
+pub fn PgError::constraint(Self) -> String?
+pub fn PgError::detail(Self) -> String?
+pub fn PgError::hint(Self) -> String?
+pub fn PgError::message(Self) -> String
+pub fn PgError::severity(Self) -> String
+pub fn PgError::to_string(Self) -> String
+pub impl Show for PgError
+
+// Types and methods
+type Client
+pub fn Client::backend_pid(Self) -> Int32
+pub async fn Client::close(Self) -> Unit
+pub async fn Client::connect(host~ : String, port? : Int32, user~ : String, password? : String, database~ : String, ssl? : SslMode, application_name? : String, trace? : Bool) -> Self
+pub async fn Client::connect_hyperdrive(@cf_sys.Hyperdrive, ssl? : SslMode, application_name? : String, trace? : Bool) -> Self
+pub async fn Client::connect_url(String, trace? : Bool) -> Self
+pub fn Client::database(Self) -> String
+pub async fn Client::exec(Self, @cf_sys.SqlQuery) -> PgResult
+pub async fn Client::exec_sql(Self, String, params? : Array[@cf_sys.SqlValue]) -> PgResult
+pub async fn[T : @json.FromJson] Client::first_as(Self, @cf_sys.SqlQuery) -> T?
+pub fn Client::host(Self) -> String
+pub fn Client::in_transaction(Self) -> Bool
+pub fn Client::is_closed(Self) -> Bool
+pub fn Client::port(Self) -> Int32
+pub async fn Client::query(Self, @cf_sys.SqlQuery) -> PgResult
+pub async fn[T : @json.FromJson] Client::query_as(Self, @cf_sys.SqlQuery) -> Array[T]
+pub async fn Client::query_sql(Self, String, params? : Array[@cf_sys.SqlValue]) -> PgResult
+pub fn Client::server_param(Self, String) -> String?
+pub async fn[T] Client::transaction(Self, async (Self) -> T) -> T
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PgColumn {
+  name : String
+  table_oid : Int32
+  column_attr : Int32
+  type_oid : Int32
+  type_size : Int32
+  type_modifier : Int32
+  format_code : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PgResult {
+  columns : Array[PgColumn]
+  rows : Array[Array[@json.Json]]
+  row_count : Int32
+  command_tag : String
+}
+pub fn[T : @json.FromJson] PgResult::first_as(Self) -> T? raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] PgResult::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
+pub fn PgResult::to_json_rows(Self) -> Array[@json.Json]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SslMode {
+  Off
+  On
+  StartTls
+}
+pub fn SslMode::to_string(Self) -> String
+pub impl Show for SslMode
+
+// Type aliases
+
+// Traits

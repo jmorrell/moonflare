@@ -32,7 +32,7 @@ test "native JS Env::var_opt reads direct JS properties synchronously" {
   assert_eq(env.var_opt("FN_BINDING"), None)
   assert_eq(env.var_opt("NULL_VAL"), None)
   assert_eq(env.var_required("API_KEY"), "secret-123")
-  let missing_err : Ref[String?] = { val: None }
+  let missing_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = env.var_required("MISSING")
     ()
@@ -77,15 +77,12 @@ async test "native JS await_promise and run_js_promise preserve CfError metadata
   let p = run_js_promise(async fn() {
     let _ = @cf_sys.await_promise(
       js_make_rich_rejected_promise(
-        "do overloaded",
-        "OverloadedError",
-        true,
-        true,
+        "do overloaded", "OverloadedError", true, true,
       ),
     )
     @cf_sys.js_undefined()
   })
-  let caught : Ref[CfError?] = { val: None }
+  let caught : Ref[CfError?] = { val: None, }
   let _ = try {
     let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(p))
     ()
@@ -145,14 +142,16 @@ extern "js" fn js_restore_mock_cf_workers(state : @cf_sys.JsValue) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_await_mock_waited(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
+extern "js" fn js_await_mock_waited(
+  state : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
   #| (state) => Promise.all(state.log.waited).then(() => JSON.stringify({ spans: state.log.spans, waitedCount: state.log.waited.length }))
 
 ///|
 async test "workers re-exports tracing() and wait_until() directly from cloudflare:workers" {
   let state = js_install_mock_cf_workers()
   defer js_restore_mock_cf_workers(state)
-  let ran : Ref[Bool] = { val: false }
+  let ran : Ref[Bool] = { val: false, }
   let res = tracing().enter_span("workers.direct", fn(_span) { "traced-ok" })
   assert_eq(res, "traced-ok")
   wait_until(fn() noraise { ran.val = true })
@@ -285,6 +284,105 @@ async test "native JS TcpSocket::read preserves sliced Uint8Array, DataView, Typ
 }
 
 ///|
+extern "js" fn js_make_mock_starttls_socket() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const log = { releasedReader: false, releasedWriter: false, startTlsOpts: null, writes: [] };
+  #|   let plainReadDone = false;
+  #|   let tlsReadDone = false;
+  #|   const tlsSocket = {
+  #|     opened: Promise.resolve({}),
+  #|     closed: Promise.resolve(),
+  #|     readable: {
+  #|       getReader() {
+  #|         return {
+  #|           async read() {
+  #|             if (tlsReadDone) return { done: true, value: undefined };
+  #|             tlsReadDone = true;
+  #|             return { done: false, value: new Uint8Array([0x5a, 0x00, 0x00, 0x00, 0x05, 0x49]) };
+  #|           },
+  #|           cancel() { return Promise.resolve(); },
+  #|         };
+  #|       },
+  #|     },
+  #|     writable: {
+  #|       getWriter() {
+  #|         return {
+  #|           async write(chunk) { log.writes.push(Array.from(chunk)); },
+  #|           releaseLock() {},
+  #|         };
+  #|       },
+  #|     },
+  #|     close: () => Promise.resolve(),
+  #|   };
+  #|   const plainSocket = {
+  #|     opened: Promise.resolve({}),
+  #|     closed: Promise.resolve(),
+  #|     readable: {
+  #|       getReader() {
+  #|         return {
+  #|           async read() {
+  #|             if (plainReadDone) return { done: true, value: undefined };
+  #|             plainReadDone = true;
+  #|             return { done: false, value: new Uint8Array([0x53]) };
+  #|           },
+  #|           releaseLock() { log.releasedReader = true; },
+  #|           cancel() { return Promise.resolve(); },
+  #|         };
+  #|       },
+  #|     },
+  #|     writable: {
+  #|       getWriter() {
+  #|         return {
+  #|           async write(chunk) { log.writes.push(Array.from(chunk)); },
+  #|           releaseLock() { log.releasedWriter = true; },
+  #|         };
+  #|       },
+  #|     },
+  #|     startTls(opts) {
+  #|       log.startTlsOpts = opts || null;
+  #|       return tlsSocket;
+  #|     },
+  #|     close: () => Promise.resolve(),
+  #|   };
+  #|   return { state: { socket: plainSocket, reader: null, writer: null, closed: false }, log };
+  #| }
+
+///|
+extern "js" fn js_starttls_log_json(bundle : @cf_sys.JsValue) -> String =
+  #| (b) => JSON.stringify(b.log)
+
+///|
+async test "native JS TcpSocket::start_tls releases locks and switches to upgraded socket" {
+  let bundle = js_make_mock_starttls_socket()
+  let plain : TcpSocket = { state: @cf_sys.js_object_get(bundle, "state"), }
+  plain.write(b"\x00\x00\x00\x08\x04\xd2\x16\x2f")
+  assert_eq(plain.read(), Some(b"S"))
+  let tls = plain.start_tls(expected_server_hostname="db.example.com")
+  assert_eq(tls.read(), Some(b"Z\x00\x00\x00\x05I"))
+  tls.close()
+  // Old plaintext handle is retired after start_tls
+  let old_closed = try {
+    let _ = plain.read()
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(old_closed, true)
+  let log = @json.parse(js_starttls_log_json(bundle))
+  match log {
+    Object(m) => {
+      assert_eq(m.get("releasedReader"), Some(Json::boolean(true)))
+      assert_eq(m.get("releasedWriter"), Some(Json::boolean(true)))
+      assert_eq(
+        m.get("startTlsOpts"),
+        Some({ "expectedServerHostname": "db.example.com" }),
+      )
+    }
+    _ => fail("expected object log")
+  }
+}
+
+///|
 extern "js" fn js_make_queue_parity_batch() -> @cf_sys.JsValue =
   #| () => {
   #|   const events = [];
@@ -388,7 +486,7 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
     raise @cf_sys.CfError::from_message("mid-batch boom")
   })
   let holder2 = js_make_queue_parity_batch()
-  let failed : Ref[Bool] = { val: false }
+  let failed : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = @cf_sys.await_promise(
       @cf_sys.JsPromise::from_js_value(
@@ -518,7 +616,7 @@ async test "lossless StructuredValue across Workflows and Workers RPC" {
 ///|
 #derive(Eq, Debug, FromJson)
 priv struct NullableDoRow {
-  id : Int
+  id : Int32
   name : String
   note : String?
 }
@@ -536,11 +634,11 @@ test "M3: SqlStorageResult::rows_as and one_as decode SQL NULL into Option field
   }
   let rows : Array[NullableDoRow] = result.rows_as()
   assert_eq(rows, [
-    { id: 1, name: "alice", note: None },
-    { id: 2, name: "bob", note: Some("present") },
+    { id: 1, name: "alice", note: None, },
+    { id: 2, name: "bob", note: Some("present"), },
   ])
   let first : NullableDoRow? = result.one_as()
-  assert_eq(first, Some({ id: 1, name: "alice", note: None }))
+  assert_eq(first, Some({ id: 1, name: "alice", note: None, }))
 }
 
 ///|
@@ -661,10 +759,7 @@ async test "M11 & unified FetchInput: DurableObjectStub::fetch and ServiceFetche
     headers=[("x-new", "svc-put")],
     body=encode_utf8("svc-body"),
   )
-  assert_eq(
-    svc_override.read_text(),
-    "svc:PUT:/proxy/item:svc-put:svc-body",
-  )
+  assert_eq(svc_override.read_text(), "svc:PUT:/proxy/item:svc-put:svc-body")
 }
 
 ///|
@@ -693,7 +788,7 @@ suberror CustomInitBoom {
 }
 
 ///|
-impl Show for CustomInitBoom with output(self, logger) {
+impl Show for CustomInitBoom with fn output(self, logger) {
   match self {
     CustomInitBoom(msg) => logger.write_string("CustomInitBoom(\{msg})")
   }
@@ -707,9 +802,9 @@ async test "M2 & H5: block_concurrency_while rejects JS promise on failure and g
   let owner1 = @cf_sys.js_object_new()
   let ctx1 = DurableObjectContext::from_js_state_owner("TestDo", state, owner1)
 
-  let caught_custom : Ref[String?] = { val: None }
+  let caught_custom : Ref[String?] = { val: None, }
   let _ = try {
-    let _ : Int = ctx1.block_concurrency_while(() => {
+    let _ : Int32 = ctx1.block_concurrency_while(() => {
       raise CustomInitBoom("init-broken")
     })
     ()
@@ -725,7 +820,7 @@ async test "M2 & H5: block_concurrency_while rejects JS promise on failure and g
     ),
   )
 
-  let init_calls : Ref[Int] = { val: 0 }
+  let init_calls : Ref[Int32] = { val: 0, }
   let a = ctx1.get_or_init(fn() {
     init_calls.val = init_calls.val + 1
     init_calls.val
@@ -771,7 +866,7 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
   ])
   let q = SqlQuery::new()
   q <+ "SELECT \{9007199254740992L}"
-  let err1 : Ref[String?] = { val: None }
+  let err1 : Ref[String?] = { val: None, }
   let _ = try {
     let _ = ctx.storage.sql.exec_query(q)
     ()
@@ -780,7 +875,7 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
   }
   assert_true(err1.val.unwrap_or("").contains("Text"))
 
-  let err2 : Ref[String?] = { val: None }
+  let err2 : Ref[String?] = { val: None, }
   let _ = try {
     let _ = ctx.storage.sql.exec_raw("SELECT ?", params=[
       SqlValue::Int(-9007199254740992L),
@@ -803,7 +898,7 @@ test "DO SqlStorage rejects SqlQuery interpolation in quotes and comments while 
 
   let q_like = SqlQuery::new()
   q_like <+ "SELECT * FROM items WHERE title LIKE '%\{term}%'"
-  let err_exec : Ref[String?] = { val: None }
+  let err_exec : Ref[String?] = { val: None, }
   let _ = try {
     let _ = ctx.storage.sql.exec_query(q_like)
     ()
@@ -812,7 +907,7 @@ test "DO SqlStorage rejects SqlQuery interpolation in quotes and comments while 
   }
   assert_true(err_exec.val.unwrap_or("").contains("single quotes"))
 
-  let err_raw : Ref[String?] = { val: None }
+  let err_raw : Ref[String?] = { val: None, }
   let _ = try {
     let _ = ctx.storage.sql.exec_query_raw(q_like)
     ()
@@ -823,7 +918,7 @@ test "DO SqlStorage rejects SqlQuery interpolation in quotes and comments while 
 
   let q_comment = SqlQuery::new()
   q_comment <+ "SELECT * FROM items -- \{id}"
-  let err_comment : Ref[String?] = { val: None }
+  let err_comment : Ref[String?] = { val: None, }
   let _ = try {
     let _ = ctx.storage.sql.exec_query(q_comment)
     ()
@@ -837,7 +932,8 @@ test "DO SqlStorage rejects SqlQuery interpolation in quotes and comments while 
   let _ = ctx.storage.sql.exec_query(q_escaped)
 
   let q_comment_ok = SqlQuery::new()
-  q_comment_ok <+ "SELECT * FROM items -- user's rows\n/* user's rows */ WHERE id = \{id}"
+  q_comment_ok <+
+    "SELECT * FROM items -- user's rows\n/* user's rows */ WHERE id = \{id}"
   let _ = ctx.storage.sql.exec_query_raw(q_comment_ok)
 }
 
@@ -848,7 +944,7 @@ extern "js" fn js_throw_in_wf(msg : String) -> Unit =
 ///|
 async test "H1: guarded export resolution and Workflow post-await JS throw reject cleanly" {
   let empty_ctx = ExecutionContext::from_js(@cf_sys.js_object_new())
-  let do_err : Ref[Bool] = { val: false }
+  let do_err : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = DurableObjectNamespace::from_exports(empty_ctx, "MissingDo").new_unique_id()
     ()
@@ -857,7 +953,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
   }
   assert_eq(do_err.val, true)
 
-  let svc_err : Ref[Bool] = { val: false }
+  let svc_err : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = ServiceFetcher::from_exports(empty_ctx, "MissingSvc").raw_fetcher()
     ()
@@ -871,7 +967,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
     js_throw_in_wf("wf-post-await-boom")
     @cf_sys.js_undefined()
   })
-  let wf_err : Ref[String?] = { val: None }
+  let wf_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(wf_p))
     ()

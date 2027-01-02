@@ -13,6 +13,7 @@ A scannable map of every public Moonflare package, generated helper, `moonflare/
 | `jmorrell/moonflare/http` | `@http` | `Request`, `Response`, `Headers`, `Html <+`, `Cors`, cookies, `FormData`, streams, SSE, WebSockets |
 | `jmorrell/moonflare/workers` | `@workers` | Workers runtime contracts, handlers, Durable Objects, RPC, Workflows, Pipelines, Queues, Email, Tail |
 | `jmorrell/moonflare/router` | `@router` | Optional async HTTP router with params, middleware, CORS, and tracing spans |
+| `jmorrell/moonflare/pg` | `@pg` | Pure-MoonBit PostgreSQL v3 wire-protocol client for Hyperdrive & TCP/TLS with `SqlQuery <+` and auto OTel spans |
 | `jmorrell/moonflare/testing` | `@testing` | In-memory `TestEnv` doubles and request builders for `moon test` |
 | `jmorrell/cf_sys` | `@cf_sys` | Standalone bindings package with no Moonflare dependency |
 
@@ -287,7 +288,7 @@ Re-exports from `@cf_sys`: `CacheContext`, `CfError`, `JsValue`, `Span`, `SqlQue
 | `Env` | `new`, `from_js`, `raw_js`, `js_binding`, `var_opt`, `var_required`, `var_json` |
 | `ExecutionContext` | `new`, `from_js`, `raw_js`, `wait_until`, `pass_through_on_exception`, `props`, `props_as` |
 | `ServiceFetcher` | Field: `binding`. Methods: `from_exports`, `raw_fetcher`, `fetch`, `rpc`, `rpc_js`, `rpc_structured` |
-| `TcpSocket` | `read`, `write`, `close` |
+| `TcpSocket` | `from_socket`, `read`, `write`, `start_tls`, `close` |
 | `SecureTransport` | `Off`, `On`, `StartTls` |
 
 ### Durable Object types
@@ -340,6 +341,29 @@ import {
 - **HTTP verbs:** `get`, `post`, `put`, `patch`, `delete`, `options`, `all`, `route(@http.Method, path, handler)`
 - **Composition:** `mount(prefix, subrouter)`, `use_middleware`, `use_cors(@http.Cors)`
 - **Dispatch & errors:** `handle`, `handle_context`, `not_found`, `on_error`
+
+---
+
+## `@pg`
+
+```moonbit
+import {
+  "jmorrell/moonflare/pg",
+}
+```
+
+Pure-MoonBit PostgreSQL v3 wire-protocol client over `@workers.connect_tcp` with Hyperdrive support, `SCRAM-SHA-256` (via WebCrypto `SubtleCrypto`), `MD5`, and `Cleartext` auth, `SqlQuery <+` `?` → `$1` rewriting, typed `rows_as()` / `first_as()` decoding, transactions, and automatic OpenTelemetry DB spans (`trace=true` by default).
+
+### Types, errors, and methods
+
+| Type / Function | Kind | Key fields & methods |
+| :--- | :--- | :--- |
+| `Client` | abstract | Connect: `connect_hyperdrive(@cf.Hyperdrive, ssl?, application_name?, trace?)`, `connect(host~, port?, user~, password?, database~, ssl?, application_name?, trace?)`, `connect_url(url, trace?)`. Query: `query(@workers.SqlQuery)`, `exec(@workers.SqlQuery)`, `query_as`, `first_as`, `query_sql(sql, params?)`, `exec_sql(sql, params?)`, `transaction(f)`, `close()`. Metadata: `host`, `port`, `database`, `backend_pid`, `in_transaction`, `is_closed`, `server_param` |
+| `PgResult` | `struct` | Fields: `columns`, `rows`, `row_count`, `command_tag`. Methods: `rows_as()`, `first_as()`, `to_json_rows()` |
+| `PgColumn` | `struct` | Fields: `name`, `table_oid`, `column_attr`, `type_oid`, `type_size`, `type_modifier`, `format_code` |
+| `PgError` | `suberror` | `PgError(message~, code~, severity~, detail~, hint~, constraint~)`. Methods: `message`, `code` (SQLSTATE), `severity`, `detail`, `hint`, `constraint`, `to_string` |
+| `SslMode` | `enum` | `Off`, `On`, `StartTls` (`to_string`) |
+| `decode_base64` / `decode_bytea` | `fn` | Decode Base64 `BYTEA` cells or raw PostgreSQL `\x...` / escape `BYTEA` strings into `Bytes` |
 
 ---
 
