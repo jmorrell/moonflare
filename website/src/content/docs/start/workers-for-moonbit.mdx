@@ -3,6 +3,8 @@ title: Workers for MoonBit Developers
 description: An introduction to Cloudflare Workers concepts for MoonBit developers, covering event handlers, bindings, storage choices, limits, and local development.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Cloudflare runs your code when an event arrives. For an HTTP request, it calls your exported `fetch` function and sends the returned response to the client:
 
 ```moonbit
@@ -126,4 +128,22 @@ Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds
 
 For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@workers.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
-[Build and test your first Worker](/moonflare/start/quickstart/), or explore the [Cookbook](/moonflare/cookbook/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Quickstart"
+    description="Scaffold, run locally, bind KV, test with Vitest, and deploy your first Worker."
+    href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="Entrypoints & RPC"
+    description="Export fetch, scheduled, queue, tail, email, and WorkerEntrypoint handlers."
+    href="/moonflare/workers/entrypoints-and-rpc/"
+  />
+  <LinkCard
+    title="Cookbook"
+    description="Complete compile-checked recipes across bindings, Durable Objects, and Workflows."
+    href="/moonflare/cookbook/"
+  />
+</CardGrid>

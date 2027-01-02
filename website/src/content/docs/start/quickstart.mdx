@@ -3,6 +3,8 @@ title: Quickstart
 description: Build, run, bind, test, and deploy your first MoonBit Cloudflare Worker with Vite and Cloudflare's cf CLI.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Build a Worker that serves a greeting and stores text in Workers KV. Run it locally, test it with Vitest, and deploy it to Cloudflare.
 
 :::tip[New to Cloudflare Workers?]
@@ -173,9 +175,19 @@ The Vite plugin reads `cloudflare.config.ts` and writes `src/moonflare.generated
 
 Commit `src/moonflare.generated.mbt` so `moon check --target js` and `moon test --target js` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
-:::tip[Using a coding agent?]
-Every scaffolded project includes an `AGENTS.md` that points agents to `node_modules/moonflare/skills/moonflare/SKILL.md`. You can also install the skill globally with `npx skills add jmorrell/moonflare`.
-:::
+## Agent setup
+
+Scaffolded projects include an `AGENTS.md` pointing coding agents straight to the bundled Moonflare skill inside `node_modules`:
+
+```bash
+# Install the Moonflare Agent Skill globally or per-repo
+npx skills add jmorrell/moonflare
+```
+
+- **Bundled skill file:** `node_modules/moonflare/skills/moonflare/SKILL.md`
+- **Docs index for agents:** [`/moonflare/llms.txt`](/moonflare/llms.txt)
+- **Full concatenated docs:** [`/moonflare/llms-full.txt`](/moonflare/llms-full.txt)
+- **Per-page Markdown:** use **Copy as Markdown** or **View as Markdown** at the top of any docs page.
 
 `moonflare()` enables full `.mbt` → `.js` → Worker source maps and five build-time static lint checks (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) by default; see [Vite & Configuration](/moonflare/start/vite/#build-time-lint-checks) for `lint` modes and `// moonflare-lint-ignore`.
 
@@ -314,9 +326,20 @@ my-moonbit-worker/
 
 ## Next steps
 
-- [Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every Moonflare API
-- [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
-- [Vite & Configuration](/moonflare/start/vite/): `moonflare()` options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
-- [HTTP & Routing](/moonflare/workers/http-and-routing/): unified `@http.Request`/`@http.Response`, `&ToHeaders`, `Html <+`, streaming/SSE, CORS, and `@router.Router`
-- [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite (`SqlQuery <+`) and WebSocket hibernation
-- [How Moonflare Works](/moonflare/reference/architecture/): 3-layer JS-only architecture, `.mbti` codegen, and build-time lints
+<CardGrid>
+  <LinkCard
+    title="Cookbook"
+    description="Compile-checked recipes for routing, JSON validation, Html <+, SqlQuery <+, DOs, and Workflows."
+    href="/moonflare/cookbook/"
+  />
+  <LinkCard
+    title="From TypeScript to MoonBit"
+    description="Synced MoonBit and TypeScript comparisons for core Workers patterns."
+    href="/moonflare/start/from-typescript/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Every @cf, @http, @workers, @router, and @testing import and CLI option."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

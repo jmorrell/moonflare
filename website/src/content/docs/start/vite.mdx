@@ -3,6 +3,10 @@ title: Vite & Configuration
 description: Configure moonflare() from moonflare/vite with Cloudflare's cf CLI, @cloudflare/vite-plugin, and AppEnv / AppExports codegen.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+`moonflare()` from `moonflare/vite` compiles MoonBit to native V8 JavaScript (`--target js`), generates typed `AppEnv` / `AppExports` bindings from `cloudflare.config.ts`, and runs five static lint checks on every build. Use it alongside `@cloudflare/vite-plugin` for both `cf dev` and `cf deploy`.
+
 ## Configuring the Vite plugin
 
 Moonflare ships a single Vite plugin, `moonflare()` from `moonflare/vite`, which compiles MoonBit packages to `--target js` and emits a minimal native V8 entrypoint backed by `runtime-js/native-js-worker.mjs`.
@@ -136,3 +140,23 @@ export default worker;
 ## Development reloads
 
 Changes to watched MoonBit sources, manifests, and configuration trigger a rebuild and reload, refreshing `src/moonflare.generated.mbt` when bindings change.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Quickstart"
+    description="Create a working Moonflare project in three commands."
+    href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="How Moonflare Works"
+    description="Architecture of the 3-layer JS-only design and .mbti codegen pipeline."
+    href="/moonflare/reference/architecture/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Complete list of Vite plugin options, lint rule IDs, and CLI flags."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

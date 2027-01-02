@@ -3,6 +3,8 @@ title: Observability
 description: Tracing spans (start_active_span_async), typed TailEvent logs/exceptions, structured logging, clocks and timers, version metadata, and OTLP ingestion for MoonBit Workers.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Use logs to record events and tracing to see where time is spent. Moonflare exposes Cloudflare's tracing, typed tail consumers, and structured logging APIs, and automatically annotates active spans from `@router.Router`.
 
 Enable observability for your Worker in `cloudflare.config.ts`:
@@ -162,3 +164,23 @@ pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
 - **Logfwdr (`bindings.logfwdr({ destination })`)** maps to `@cf.JsValue` for forwarding logs to a configured logfwdr destination.
 
 See [Workers Observability](https://developers.cloudflare.com/workers/observability/).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: Tracing & Tail Events"
+    description="Active span cascades with .. syntax and typed TailEvent handlers."
+    href="/moonflare/cookbook/#8-opentelemetry-tracing--typed-tail-events"
+  />
+  <LinkCard
+    title="Entrypoints & RPC"
+    description="Configure tail, scheduled, queue, and email event handlers."
+    href="/moonflare/workers/entrypoints-and-rpc/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @cf tracing and @workers logging reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

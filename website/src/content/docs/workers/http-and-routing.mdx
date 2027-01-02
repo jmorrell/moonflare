@@ -3,9 +3,9 @@ title: HTTP & Routing
 description: Handle unified @http.Request and @http.Response, &ToHeaders, auto-escaping Html <+, native V8 FormData, streaming/SSE, CORS, and @router.Router in Moonflare.
 ---
 
-Moonflare's `@http` package provides unified [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/), WebSockets (`WebSocket`, `WebSocketPair`, `WebSocketMessage`, `websocket_upgrade_response`), and outbound `fetch(&FetchInput, ...)` types backed directly by V8 (with zero dependency on `@workers`). The same `@http.Request`, `@http.Response`, and `&@http.FetchInput` types are used across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch`, `ServiceFetcher::fetch`, and outbound `@http.fetch`.
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-With `moonflare()` from `moonflare/vite`, export a top-level `fetch` function and the plugin wires it to Cloudflare's fetch handler:
+`@http` provides unified V8-backed [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/), WebSockets, and outbound `fetch(&FetchInput, ...)` types shared across Workers, Durable Objects, and `WorkerEntrypoint`s. Export a top-level `fetch` function and `moonflare()` wires it to Cloudflare's HTTP handler:
 
 ```moonbit
 #derive(ToJson, FromJson)
@@ -342,3 +342,23 @@ let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
 ```
 
 Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware remain visible inside mounted sub-routers and after `next(...)` returns. See the full auth middleware in the [Cookbook](/moonflare/cookbook/#typed-auth-middleware-typedkey).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: Routing, JSON & Html <+"
+    description="Complete auth middleware, custom FromJson validation, and XSS-safe HTML recipes."
+    href="/moonflare/cookbook/#1-routing-middleware--typed-request-locals"
+  />
+  <LinkCard
+    title="Entrypoints & RPC"
+    description="Add scheduled, queue, tail, email, and WorkerEntrypoint handlers."
+    href="/moonflare/workers/entrypoints-and-rpc/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @http and @router API reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

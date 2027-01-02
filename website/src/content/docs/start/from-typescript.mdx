@@ -1,61 +1,360 @@
 ---
 title: From TypeScript to MoonBit
-description: Translate Cloudflare Workers TypeScript patterns to Moonflare MoonBit, including handlers, KV, D1 SqlQuery, Html, Durable Objects, RPC, and Workflows.
+description: Translate Cloudflare Workers TypeScript patterns to Moonflare MoonBit, with synced side-by-side examples for routing, typed JSON, SqlQuery <+, Html <+, and SQLite Durable Objects.
 ---
 
-Moonflare reads `cloudflare.config.ts` and turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
+import { Tabs, TabItem, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Moonflare turns `cloudflare.config.ts` bindings into typed accessors on `AppEnv` (so `KV` becomes `env.kv()`) and runs directly on V8 with no `await` keyword inside `async fn`. Click **TypeScript** on any tab below to flip every comparison across this page and the [Cookbook](/moonflare/cookbook/).
+
+## Side-by-side patterns
+
+### Fetch handler & routing
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  env : AppEnv,
+  _ctx : @workers.ExecutionContext,
+) -> @http.Response raise Error {
+  match (req.http_method, req.url.pathname) {
+    (Get, "/health") =>
+      @http.Response::json({
+        "ok": true,
+        "colo": req.cf().colo.unwrap_or("local"),
+      })
+    (Get, "/greeting") =>
+      match env.kv().get_text("greeting") {
+        Some(value) => @http.Response::text(value, headers={ "x-cache": "hit" })
+        None => @http.Response::not_found()
+      }
+    _ => @http.Response::not_found()
+  }
+}
+```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+export default {
+  async fetch(
+    req: Request,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<Response> {
+    const url = new URL(req.url);
+    if (req.method === "GET" && url.pathname === "/health") {
+      return Response.json({
+        ok: true,
+        colo: req.cf?.colo ?? "local",
+      });
+    }
+    if (req.method === "GET" && url.pathname === "/greeting") {
+      const value = await env.KV.get("greeting");
+      return value !== null
+        ? new Response(value, { headers: { "x-cache": "hit" } })
+        : new Response("Not Found", { status: 404 });
+    }
+    return new Response("Not Found", { status: 404 });
+  },
+};
+```
+
+  </TabItem>
+</Tabs>
+
+### Typed JSON input vs. Zod
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
+```moonbit
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct SaveBookmark {
+  url : String
+  title : String
+  excerpt : String?
+  tags : Array[String]
+}
+
+pub async fn handle_save(req : @http.Request) -> @http.Response {
+  let body : SaveBookmark = req.json_as() catch {
+    @json.JsonDecodeError((path, message)) =>
+      return @http.Response::json(
+        { "error": "validation_failed", "field": path.to_string(), "message": message },
+        status=400,
+      )
+    _ => return @http.Response::json({ "error": "invalid_json" }, status=400)
+  }
+  @http.Response::json_value(body, status=201)
+}
+```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+import { z } from "zod";
+
+const SaveBookmarkSchema = z.object({
+  url: z.string(),
+  title: z.string(),
+  excerpt: z.string().nullable().optional(),
+  tags: z.array(z.string()),
+});
+
+export async function handleSave(req: Request): Promise<Response> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return Response.json({ error: "invalid_json" }, { status: 400 });
+  }
+  const parsed = SaveBookmarkSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return Response.json(
+      {
+        error: "validation_failed",
+        field: "/" + issue.path.join("/"),
+        message: issue.message,
+      },
+      { status: 400 },
+    );
+  }
+  return Response.json(parsed.data, { status: 201 });
+}
+```
+
+  </TabItem>
+</Tabs>
+
+### Dynamic parameterized SQL (`SqlQuery <+`)
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
+```moonbit
+pub async fn find_articles(
+  env : AppEnv,
+  slugs : Array[String],
+  min_words : Int?,
+) -> Array[PublicCatalogRow] raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+
+    $|SELECT slug, title, author, word_count
+    $|FROM public_bookmarks
+    $|WHERE slug IN (\{q => q.write_in(slugs)})
+  if min_words is Some(min_w) {
+    q <+ " AND word_count >= \{min_w}"
+  }
+  q <+ " ORDER BY word_count DESC"
+  env.db().query_as(q)
+}
+```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+export async function findArticles(
+  env: Env,
+  slugs: string[],
+  minWords?: number,
+): Promise<PublicCatalogRow[]> {
+  if (slugs.length === 0) return [];
+  const params: unknown[] = [...slugs];
+  const placeholders = slugs.map(() => "?").join(", ");
+  let sql = `SELECT slug, title, author, word_count
+    FROM public_bookmarks
+    WHERE slug IN (${placeholders})`;
+  if (minWords !== undefined) {
+    sql += " AND word_count >= ?";
+    params.push(minWords);
+  }
+  sql += " ORDER BY word_count DESC";
+  const { results } = await env.DB.prepare(sql)
+    .bind(...params)
+    .all<PublicCatalogRow>();
+  return results;
+}
+```
+
+  </TabItem>
+</Tabs>
+
+### Auto-escaping HTML (`@http.Html <+`)
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
+```moonbit
+pub fn render_card(title : String, source_url : String, tags : Array[String]) -> @http.Response {
+  let safe_href = @http.Html::safe_url(source_url)
+  let doc = @http.Html::new()
+  doc <+
+    $|<article>
+    $|  <h2>\{title}</h2>
+    $|  <a href="\{safe_href}" rel="noopener noreferrer">Source</a>
+    $|  <ul>\{h => for tag in tags { h <+ "<li>#\{tag}</li>" }}</ul>
+    $|</article>
+  @http.Response::html(doc)
+}
+```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function safeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^(https?:|mailto:|\/(?!\/)|#|\?)/i.test(trimmed)) return trimmed;
+  return "#";
+}
+
+export function renderCard(title: string, sourceUrl: string, tags: string[]): Response {
+  const items = tags.map((tag) => `<li>#${escapeHtml(tag)}</li>`).join("");
+  const html = `<article>
+  <h2>${escapeHtml(title)}</h2>
+  <a href="${escapeHtml(safeUrl(sourceUrl))}" rel="noopener noreferrer">Source</a>
+  <ul>${items}</ul>
+</article>`;
+  return new Response(html, {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+```
+
+  </TabItem>
+</Tabs>
+
+### SQLite Durable Object with `AppEnv`
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
+```moonbit
+pub struct Counter {
+  ctx : @workers.DurableObjectContext
+  env : AppEnv
+}
+
+pub fn Counter::init(
+  ctx : @workers.DurableObjectContext,
+  env : AppEnv,
+) -> Counter raise Error {
+  ctx.storage.transaction_sync(() => {
+    let _ = ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS counts (id TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+    )
+  })
+  { ctx, env }
+}
+
+pub impl @workers.DurableObject for Counter with fn configure(cfg) {
+  cfg.retryable(Counter::get_count)
+}
+
+pub fn Counter::get_count(self : Counter, id : String) -> Int raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+ "SELECT value FROM counts WHERE id = \{id}"
+  match self.ctx.storage.sql.exec_query_raw(q).one() {
+    Some([Int(n)]) => n.to_int()
+    _ => 0
+  }
+}
+
+// Called from Worker fetch via ctx.exports (no env self-binding needed):
+// let n = AppExports::from(ctx).counter().get_by_name("room-1").get_count("main")
+```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+import { DurableObject } from "cloudflare:workers";
+import { retryable } from "cloudflare:durable-objects";
+
+export class Counter extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS counts (id TEXT PRIMARY KEY, value INTEGER NOT NULL)",
+      );
+    });
+  }
+
+  getCount(id: string): number {
+    const row = this.ctx.storage.sql
+      .exec<{ value: number }>("SELECT value FROM counts WHERE id = ?", id)
+      .toArray()[0];
+    return row?.value ?? 0;
+  }
+}
+
+retryable(Counter.prototype.getCount);
+
+// Called from Worker fetch via ctx.exports:
+// const n = await ctx.exports.Counter.getByName("room-1").getCount("main");
+```
+
+  </TabItem>
+</Tabs>
+
+## Quick-reference translation table
 
 | Cloudflare Workers TypeScript | Moonflare MoonBit |
 | :--- | :--- |
 | `export default { async fetch(request, env, ctx) { ... } }` | `pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @workers.ExecutionContext) -> @http.Response raise Error` |
-| `return new Response("hi", { headers: { "x-a": "1" } })` | `@http.Response::text("hi", headers=[("x-a", "1")])` (or `headers={ "x-a": "1" }`) |
-| `const text = await (await fetch(url)).text()` | `let text = @http.fetch(url).read_text()` (also accepts `@http.Url` or `@http.Request`) |
+| `return new Response("hi", { headers: { "x-a": "1" } })` | `@http.Response::text("hi", headers={ "x-a": "1" })` (or `headers=[("x-a", "1")]`) |
+| `const text = await (await fetch(url)).text()` | `let text = @http.fetch(url).read_text()` (accepts `String`, `@http.Url`, or `@http.Request`) |
 | `await env.KV.get(key)` / `put(key, value)` | `env.kv().get_text(key)` / `env.kv().put_text(key, value)` |
 | `await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()` | `let q = @cf.SqlQuery::new(); q <+ "SELECT * FROM users WHERE id = \{id}"; env.db().first_as(q)` |
 | `export class Counter extends DurableObject` | `pub impl @workers.DurableObject for Counter` + `pub fn Counter::init(ctx, env : AppEnv) -> Counter` |
-| `await env.COUNTER.getByName("room-1").increment()` | `AppExports::from(ctx).counter().get_by_name("room-1").increment()` (or `env.counter()` for cross-worker / `env` bindings) |
+| `await ctx.exports.Counter.getByName("room-1").increment()` | `AppExports::from(ctx).counter().get_by_name("room-1").increment()` |
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
 | `try { ... } catch (err) { ... }` | `expr catch { err => ... }` |
-| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @workers.WorkflowEntrypoint for MyWorkflow` + `pub fn MyWorkflow::init(ctx, env : AppEnv) -> MyWorkflow` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error` |
+| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @workers.WorkflowEntrypoint for MyWorkflow` + `init(ctx, env)` + `run(self, event, step)` |
 
-- `env` is the generated `AppEnv` struct — directly accepted in top-level handlers (`fetch`, `scheduled`, `queue`, `tail`, `email`) as well as entrypoint `::init(ctx, env)` constructors (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`) via `@workers.FromEnv`, or use raw `@workers.Env` without codegen. Accessors are snake_cased from `cloudflare.config.ts` keys: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
-- **`SqlQuery <+`** works identically on both D1 (`db.query_as(q)`, `db.first_as(q)`, `db.run_query(q)`) and Durable Object SQLite (`ctx.storage.sql.exec_query(q)`), binding every `\{expr}` as a `?` parameter and decoding SQL `NULL` cleanly into `Option[T]`.
-- **`@http.Html <+`** builds XSS-safe HTML responses (`@http.Response::html(doc)` or `doc.to_response()`) with automatic escaping and explicit `@http.Html::safe_url(...)` / `@http.Html::raw(...)`.
-- **`@http.Request`, `@http.Response`, and `&@http.FetchInput`** are used uniformly across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch`, `ServiceFetcher::fetch`, and outbound `@http.fetch`. Pass a `String`, `@http.Url`, or `@http.Request` (preserving method, headers, and streaming body when `http_method`/`headers`/`body` are omitted, or overriding them cleanly). Consume outbound/forwarded response bodies asynchronously with `read_text()`, `read_bytes()`, `read_json()`, and `read_json_as()`.
-- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods on Durable Objects and `WorkerEntrypoint`s become typed RPC methods. See [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) and [Workflows](https://developers.cloudflare.com/workflows/).
+## MoonBit syntax essentials
 
-## MoonBit syntax for TypeScript developers
-
-- **No `await` inside `async fn`.** Call asynchronous functions without `await`: `let value = env.kv().get_text(key)`.
-- **Options and `match`.** `T?` is shorthand for `Option[T]`. Pattern match to unwrap it:
-  ```moonbit
-  match env.kv().get_text(key) {
-    Some(value) => @http.Response::text(value)
-    None => @http.Response::not_found()
-  }
-  ```
-- **Errors with `raise` and `catch`.** Functions declare `raise Error` (or a specific error type such as `raise @cf.CfError`). Catch errors with `catch`:
-  ```moonbit
-  let value = env.kv().get_text(key) catch {
-    _ => return @http.Response::error("storage unavailable", status=500)
-  }
-  ```
-  To catch any error, write `expr catch { _ => fallback }`. To catch a Cloudflare/JS error specifically inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`).
-- **JSON derives.** Derive `ToJson` and `FromJson` for JSON payloads. Call `ToJson::to_json(order)` and import `moonbitlang/core/json` for `@json.from_json`:
-  ```moonbit
-  let order_json = ToJson::to_json(order)
-  let decoded : Order = @json.from_json(order_json)
-  ```
-- **Labelled and optional parameters.** Declare an optional parameter with `?` and a labelled parameter with `~`:
-  ```moonbit
-  pub fn list(prefix? : String, limit~ : Int = 50) -> Array[String] { ... }
-  ```
-  Call them by name: `list(prefix="user:", limit=10)`. Optional and defaulted parameters can be omitted.
-- **Top-level items** are separated by `///|`. Structs, enums, and traits are public with `pub` or `pub(all)`.
+- **No `await` inside `async fn`.** Call async Workers APIs directly: `let value = env.kv().get_text(key)`.
+- **Options and `match`.** `T?` is shorthand for `Option[T]`. Unwrap with `match` or `.unwrap_or(fallback)`.
+- **Errors with `raise` and `catch`.** Declare `raise Error` (or `raise @cf.CfError`), handle with `expr catch { _ => fallback }`, and match `@cf.CfError::_ as err => ...` when you need `err.is_retryable()` or `err.is_overloaded()`.
+- **JSON derives.** Derive `ToJson` and `FromJson`; import `"moonbitlang/core/json"` in `src/moon.pkg` when calling `@json.from_json`.
+- **Labelled and optional parameters.** Declare `prefix? : String` and `limit~ : Int = 50`, call as `list(prefix="user:", limit=10)`.
+- **Top-level separator.** Separate top-level items with `///|`. Mark public items with `pub` or `pub(all)`.
 
 ## Next steps
 
-- [Cookbook](/moonflare/cookbook/) for complete, compile-checked real-world recipes
-- [Quickstart](/moonflare/start/quickstart/) for a runnable Worker with KV and Vitest
-- [Durable Objects](/moonflare/workers/durable-objects/) for SQLite `SqlQuery <+`, typed RPC, and WebSocket hibernation
-- [Bindings (@cf)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the full binding directory
+<CardGrid>
+  <LinkCard
+    title="Cookbook"
+    description="Compile-checked recipes with synced MoonBit and TypeScript tabs."
+    href="/moonflare/cookbook/"
+  />
+  <LinkCard
+    title="Quickstart"
+    description="Scaffold, run locally, add KV, test with Vitest, and deploy."
+    href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Every @cf, @http, @workers, @router, and @testing import and option."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

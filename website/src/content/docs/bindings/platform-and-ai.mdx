@@ -3,6 +3,8 @@ title: Platform & AI
 description: Queues, Static Assets, unified outbound fetch with RequestInitCfProperties, TCP sockets, Workers AI, Vectorize, Images, Browser Run, Send Email, Rate Limiting, Analytics Engine, Web Crypto, and cf@1.2 platform bindings.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Platform bindings live in `@cf`; unified outbound `@http.fetch(&FetchInput, ...)` lives in `@http`; static assets, service bindings, and TCP helpers live in `@workers`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv` and `from_env`, and the [Cookbook](/moonflare/cookbook/) for complete compile-checked examples.
 
 ## Queues
@@ -363,3 +365,23 @@ pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
 | mTLS & Workers VPC | `@cf.Fetcher` | `fetch`, `fetch_url` (`mtlsCertificate`, `vpcService`, `vpcNetwork`) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/), [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) |
 
 Full signatures for every type are in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: fetch(), Queues & AI"
+    description="Edge cache hints, ImageResizer, immediate ack/retry, AI + Vectorize, and Email."
+    href="/moonflare/cookbook/#5-typed-fetch--edge-hints"
+  />
+  <LinkCard
+    title="Observability"
+    description="OpenTelemetry spans, typed tail consumers, and structured logging."
+    href="/moonflare/bindings/observability/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @cf and @http package reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

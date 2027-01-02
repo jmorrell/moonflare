@@ -3,6 +3,8 @@ title: Storage & Data
 description: Workers KV, D1 (SqlQuery <+), R2 (put_stream & get_conditional), Cache API, Hyperdrive, Artifacts, Agent Memory, and Analytics SQL bindings in @cf.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf`](/moonflare/bindings/overview/). Binding operations raise `@cf.CfError`.
 
 | I need to... | Use | Guide |
@@ -368,3 +370,23 @@ pub async fn recent_counts(env : AppEnv) -> Json raise Error {
   }
 }
 ```
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: SqlQuery <+ & R2 304 Caching"
+    description="Dynamic SQL with synced TypeScript tabs, R2 streaming, and KV metadata."
+    href="/moonflare/cookbook/#4-dynamic-parameterized-sql-queries"
+  />
+  <LinkCard
+    title="Durable Objects"
+    description="Per-instance synchronous SQLite and SyncKvStorage with transaction_sync."
+    href="/moonflare/workers/durable-objects/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Complete @cf storage binding and SqlQuery API reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

@@ -99,6 +99,13 @@ describe("Moonflare Astro Starlight docs site", () => {
           continue;
         }
         const [rawPath, frag] = href.split("#");
+        if (/\.(md|txt)$/.test(rawPath)) {
+          const assetRel = rawPath.replace(/^\/moonflare\//, "");
+          if (!fs.existsSync(path.join(DIST, assetRel))) {
+            broken.push(`${relFile}: missing static doc ${href}`);
+          }
+          continue;
+        }
         const normPath = rawPath.endsWith("/") ? rawPath : `${rawPath}/`;
         const ids = idsByRoute.get(normPath) || idsByRoute.get(rawPath);
         if (!ids) {
@@ -208,5 +215,84 @@ describe("Moonflare Astro Starlight docs site", () => {
     expect(fs.existsSync(agentsPath), "missing examples/cf-vite-starter/AGENTS.md").toBe(true);
     const agents = fs.readFileSync(agentsPath, "utf8");
     expect(agents).toContain("node_modules/moonflare/skills/moonflare/SKILL.md");
+  });
+
+  it("emits llms.txt, llms-full.txt, and clean per-page .md files for every doc route", () => {
+    const llmsTxtPath = path.join(DIST, "llms.txt");
+    const llmsFullPath = path.join(DIST, "llms-full.txt");
+    expect(fs.existsSync(llmsTxtPath), "missing dist/llms.txt").toBe(true);
+    expect(fs.existsSync(llmsFullPath), "missing dist/llms-full.txt").toBe(true);
+
+    const llmsTxt = fs.readFileSync(llmsTxtPath, "utf8");
+    const llmsFull = fs.readFileSync(llmsFullPath, "utf8");
+    expect(llmsTxt.length).toBeGreaterThan(200);
+    expect(llmsTxt).toContain("npx skills add jmorrell/moonflare");
+    expect(llmsTxt).toContain("https://jmorrell.github.io/moonflare/llms-full.txt");
+    expect(llmsFull.length).toBeGreaterThan(20_000);
+
+    const stripFences = (md) => {
+      const out = [];
+      let inFence = false;
+      for (const line of md.split("\n")) {
+        if (/^\s*```/.test(line)) {
+          inFence = !inFence;
+          continue;
+        }
+        if (!inFence) out.push(line);
+      }
+      return out.join("\n");
+    };
+
+    const rawMdxLeaks =
+      /(?:^\s*import\s+[\s\S]*?\s+from\s+["']|<\/?(?:Tabs|TabItem|CardGrid|Card|LinkCard)\b|<HeroEclipse\b|<BenchmarkReport\b)/m;
+
+    for (const rel of EXPECTED_ROUTES) {
+      const mdRel = rel === "index.html" ? "index.md" : rel.replace(/\/index\.html$/, ".md");
+      const mdPath = path.join(DIST, mdRel);
+      expect(fs.existsSync(mdPath), `missing built markdown: ${mdRel}`).toBe(true);
+      const md = fs.readFileSync(mdPath, "utf8");
+      expect(md.length, `empty built markdown: ${mdRel}`).toBeGreaterThan(100);
+      expect(llmsTxt, `llms.txt missing ${mdRel}`).toContain(
+        `https://jmorrell.github.io/moonflare/${mdRel}`,
+      );
+      const prose = stripFences(md);
+      const leak = prose.match(rawMdxLeaks);
+      expect(leak, `raw MDX leak in ${mdRel}: ${leak?.[0]}`).toBeNull();
+    }
+
+    const fullProse = stripFences(llmsFull);
+    expect(fullProse.match(rawMdxLeaks)).toBeNull();
+  });
+
+  it("renders PageActions bar on doc pages only, llms.txt alternate link, #agent-setup, and synced lang tabs", () => {
+    const homeHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+    expect(homeHtml).not.toContain("mf-page-actions");
+    expect(homeHtml).toContain('rel="alternate"');
+    expect(homeHtml).toContain('href="/moonflare/llms.txt"');
+
+    const quickstartHtml = fs.readFileSync(
+      path.join(DIST, "start/quickstart/index.html"),
+      "utf8",
+    );
+    expect(quickstartHtml).toContain("mf-page-actions");
+    expect(quickstartHtml).toContain('data-copy-md="/moonflare/start/quickstart.md"');
+    expect(quickstartHtml).toContain('href="/moonflare/start/quickstart.md"');
+    expect(quickstartHtml).toContain('href="/moonflare/start/quickstart/#agent-setup"');
+    expect(quickstartHtml).toContain('id="agent-setup"');
+
+    for (const rel of ["start/from-typescript/index.html", "cookbook/index.html"]) {
+      const html = fs.readFileSync(path.join(DIST, rel), "utf8");
+      expect(html, `${rel} missing synced lang tabs`).toContain('data-sync-key="lang"');
+      const idxMb = html.indexOf('role="tab"');
+      expect(idxMb, `${rel} missing tab role`).toBeGreaterThan(-1);
+      // Verify MoonBit is listed before TypeScript inside the first synced tab group.
+      const langGroupStart = html.indexOf('data-sync-key="lang"');
+      const slice = html.slice(langGroupStart, langGroupStart + 2500);
+      const mbPos = slice.indexOf("MoonBit");
+      const tsPos = slice.indexOf("TypeScript");
+      expect(mbPos, `${rel} missing MoonBit tab`).toBeGreaterThan(-1);
+      expect(tsPos, `${rel} missing TypeScript tab`).toBeGreaterThan(-1);
+      expect(mbPos, `${rel} should place MoonBit tab before TypeScript`).toBeLessThan(tsPos);
+    }
   });
 });

@@ -3,6 +3,8 @@ title: Cookbook
 description: Compile-checked, real-world Moonflare recipes — routing & TypedKey middleware, zero-dependency JSON validation, auto-escaping Html <+, parameterized SqlQuery <+, typed fetch() & edge hints, SQLite Durable Objects, Queues, R2 304 caching, OTel tracing cascades, Workflows, and Email handlers.
 ---
 
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
 Every snippet on this page is extracted verbatim from the compile-checked MoonBit package [`examples/cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/cookbook), verified by `moon check --deny-warn --target js`, `moon test --target js --deny-warn`, and Moonflare's build-time static lint checks.
 
 The recipes share a generic **Bookmarks & Notes API** built on Cloudflare Workers: a hoisted `@router.Router[AppEnv]` with typed auth locals and custom `FromJson` validation, server-rendered HTML with `@http.Html <+`, per-user SQLite Durable Objects (`UserVault`), D1 + R2 + KV + Cache, Queues, OpenTelemetry tracing cascades, Cloudflare Workflows (`EnrichBookmarkWorkflow`), Workers AI + Vectorize, `WorkerEntrypoint` services (`ImageResizer`, `SessionCache`), and lazy inbound email handlers.
@@ -319,6 +321,9 @@ MoonBit compiles `#derive(FromJson)` decoders directly into your Worker bundle �
 
 For structural validation (required fields, types, optional fields, arrays), derive `FromJson` and call `req.json_as()`:
 
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
 pub(all) struct SaveBookmarkRequest {
@@ -340,6 +345,38 @@ pub async fn handle_quick_save(
   @http.Response::json_value(body, status=201)
 }
 ```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+import { z } from "zod";
+
+const SaveBookmarkSchema = z.object({
+  url: z.string(),
+  title: z.string(),
+  excerpt: z.string().nullable().optional(),
+  starred: z.boolean(),
+  tags: z.array(z.string()),
+});
+
+export async function handleQuickSave(req: Request): Promise<Response> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const parsed = SaveBookmarkSchema.safeParse(raw);
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  return Response.json(parsed.data, { status: 201 });
+}
+```
+
+  </TabItem>
+</Tabs>
 
 ### Custom `FromJson` Newtypes with Field-Level 400 Errors
 
@@ -441,6 +478,9 @@ Source: [`examples/cookbook/html_rendering.mbt`](https://github.com/jmorrell/moo
 - `@http.Html::safe_url(url)` neutralizes `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation inside `href` / `src` attributes (also enforced by the `unsafe-html-href` build lint).
 - `@http.Response::html(doc, ...)` accepts `@http.Html` (safe by default); reserve `@http.Html::raw(...)` and `@http.Response::html_raw(...)` for already-sanitized or static trusted markup.
 
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
 ```moonbit
 pub fn render_note_card(note : BookmarkNote) -> @http.Html {
   let comment_block : @http.Html? = match note.comment {
@@ -523,6 +563,84 @@ pub fn render_static_maintenance_page() -> @http.Response {
 }
 ```
 
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function safeUrl(raw: string): string {
+  const trimmed = raw.replace(/[\u0000-\u0020\u007f]+/g, "");
+  if (/^(https?:|mailto:|\/(?!\/)|#|\?)/i.test(trimmed)) return trimmed;
+  return "#";
+}
+
+function renderNoteCard(note: BookmarkNote): string {
+  const commentBlock = note.comment
+    ? `<p class="comment">${escapeHtml(note.comment)}</p>`
+    : "";
+  return `<aside class="note" data-id="${escapeHtml(note.id)}">
+  <blockquote>${escapeHtml(note.quote)}</blockquote>
+  ${commentBlock}
+</aside>`;
+}
+
+export function renderBookmarkPage(bookmark: BookmarkView): Response {
+  const safeSource = escapeHtml(safeUrl(bookmark.source_url));
+  const readingMinutes =
+    bookmark.word_count <= 0 ? 1 : Math.floor((bookmark.word_count + 199) / 200);
+  const authorEl = bookmark.author
+    ? `<span class="author">By ${escapeHtml(bookmark.author)}</span>`
+    : "";
+  const tagsHtml = bookmark.tags
+    .map((tag) => `<li>#${escapeHtml(tag)}</li>`)
+    .join("");
+  const notesHtml = bookmark.notes.map(renderNoteCard).join("\n");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(bookmark.title)} — Acme Bookmarks</title>
+</head>
+<body data-starred="${String(bookmark.starred)}">
+  <article class="bookmark" data-slug="${escapeHtml(bookmark.slug)}">
+    <header>
+      <h1>${escapeHtml(bookmark.title)}</h1>
+      <p class="meta">
+        <a href="${safeSource}" rel="noopener noreferrer">${escapeHtml(bookmark.site_name)}</a>
+        ${authorEl}
+        <span>${bookmark.word_count} words · ${readingMinutes} min read</span>
+      </p>
+      <p class="excerpt">${escapeHtml(bookmark.excerpt)}</p>
+      <ul class="tags">${tagsHtml}</ul>
+    </header>
+    <section class="prose">${bookmark.sanitized_body_html}</section>
+    <section class="notes">${notesHtml}</section>
+  </article>
+</body>
+</html>`;
+
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "private, max-age=60",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+```
+
+  </TabItem>
+</Tabs>
+
 ---
 
 ## 4. Dynamic Parameterized SQL Queries
@@ -536,6 +654,9 @@ Source: [`examples/cookbook/user_vault_do.mbt`](https://github.com/jmorrell/moon
 - `rows_as()` / `one_as()` / `first_as()` decode SQL `NULL` columns cleanly into `Option[T]` fields on `#derive(FromJson)` structs.
 
 ### Composing Dynamic Filters & `write_in` (`SqlQuery <+`)
+
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
 
 ```moonbit
 pub fn UserVault::find_bookmarks_by_ids(
@@ -581,6 +702,64 @@ pub fn build_bookmark_search_query(
   q
 }
 ```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+export function findBookmarksByIds(
+  sql: SqlStorage,
+  ids: string[],
+): StoredBookmark[] {
+  if (ids.length === 0) return [];
+  const placeholders = ids.map(() => "?").join(", ");
+  return sql
+    .exec<StoredBookmark>(
+      `SELECT id, url, title, status, excerpt, starred, updated_at
+       FROM bookmarks
+       WHERE id IN (${placeholders})
+       ORDER BY updated_at DESC`,
+      ...ids,
+    )
+    .toArray();
+}
+
+export function buildBookmarkSearchQuery(opts: {
+  status?: string;
+  queryText?: string;
+  starredOnly?: boolean;
+  limit?: number;
+}): { sql: string; params: unknown[] } {
+  const params: unknown[] = [];
+  let sql = `SELECT id, url, title, status, excerpt, starred, updated_at
+FROM bookmarks
+WHERE 1 = 1`;
+
+  if (opts.status !== undefined) {
+    sql += " AND status = ?";
+    params.push(opts.status);
+  }
+  if (opts.starredOnly === true) {
+    sql += " AND starred = ?";
+    params.push(1);
+  }
+  if (opts.queryText && opts.queryText.length > 0) {
+    const pattern = `%${opts.queryText}%`;
+    sql += " AND (title LIKE ? OR excerpt LIKE ?)";
+    params.push(pattern, pattern);
+  }
+  const capped =
+    opts.limit !== undefined && opts.limit > 0 && opts.limit <= 100
+      ? opts.limit
+      : 25;
+  sql += " ORDER BY updated_at DESC LIMIT ?";
+  params.push(capped);
+  return { sql, params };
+}
+```
+
+  </TabItem>
+</Tabs>
 
 ### Shared Across D1 & Durable Object SQLite
 
@@ -753,6 +932,9 @@ Source: [`examples/cookbook/user_vault_do.mbt`](https://github.com/jmorrell/moon
 
 ### Atomic Migrations (`SyncKvStorage` + SQLite) & `configure(cfg)`
 
+<Tabs syncKey="lang">
+  <TabItem label="MoonBit">
+
 ```moonbit
 pub struct UserVault {
   ctx : @workers.DurableObjectContext
@@ -817,6 +999,85 @@ pub impl @workers.DurableObject for UserVault with fn configure(cfg) {
   )
 }
 ```
+
+  </TabItem>
+  <TabItem label="TypeScript">
+
+```ts
+import { DurableObject } from "cloudflare:workers";
+import { retryable } from "cloudflare:durable-objects";
+
+export class UserVault extends DurableObject<Env> {
+  private cachedTotal = 0;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.cachedTotal = ctx.storage.transactionSync(() => {
+        const version = ctx.storage.kv.get<number>("schema_version") ?? 0;
+        if (version < 1) {
+          ctx.storage.sql.exec(`
+            CREATE TABLE IF NOT EXISTS bookmarks (
+              id TEXT PRIMARY KEY NOT NULL,
+              url TEXT UNIQUE NOT NULL,
+              title TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'inbox',
+              excerpt TEXT,
+              starred INTEGER NOT NULL DEFAULT 0,
+              updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS notes (
+              id TEXT PRIMARY KEY NOT NULL,
+              bookmark_id TEXT NOT NULL,
+              quote TEXT NOT NULL,
+              comment TEXT,
+              created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS pending_index_sync (
+              bookmark_id TEXT PRIMARY KEY NOT NULL,
+              queued_at INTEGER NOT NULL
+            );
+          `);
+          ctx.storage.kv.put("schema_version", 1);
+        }
+        const existing = ctx.storage.kv.get<number>("cached_total");
+        if (existing !== undefined) return existing;
+        const row = ctx.storage.sql
+          .exec<{ count: number }>("SELECT COUNT(*) AS count FROM bookmarks")
+          .one();
+        const count = row?.count ?? 0;
+        ctx.storage.kv.put("cached_total", count);
+        return count;
+      });
+    });
+  }
+
+  getBookmark(id: string): StoredBookmark | null {
+    return this.ctx.storage.sql
+      .exec<StoredBookmark>("SELECT * FROM bookmarks WHERE id = ?", id)
+      .toArray()[0] ?? null;
+  }
+
+  findBookmarksByIds(ids: string[]): StoredBookmark[] {
+    if (ids.length === 0) return [];
+    const ph = ids.map(() => "?").join(", ");
+    return this.ctx.storage.sql
+      .exec<StoredBookmark>(
+        `SELECT * FROM bookmarks WHERE id IN (${ph}) ORDER BY updated_at DESC`,
+        ...ids,
+      )
+      .toArray();
+  }
+}
+
+retryable(
+  UserVault.prototype.getBookmark,
+  UserVault.prototype.findBookmarksByIds,
+);
+```
+
+  </TabItem>
+</Tabs>
 
 ### Typed Local Stubs via `ctx.exports`, Hibernatable WebSockets, & `alarm()`
 

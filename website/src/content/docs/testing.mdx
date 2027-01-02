@@ -3,6 +3,10 @@ title: Testing
 description: Test MoonBit Workers with @cloudflare/vitest-plugin against local workerd and pure-MoonBit unit tests with TestEnv.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Test pure MoonBit logic fast with `moon test` + `TestEnv`, and test real Cloudflare bindings, Durable Objects, and Workflows inside local `workerd` with `@cloudflare/vitest-plugin`.
+
 | What you want to test | Use |
 | --- | --- |
 | Parsing, routing, `Html <+`, `SqlQuery <+`, and handler logic | `moon test --target js --deny-warn` with `TestEnv` |
@@ -265,3 +269,23 @@ When `entrypoint` in `cloudflare.config.ts` points at `./src/worker.mbt`, `@clou
 :::note
 If Vitest 5 logs an optional `node:inspector` lookup warning inside `workerd`, add `compatibilityFlags: ["nodejs_compat"]` under `miniflare` in `cloudflareTest({ ... })` in your Vitest config. This does not change your production `cloudflare.config.ts`.
 :::
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Quickstart"
+    description="Scaffold a Worker with working Vitest integration tests."
+    href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="Durable Objects"
+    description="Build SQLite Durable Objects with SyncKvStorage and retryable RPC."
+    href="/moonflare/workers/durable-objects/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @testing package and CLI option reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

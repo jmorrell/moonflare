@@ -3,15 +3,9 @@ title: Durable Objects
 description: Define stateful Durable Objects with synchronous SQLite (SqlQuery <+), SyncKvStorage, alarms, typed RPC, compiler-checked configure(cfg) retryable hints, and hibernatable WebSockets with lossless StructuredValue attachments in Moonflare.
 ---
 
-A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single instance, addressed by name or ID, that owns its storage and processes requests one at a time. Requests can interleave during external I/O. For example, each user can get a dedicated `UserVault` Durable Object holding their personal SQLite bookmarks, real-time sync WebSockets, and search-index alarms.
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A Durable Object binding follows a short flow:
-
-1. For a Durable Object in the same Worker, declare it under `exports` (`exports.durableObject({ storage: "sqlite" })`) and access its [namespace](https://developers.cloudflare.com/durable-objects/api/namespace/) via `AppExports::from(ctx).user_vault()` — no `env.USER_VAULT` self-binding needed. Use `bindings.durableObject(...)` (`env.user_vault()`) for cross-worker Durable Objects (which generate an untyped `@workers.DurableObjectNamespace` using `stub.rpc(...)` / `stub.fetch(...)`) or callers without an `ExecutionContext`.
-2. Call `get_by_name(user_id)` or `get_by_id(id)` on the namespace to get a [stub](https://developers.cloudflare.com/durable-objects/api/stub/) for one object.
-3. Call a typed RPC method (`stub.save_bookmark(...)`) or forward HTTP / WebSocket requests (`stub.fetch(req)` / `stub.fetch(url)`).
-
-Moonflare models each Durable Object as a MoonBit struct implementing `@workers.DurableObject`. `moonflare()` (`moonflare/vite`) discovers the struct, generates the Cloudflare `extends DurableObject` wrapper and typed RPC client, and exports it.
+A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single-threaded instance addressed by name or ID that owns synchronous SQLite/KV storage and hibernatable WebSockets. Implement `@workers.DurableObject` on a `pub struct`, declare it under `exports` in `cloudflare.config.ts`, and call it via `AppExports::from(ctx)` with typed RPC:
 
 ## Defining a Durable Object
 
@@ -319,3 +313,23 @@ pub async fn forward_sync_socket(
 ```
 
 See the full runnable `UserVault` recipe in the [Cookbook](/moonflare/cookbook/#6-durable-objects-sync-kv-sqlite-typed-rpc--retryable-methods).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: UserVault DO"
+    description="Synced MoonBit and TypeScript recipe for atomic migrations and retryable RPC."
+    href="/moonflare/cookbook/#6-durable-objects-sync-kv-sqlite-typed-rpc--retryable-methods"
+  />
+  <LinkCard
+    title="Testing Durable Objects"
+    description="Inspect SQLite storage, fire alarms, and test eviction with Vitest."
+    href="/moonflare/testing/#durable-object-tests"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Generated <DO>Namespace, <DO>Stub, and @workers trait reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

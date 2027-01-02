@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { sidebar } from "./src/sidebar.mjs";
 
 export default defineConfig({
   site: "https://jmorrell.github.io",
@@ -26,6 +27,7 @@ export default defineConfig({
       customCss: ["./src/styles/custom.css"],
       components: {
         SiteTitle: "./src/components/SiteTitle.astro",
+        PageTitle: "./src/components/PageActions.astro",
       },
       head: [
         {
@@ -34,6 +36,15 @@ export default defineConfig({
             rel: "icon",
             href: "/moonflare/favicon.svg",
             type: "image/svg+xml",
+          },
+        },
+        {
+          tag: "link",
+          attrs: {
+            rel: "alternate",
+            type: "text/plain",
+            href: "/moonflare/llms.txt",
+            title: "LLMs Index",
           },
         },
         {
@@ -46,65 +57,7 @@ export default defineConfig({
         baseUrl:
           "https://github.com/jmorrell/moonflare/edit/main/website/",
       },
-      sidebar: [
-        {
-          label: "Start Here",
-          items: [
-            { label: "Quickstart", slug: "start/quickstart" },
-            {
-              label: "From TypeScript to MoonBit",
-              slug: "start/from-typescript",
-            },
-            {
-              label: "Workers for MoonBit Devs",
-              slug: "start/workers-for-moonbit",
-            },
-            { label: "Vite & Configuration", slug: "start/vite" },
-          ],
-        },
-        {
-          label: "Writing Workers",
-          items: [
-            { label: "HTTP & Routing", slug: "workers/http-and-routing" },
-            {
-              label: "Entrypoints & RPC",
-              slug: "workers/entrypoints-and-rpc",
-            },
-            { label: "Durable Objects", slug: "workers/durable-objects" },
-            { label: "Workflows", slug: "workers/workflows" },
-            { label: "Cookbook", slug: "cookbook" },
-          ],
-        },
-        {
-          label: "Bindings (@cf)",
-          items: [
-            { label: "Using @cf", slug: "bindings/overview" },
-            { label: "Storage & Data", slug: "bindings/storage-and-data" },
-            { label: "Platform & AI", slug: "bindings/platform-and-ai" },
-            { label: "Observability", slug: "bindings/observability" },
-          ],
-        },
-        {
-          label: "Reference",
-          items: [
-            {
-              label: "How Moonflare Works",
-              slug: "reference/architecture",
-            },
-            {
-              label: "Package & Namespace Reference",
-              slug: "reference/packages",
-            },
-          ],
-        },
-        {
-          label: "Testing & Performance",
-          items: [
-            { label: "Testing", slug: "testing" },
-            { label: "Benchmarks", slug: "benchmarks" },
-          ],
-        },
-      ],
+      sidebar,
     }),
   ],
 });

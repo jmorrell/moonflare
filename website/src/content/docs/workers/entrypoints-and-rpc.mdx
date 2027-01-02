@@ -3,6 +3,8 @@ title: Entrypoints & RPC
 description: Export fetch, scheduled, queue, tail, and email handlers, define WorkerEntrypoint and PipelineTransformationEntrypoint classes, and use cloudflare:workers runtime helpers.
 ---
 
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
 Cloudflare Workers can export event handlers and named service entrypoints from one script. Export a public handler from your MoonBit package, and `moonflare()` (`moonflare/vite`) connects it to the corresponding Workers event via `runtime-js/native-js-worker.mjs`.
 
 ## Discovered handlers
@@ -377,3 +379,23 @@ For [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/lif
 
 - `@cf.RpcStub::new(target_js)` wraps a target in a `cloudflare:workers` `RpcStub`; call `dup()`, `call(method_name, args?=)`, and `dispose()`.
 - `@cf.RpcTarget::from_js_value(js)` wraps an existing `RpcTarget` handle with `RpcTarget::is_instance(js)` and `dispose()`.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Durable Objects"
+    description="Stateful single-threaded objects with SQLite, alarms, and WebSocket hibernation."
+    href="/moonflare/workers/durable-objects/"
+  />
+  <LinkCard
+    title="Workflows"
+    description="Durable multi-step jobs with retries, sleeps, and external events."
+    href="/moonflare/workers/workflows/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @workers contract and runtime helper reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

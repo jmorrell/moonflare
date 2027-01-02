@@ -3,9 +3,9 @@ title: Using @cf
 description: Zero-config MoonBit bindings for Cloudflare Workers platform APIs and Web types generated directly from @cloudflare/workers-types.
 ---
 
-`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`). It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero Moonflare dependency and identical types.
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus hand-written ergonomic helpers (`packages/cf_sys/{sql,extensions}.mbt`), `@cf` ships **98 interfaces (532 methods and getters)**, **43 enums** with forward-compatible `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), and shared parameterized SQL (`SqlQuery <+`).
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`), re-exporting the standalone `jmorrell/cf_sys` package generated from `@cloudflare/workers-types` + `@cloudflare/config`. Use it via generated `AppEnv` accessors (`env.kv()`, `env.db()`) or `Type::from_env(env, "BINDING")` for **98 interfaces (532 methods and getters)**, **43 enums**, **81 data structs**, **63 option structs**, and shared `SqlQuery <+`.
 
 ## Bindings directory
 
@@ -161,3 +161,23 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 - **`JsValue` helpers:** convert between MoonBit and JS values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, `headers_init_to_js`, `js_null` / `js_undefined` / `js_is_nullish`.
 
 See real-world usage across every binding in the [Cookbook](/moonflare/cookbook/), or browse full generated signatures in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Storage & Data"
+    description="Workers KV, D1 (SqlQuery <+), R2 conditional reads, Cache API, and Hyperdrive."
+    href="/moonflare/bindings/storage-and-data/"
+  />
+  <LinkCard
+    title="Platform & AI"
+    description="Queues, outbound fetch, Workers AI, Vectorize, Images, Browser Run, and Email."
+    href="/moonflare/bindings/platform-and-ai/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full @cf and standalone jmorrell/cf_sys surface reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

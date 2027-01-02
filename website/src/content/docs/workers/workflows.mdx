@@ -3,9 +3,9 @@ title: Workflows
 description: Define durable Cloudflare Workflows with WorkflowEntrypoint, WorkflowStep, typed payloads, NonRetryableError, and runtime instance control in Moonflare.
 ---
 
-A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a multi-step job durably. Cloudflare checkpoints each completed step's result so the workflow can resume after sleeps, transient errors, or external events. Keep side effects inside steps and make steps idempotent; see Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-Moonflare exposes `@workers.WorkflowEntrypoint` for defining workflows and `@cf.Workflow` / `@cf.WorkflowInstance` for creating and managing instances.
+[Cloudflare Workflows](https://developers.cloudflare.com/workflows/) run multi-step jobs durably by checkpointing each step across sleeps, retries, and external events. Implement `@workers.WorkflowEntrypoint` to define a workflow and use `@cf.Workflow` / `@cf.WorkflowInstance` to start and inspect instances.
 
 ## Defining a Workflow
 
@@ -229,3 +229,23 @@ pub async fn fetch(
 ## Testing Workflows
 
 See [Testing Workflows](/moonflare/testing/#workflows) for a complete `introspectWorkflowInstance` test using `@cloudflare/vitest-plugin`.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Cookbook: EnrichBookmarkWorkflow"
+    description="Full recipe combining Workflows, R2 archives, Workers AI, and Vectorize."
+    href="/moonflare/cookbook/#9-workflows-ai--vectorize--email-handlers"
+  />
+  <LinkCard
+    title="Testing Workflows"
+    description="Disable sleeps, mock events, and assert step results in Vitest."
+    href="/moonflare/testing/#workflows"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Complete @workers and @cf Workflow API reference."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>
