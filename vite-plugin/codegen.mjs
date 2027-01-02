@@ -104,7 +104,6 @@ const CF_SYS_KINDS = {
   workerLoader: "WorkerLoader",
   aiSearch: "AiSearchInstance",
   aiSearchNamespace: "AiSearchNamespace",
-  agentMemory: "AgentMemoryNamespace",
   analyticsSql: "AnalyticsSQLBinding",
   artifacts: "Artifacts",
   flagship: "Flagship",
@@ -116,7 +115,6 @@ const CF_SYS_KINDS = {
   vpcService: "Fetcher",
   vpcNetwork: "Fetcher",
   k2: "K2Producer",
-  otlp: "OtlpIngester",
 };
 
 function resolveCfSysAlias(importedAliases) {
@@ -206,13 +204,6 @@ function renderAppEnvAccessor({
         : "FederatedCredentialBinding";
     return `pub fn AppEnv::${method}(self : AppEnv) -> @${alias}.${cfType} raise @${alias}.CfError {
   @${alias}.${cfType}::from_env(self.env, ${JSON.stringify(binding)})
-}`;
-  }
-
-  if (entry.kind === "logfwdr") {
-    const alias = cfSysAlias || "cf";
-    return `pub fn AppEnv::${method}(self : AppEnv) -> @${alias}.JsValue raise @${alias}.CfError {
-  @${alias}.EnvLike::get_binding_js(self.env, ${JSON.stringify(binding)})
 }`;
   }
 

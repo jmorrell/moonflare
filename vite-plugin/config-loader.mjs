@@ -176,7 +176,6 @@ const ENV_BINDING_KINDS = {
   "worker-loader": "workerLoader",
   "ai-search": "aiSearch",
   "ai-search-namespace": "aiSearchNamespace",
-  "agent-memory": "agentMemory",
   "analytics-sql": "analyticsSql",
   artifacts: "artifacts",
   flagship: "flagship",
@@ -188,9 +187,7 @@ const ENV_BINDING_KINDS = {
   "vpc-service": "vpcService",
   "vpc-network": "vpcNetwork",
   k2: "k2",
-  otlp: "otlp",
   "federated-credential": "federatedCredential",
-  logfwdr: "logfwdr",
 };
 
 const HISTORICAL_DURABLE_OBJECT_STATES = new Set([

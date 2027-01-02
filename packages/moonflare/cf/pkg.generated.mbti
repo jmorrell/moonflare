@@ -102,42 +102,6 @@ pub async fn[T] with_exports_async(@cf_sys.JsValue, async () -> T) -> T
 // Type aliases
 pub using @cf_sys {type AbortSignal}
 
-pub using @cf_sys {type AgentMemoryGetSummaryOptions}
-
-pub using @cf_sys {type AgentMemoryGetSummaryResponse}
-
-pub using @cf_sys {type AgentMemoryIncomingMemory}
-
-pub using @cf_sys {type AgentMemoryIngestOptions}
-
-pub using @cf_sys {type AgentMemoryListMemoriesOptions}
-
-pub using @cf_sys {type AgentMemoryListMemoriesResult}
-
-pub using @cf_sys {type AgentMemoryMemory}
-
-pub using @cf_sys {type AgentMemoryMemoryListEntry}
-
-pub using @cf_sys {type AgentMemoryMemoryType}
-
-pub using @cf_sys {type AgentMemoryMessage}
-
-pub using @cf_sys {type AgentMemoryMessageRole}
-
-pub using @cf_sys {type AgentMemoryNamespace}
-
-pub using @cf_sys {type AgentMemoryProfile}
-
-pub using @cf_sys {type AgentMemoryRecallOptions}
-
-pub using @cf_sys {type AgentMemoryRecallResult}
-
-pub using @cf_sys {type AgentMemoryResponseLength}
-
-pub using @cf_sys {type AgentMemoryScoredCandidate}
-
-pub using @cf_sys {type AgentMemoryThinkingLevel}
-
 pub using @cf_sys {type Ai}
 
 pub using @cf_sys {type AiAsyncBatchResponse}
@@ -376,12 +340,6 @@ pub using @cf_sys {type HostedImagesBinding}
 
 pub using @cf_sys {type Hyperdrive}
 
-pub using @cf_sys {type HyperdriveDynamic}
-
-pub using @cf_sys {type HyperdriveDynamicApi}
-
-pub using @cf_sys {type HyperdriveDynamicConfig}
-
 pub using @cf_sys {type ImageFit}
 
 pub using @cf_sys {type ImageFlip}
@@ -457,12 +415,6 @@ pub using @cf_sys {type MediaTransformationResult}
 pub using @cf_sys {type MediaTransformer}
 
 pub using @cf_sys {type OidcTokenBinding}
-
-pub using @cf_sys {type OtlpContentType}
-
-pub using @cf_sys {type OtlpIngestOptions}
-
-pub using @cf_sys {type OtlpIngester}
 
 pub using @cf_sys {type Pipeline}
 

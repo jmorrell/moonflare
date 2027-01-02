@@ -1078,10 +1078,8 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
     ]);
   });
 
-  it("exercises all new cf@1.2.0 bindings (AiSearch, AgentMemory, AnalyticsSQL, Artifacts, Flagship, Media, OidcToken, RealtimeKit, VersionMetadata, K2, OTLP, FederatedCredential/AWS)", async () => {
+  it("exercises all new cf@1.2.0 bindings (AiSearch, AnalyticsSQL, Artifacts, Flagship, Media, OidcToken, RealtimeKit, VersionMetadata, K2, FederatedCredential/AWS)", async () => {
     let k2Bytes: Uint8Array | null = null;
-    let otlpBytes: Uint8Array | null = null;
-    let otlpOpts: unknown = null;
     const mockEnv = {
       DEMO_AI_SEARCH_NS: {
         get(name: string) {
@@ -1106,30 +1104,6 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
                   description: params?.description,
                 };
               },
-            },
-          };
-        },
-      },
-      DEMO_AGENT_MEMORY: {
-        async getProfile(profileName: string) {
-          return {
-            async remember(mem: { content: string }) {
-              return {
-                id: `mem-${profileName}`,
-                type: "fact",
-                summary: mem.content,
-                content: mem.content,
-                sessionId: null,
-                createdAt: new Date("2026-01-01T00:00:00Z"),
-                updatedAt: new Date("2026-01-01T00:00:00Z"),
-              };
-            },
-            async recall(query: string) {
-              return {
-                count: 1,
-                answer: `answer:${query}`,
-                candidates: [],
-              };
             },
           };
         },
@@ -1237,13 +1211,6 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
           return { success: true };
         },
       },
-      DEMO_OTLP: {
-        async ingest(payload: Uint8Array, options?: unknown) {
-          otlpBytes = payload;
-          otlpOpts = options;
-          return new Response(null, { status: 202 });
-        },
-      },
       DEMO_FED: {
         async fetch() {
           return new Response("ok", { status: 201 });
@@ -1268,8 +1235,6 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
       ai_search: { instance: "docs", query: "moonbit workers" },
       ai_item: { id: "item-1", status: "completed" },
       ai_job_id: "job-7",
-      memory_id: "mem-user-42",
-      recall_answer: "answer:language",
       sql_rows: 1,
       repo_name: "my-repo",
       token_id: "tok-1",
@@ -1281,13 +1246,10 @@ describe("Generated @cf_sys bindings in workerd (js)", () => {
       participant_token: "join-token-xyz",
       version: "ver-abc:v1.2.0:2026-12-19T00:00:00Z",
       k2_ok: true,
-      otlp_status: 202,
       fed_status: 201,
       aws_status: 200,
     });
     expect(new TextDecoder().decode(k2Bytes!)).toBe("hello-k2");
-    expect(Array.from(otlpBytes!)).toEqual([0x0a, 0x00]);
-    expect(otlpOpts).toEqual({ contentType: "application/x-protobuf" });
   });
 
   it("exercises real cloudflare:workers wait_until, with_env/with_exports/with_env_and_exports, and RpcStub", async () => {

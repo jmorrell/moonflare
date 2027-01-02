@@ -37,10 +37,10 @@ Verified generator counts (`npm run check:cf-sys-gen`):
 
 | Surface | Count | Notes |
 | :--- | ---: | :--- |
-| Interfaces | 98 | 532 methods and getters covering Web & Workers APIs |
-| Enums | 43 | Generated with `Unknown(String)` / `Other(String)` fallbacks |
-| Data structs | 81 | Typed projections including partial `IncomingRequestCfProperties` |
-| Option structs | 63 | Optional parameter bags for bindings and platform APIs |
+| Interfaces | 93 | 515 methods and getters covering Web & Workers APIs |
+| Enums | 38 | Generated with `Unknown(String)` / `Other(String)` fallbacks |
+| Data structs | 75 | Typed projections including partial `IncomingRequestCfProperties` |
+| Option structs | 55 | Optional parameter bags for bindings and platform APIs |
 | Module singletons | 2 | `caches()` and `crypto()` |
 
 `jmorrell/cf_sys` depends only on `moonbitlang/core/json` and `moonbitlang/core/string` — it has **zero dependency on Moonflare**. Third-party MoonBit libraries can depend on `jmorrell/cf_sys` directly and share identical types with Moonflare Workers via `@cf`.

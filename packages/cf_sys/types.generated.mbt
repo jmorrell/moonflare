@@ -277,16 +277,6 @@ pub type Queue
 pub type Hyperdrive
 
 ///|
-/// A handle to a dynamically-provisioned Hyperdrive connection, returned by `HyperdriveApi.get()`.
-#external
-pub type HyperdriveDynamic
-
-///|
-/// Binding that provisions Hyperdrive connections at request time, rather than from static configuration.
-#external
-pub type HyperdriveDynamicApi
-
-///|
 /// Cloudflare `SyncKvStorage` handle.
 #external
 pub type SyncKvStorage
@@ -397,16 +387,6 @@ pub type AiSearchJobs
 pub type AiSearchJob
 
 ///|
-/// Namespace-level Agent Memory binding. Used as the type of an `env.MEMORY`-style binding backed by the Agent Memory product.
-#external
-pub type AgentMemoryNamespace
-
-///|
-/// A single Agent Memory profile, scoped to a profile name. Returned by .
-#external
-pub type AgentMemoryProfile
-
-///|
 /// An Analytics SQL binding.
 #external
 pub type AnalyticsSQLBinding
@@ -470,11 +450,6 @@ pub type WorkerVersionMetadata
 /// The K2 producer RPC interface. Batches use one byte representation.
 #external
 pub type K2Producer
-
-///|
-/// The OTLP binding's RPC interface. Keep in sync with `OTLP_BINDING_TYPE` in Wrangler's type generation.
-#external
-pub type OtlpIngester
 
 ///|
 /// The `fetch()` that every `federated_credentials` binding offers. The Worker never holds the binding's credential or the OIDC token it was exchanged for. A binding error is thrown as an `Error` whose message starts with the code, which starts with the provider, such as `aws_host_not_allowed`.
@@ -1043,57 +1018,6 @@ pub fn AiSearchJobSource::from_js_value(v : JsValue) -> AiSearchJobSource raise 
     AiSearchJobSource::Schedule
   } else {
     AiSearchJobSource::Unknown(s)
-  }
-}
-
-///|
-/// Memory type — every memory is classified into exactly one.
-#derive(Eq, Debug)
-pub(all) enum AgentMemoryMemoryType {
-  Fact
-  Event
-  Instruction
-  Task
-  Unknown(String)
-}
-
-///|
-pub fn AgentMemoryMemoryType::to_string(self : AgentMemoryMemoryType) -> String {
-  match self {
-    AgentMemoryMemoryType::Fact => "fact"
-    AgentMemoryMemoryType::Event => "event"
-    AgentMemoryMemoryType::Instruction => "instruction"
-    AgentMemoryMemoryType::Task => "task"
-    AgentMemoryMemoryType::Unknown(s) => s
-  }
-}
-
-///|
-pub impl Show for AgentMemoryMemoryType with output(self, logger) {
-  logger.write_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsValue {
-  js_from_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryType raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected string for AgentMemoryMemoryType")
-  }
-  let s = js_as_string(v)
-  if s == "fact" {
-    AgentMemoryMemoryType::Fact
-  } else if s == "event" {
-    AgentMemoryMemoryType::Event
-  } else if s == "instruction" {
-    AgentMemoryMemoryType::Instruction
-  } else if s == "task" {
-    AgentMemoryMemoryType::Task
-  } else {
-    AgentMemoryMemoryType::Unknown(s)
   }
 }
 
@@ -2196,147 +2120,6 @@ pub fn AiSearchItemStatus::from_js_value(v : JsValue) -> AiSearchItemStatus rais
 }
 
 ///|
-/// TypeScript literal union `AgentMemoryMessageRole`.
-#derive(Eq, Debug)
-pub(all) enum AgentMemoryMessageRole {
-  System
-  User
-  Assistant
-  Unknown(String)
-}
-
-///|
-pub fn AgentMemoryMessageRole::to_string(self : AgentMemoryMessageRole) -> String {
-  match self {
-    AgentMemoryMessageRole::System => "system"
-    AgentMemoryMessageRole::User => "user"
-    AgentMemoryMessageRole::Assistant => "assistant"
-    AgentMemoryMessageRole::Unknown(s) => s
-  }
-}
-
-///|
-pub impl Show for AgentMemoryMessageRole with output(self, logger) {
-  logger.write_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsValue {
-  js_from_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryMessageRole::from_js_value(v : JsValue) -> AgentMemoryMessageRole raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected string for AgentMemoryMessageRole")
-  }
-  let s = js_as_string(v)
-  if s == "system" {
-    AgentMemoryMessageRole::System
-  } else if s == "user" {
-    AgentMemoryMessageRole::User
-  } else if s == "assistant" {
-    AgentMemoryMessageRole::Assistant
-  } else {
-    AgentMemoryMessageRole::Unknown(s)
-  }
-}
-
-///|
-/// Search intensity for recall.
-#derive(Eq, Debug)
-pub(all) enum AgentMemoryThinkingLevel {
-  Low
-  Medium
-  High
-  Unknown(String)
-}
-
-///|
-pub fn AgentMemoryThinkingLevel::to_string(self : AgentMemoryThinkingLevel) -> String {
-  match self {
-    AgentMemoryThinkingLevel::Low => "low"
-    AgentMemoryThinkingLevel::Medium => "medium"
-    AgentMemoryThinkingLevel::High => "high"
-    AgentMemoryThinkingLevel::Unknown(s) => s
-  }
-}
-
-///|
-pub impl Show for AgentMemoryThinkingLevel with output(self, logger) {
-  logger.write_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) -> JsValue {
-  js_from_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryThinkingLevel::from_js_value(v : JsValue) -> AgentMemoryThinkingLevel raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected string for AgentMemoryThinkingLevel")
-  }
-  let s = js_as_string(v)
-  if s == "low" {
-    AgentMemoryThinkingLevel::Low
-  } else if s == "medium" {
-    AgentMemoryThinkingLevel::Medium
-  } else if s == "high" {
-    AgentMemoryThinkingLevel::High
-  } else {
-    AgentMemoryThinkingLevel::Unknown(s)
-  }
-}
-
-///|
-/// Response verbosity for recall.
-#derive(Eq, Debug)
-pub(all) enum AgentMemoryResponseLength {
-  Short
-  Medium
-  Long
-  Unknown(String)
-}
-
-///|
-pub fn AgentMemoryResponseLength::to_string(self : AgentMemoryResponseLength) -> String {
-  match self {
-    AgentMemoryResponseLength::Short => "short"
-    AgentMemoryResponseLength::Medium => "medium"
-    AgentMemoryResponseLength::Long => "long"
-    AgentMemoryResponseLength::Unknown(s) => s
-  }
-}
-
-///|
-pub impl Show for AgentMemoryResponseLength with output(self, logger) {
-  logger.write_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) -> JsValue {
-  js_from_string(self.to_string())
-}
-
-///|
-pub fn AgentMemoryResponseLength::from_js_value(v : JsValue) -> AgentMemoryResponseLength raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected string for AgentMemoryResponseLength")
-  }
-  let s = js_as_string(v)
-  if s == "short" {
-    AgentMemoryResponseLength::Short
-  } else if s == "medium" {
-    AgentMemoryResponseLength::Medium
-  } else if s == "long" {
-    AgentMemoryResponseLength::Long
-  } else {
-    AgentMemoryResponseLength::Unknown(s)
-  }
-}
-
-///|
 /// TypeScript literal union `MediaFit`.
 #derive(Eq, Debug)
 pub(all) enum MediaFit {
@@ -2478,49 +2261,6 @@ pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise 
     MediaOutputFormat::M4a
   } else {
     MediaOutputFormat::Unknown(s)
-  }
-}
-
-///|
-/// TypeScript literal union `OtlpContentType`.
-#derive(Eq, Debug)
-pub(all) enum OtlpContentType {
-  Protobuf
-  Json
-  Unknown(String)
-}
-
-///|
-pub fn OtlpContentType::to_string(self : OtlpContentType) -> String {
-  match self {
-    OtlpContentType::Protobuf => "application/x-protobuf"
-    OtlpContentType::Json => "application/json"
-    OtlpContentType::Unknown(s) => s
-  }
-}
-
-///|
-pub impl Show for OtlpContentType with output(self, logger) {
-  logger.write_string(self.to_string())
-}
-
-///|
-pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
-  js_from_string(self.to_string())
-}
-
-///|
-pub fn OtlpContentType::from_js_value(v : JsValue) -> OtlpContentType raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected string for OtlpContentType")
-  }
-  let s = js_as_string(v)
-  if s == "application/x-protobuf" {
-    OtlpContentType::Protobuf
-  } else if s == "application/json" {
-    OtlpContentType::Json
-  } else {
-    OtlpContentType::Unknown(s)
   }
 }
 
@@ -4916,234 +4656,6 @@ pub fn AiSearchJobInfo::from_js_value(v : JsValue) -> AiSearchJobInfo raise CfEr
 }
 
 ///|
-/// A stored memory returned from remember(), get(), and delete().
-pub(all) struct AgentMemoryMemory {
-  id : String
-  type_ : AgentMemoryMemoryType
-  summary : String
-  content : String
-  session_id : String?
-  created_at : JsDate
-  updated_at : JsDate
-}
-
-///|
-pub fn AgentMemoryMemory::from_js_value(v : JsValue) -> AgentMemoryMemory raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryMemory")
-  }
-  let id : String = {
-    let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryMemory") }
-    js_as_string(__f)
-  }
-  let type_ : AgentMemoryMemoryType = {
-    let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on AgentMemoryMemory") }
-    AgentMemoryMemoryType::from_js_value(__f)
-  }
-  let summary : String = {
-    let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryMemory") }
-    js_as_string(__f)
-  }
-  let content : String = {
-    let __f = js_object_get(v, "content")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'content' on AgentMemoryMemory") }
-    js_as_string(__f)
-  }
-  let session_id : String? = {
-    let __f = js_object_get(v, "sessionId")
-    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
-  }
-  let created_at : JsDate = {
-    let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on AgentMemoryMemory") }
-    JsDate::from_js_value(__f)
-  }
-  let updated_at : JsDate = {
-    let __f = js_object_get(v, "updatedAt")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updatedAt' on AgentMemoryMemory") }
-    JsDate::from_js_value(__f)
-  }
-  { id, type_, summary, content, session_id, created_at, updated_at, }
-}
-
-///|
-/// Single entry in a list() response. Same shape as Memory minus full content.
-pub(all) struct AgentMemoryMemoryListEntry {
-  id : String
-  type_ : AgentMemoryMemoryType
-  summary : String
-  session_id : String?
-  created_at : JsDate
-  updated_at : JsDate
-}
-
-///|
-pub fn AgentMemoryMemoryListEntry::from_js_value(v : JsValue) -> AgentMemoryMemoryListEntry raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryMemoryListEntry")
-  }
-  let id : String = {
-    let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryMemoryListEntry") }
-    js_as_string(__f)
-  }
-  let type_ : AgentMemoryMemoryType = {
-    let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on AgentMemoryMemoryListEntry") }
-    AgentMemoryMemoryType::from_js_value(__f)
-  }
-  let summary : String = {
-    let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryMemoryListEntry") }
-    js_as_string(__f)
-  }
-  let session_id : String? = {
-    let __f = js_object_get(v, "sessionId")
-    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
-  }
-  let created_at : JsDate = {
-    let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on AgentMemoryMemoryListEntry") }
-    JsDate::from_js_value(__f)
-  }
-  let updated_at : JsDate = {
-    let __f = js_object_get(v, "updatedAt")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updatedAt' on AgentMemoryMemoryListEntry") }
-    JsDate::from_js_value(__f)
-  }
-  { id, type_, summary, session_id, created_at, updated_at, }
-}
-
-///|
-/// A scored memory candidate in a recall result.
-pub(all) struct AgentMemoryScoredCandidate {
-  id : String
-  summary : String
-  session_id : String?
-  score : Double
-}
-
-///|
-pub fn AgentMemoryScoredCandidate::from_js_value(v : JsValue) -> AgentMemoryScoredCandidate raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryScoredCandidate")
-  }
-  let id : String = {
-    let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryScoredCandidate") }
-    js_as_string(__f)
-  }
-  let summary : String = {
-    let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryScoredCandidate") }
-    js_as_string(__f)
-  }
-  let session_id : String? = {
-    let __f = js_object_get(v, "sessionId")
-    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
-  }
-  let score : Double = {
-    let __f = js_object_get(v, "score")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'score' on AgentMemoryScoredCandidate") }
-    js_as_double(__f)
-  }
-  { id, summary, session_id, score, }
-}
-
-///|
-/// Response from the getSummary() method.
-pub(all) struct AgentMemoryGetSummaryResponse {
-  summary : String
-}
-
-///|
-pub fn AgentMemoryGetSummaryResponse::from_js_value(v : JsValue) -> AgentMemoryGetSummaryResponse raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryGetSummaryResponse")
-  }
-  let summary : String = {
-    let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryGetSummaryResponse") }
-    js_as_string(__f)
-  }
-  { summary, }
-}
-
-///|
-/// Response from the recall() method.
-pub(all) struct AgentMemoryRecallResult {
-  count : Int
-  answer : String
-  candidates : Array[AgentMemoryScoredCandidate]
-}
-
-///|
-pub fn AgentMemoryRecallResult::from_js_value(v : JsValue) -> AgentMemoryRecallResult raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryRecallResult")
-  }
-  let count : Int = {
-    let __f = js_object_get(v, "count")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on AgentMemoryRecallResult") }
-    js_as_int(__f)
-  }
-  let answer : String = {
-    let __f = js_object_get(v, "answer")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'answer' on AgentMemoryRecallResult") }
-    js_as_string(__f)
-  }
-  let candidates : Array[AgentMemoryScoredCandidate] = {
-    let __f = js_object_get(v, "candidates")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'candidates' on AgentMemoryRecallResult") }
-    {
-  let __arr = __f
-  let __out : Array[AgentMemoryScoredCandidate] = []
-  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
-    let __v = js_array_get(__arr, __i)
-    __out.push(AgentMemoryScoredCandidate::from_js_value(__v))
-  }
-  __out
-}
-  }
-  { count, answer, candidates, }
-}
-
-///|
-/// Response from the list() method.
-pub(all) struct AgentMemoryListMemoriesResult {
-  memories : Array[AgentMemoryMemoryListEntry]
-  cursor : String?
-}
-
-///|
-pub fn AgentMemoryListMemoriesResult::from_js_value(v : JsValue) -> AgentMemoryListMemoriesResult raise CfError {
-  if js_is_nullish(v) {
-    raise CfError::from_message("Expected object for AgentMemoryListMemoriesResult")
-  }
-  let memories : Array[AgentMemoryMemoryListEntry] = {
-    let __f = js_object_get(v, "memories")
-    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'memories' on AgentMemoryListMemoriesResult") }
-    {
-  let __arr = __f
-  let __out : Array[AgentMemoryMemoryListEntry] = []
-  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
-    let __v = js_array_get(__arr, __i)
-    __out.push(AgentMemoryMemoryListEntry::from_js_value(__v))
-  }
-  __out
-}
-  }
-  let cursor : String? = {
-    let __f = js_object_get(v, "cursor")
-    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
-  }
-  { memories, cursor, }
-}
-
-///|
 /// Execution statistics returned by Analytics SQL.
 pub(all) struct AnalyticsSQLStatistics {
   elapsed_ms : Double
@@ -6044,15 +5556,6 @@ pub fn[E : EnvLike] Hyperdrive::from_env(
 }
 
 ///|
-/// Resolve a `HyperdriveDynamicApi` binding handle from `env[binding]`.
-pub fn[E : EnvLike] HyperdriveDynamicApi::from_env(
-  env : E,
-  binding : String,
-) -> HyperdriveDynamicApi raise CfError {
-  HyperdriveDynamicApi::from_js_value(env.get_binding_js(binding))
-}
-
-///|
 /// Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`.
 pub fn[E : EnvLike] AnalyticsEngineDataset::from_env(
   env : E,
@@ -6152,15 +5655,6 @@ pub fn[E : EnvLike] AiSearchNamespace::from_env(
 }
 
 ///|
-/// Resolve an `AgentMemoryNamespace` binding handle from `env[binding]`.
-pub fn[E : EnvLike] AgentMemoryNamespace::from_env(
-  env : E,
-  binding : String,
-) -> AgentMemoryNamespace raise CfError {
-  AgentMemoryNamespace::from_js_value(env.get_binding_js(binding))
-}
-
-///|
 /// Resolve an `AnalyticsSQLBinding` binding handle from `env[binding]`.
 pub fn[E : EnvLike] AnalyticsSQLBinding::from_env(
   env : E,
@@ -6230,15 +5724,6 @@ pub fn[E : EnvLike] K2Producer::from_env(
   binding : String,
 ) -> K2Producer raise CfError {
   K2Producer::from_js_value(env.get_binding_js(binding))
-}
-
-///|
-/// Resolve an `OtlpIngester` binding handle from `env[binding]`.
-pub fn[E : EnvLike] OtlpIngester::from_env(
-  env : E,
-  binding : String,
-) -> OtlpIngester raise CfError {
-  OtlpIngester::from_js_value(env.get_binding_js(binding))
 }
 
 ///|
@@ -8296,203 +7781,6 @@ pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsVal
 }
 
 ///|
-/// A conversation message passed to ingest().
-pub(all) struct AgentMemoryMessage {
-  role : AgentMemoryMessageRole
-  content : String
-  timestamp : JsDate?
-}
-
-///|
-pub fn AgentMemoryMessage::new(
-  role~ : AgentMemoryMessageRole,
-  content~ : String,
-  timestamp? : JsDate,
-) -> AgentMemoryMessage {
-  {
-    role,
-    content,
-    timestamp,
-  }
-}
-
-///|
-pub fn AgentMemoryMessage::to_js_value(self : AgentMemoryMessage) -> JsValue {
-  let obj = js_object_new()
-  js_object_set(obj, "role", self.role.to_js_value())
-  js_object_set(obj, "content", js_from_string(self.content))
-  match self.timestamp {
-    Some(v) => js_object_set(obj, "timestamp", v.as_js_value())
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Raw memory content passed to remember().
-pub(all) struct AgentMemoryIncomingMemory {
-  content : String
-  session_id : String?
-}
-
-///|
-pub fn AgentMemoryIncomingMemory::new(
-  content~ : String,
-  session_id? : String,
-) -> AgentMemoryIncomingMemory {
-  {
-    content,
-    session_id,
-  }
-}
-
-///|
-pub fn AgentMemoryIncomingMemory::to_js_value(self : AgentMemoryIncomingMemory) -> JsValue {
-  let obj = js_object_new()
-  js_object_set(obj, "content", js_from_string(self.content))
-  match self.session_id {
-    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Options for the ingest() method.
-pub(all) struct AgentMemoryIngestOptions {
-  session_id : String?
-}
-
-///|
-pub fn AgentMemoryIngestOptions::new(
-  session_id? : String,
-) -> AgentMemoryIngestOptions {
-  {
-    session_id,
-  }
-}
-
-///|
-pub fn AgentMemoryIngestOptions::to_js_value(self : AgentMemoryIngestOptions) -> JsValue {
-  let obj = js_object_new()
-  match self.session_id {
-    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Options for the getSummary() method.
-pub(all) struct AgentMemoryGetSummaryOptions {
-  session_id : String?
-}
-
-///|
-pub fn AgentMemoryGetSummaryOptions::new(
-  session_id? : String,
-) -> AgentMemoryGetSummaryOptions {
-  {
-    session_id,
-  }
-}
-
-///|
-pub fn AgentMemoryGetSummaryOptions::to_js_value(self : AgentMemoryGetSummaryOptions) -> JsValue {
-  let obj = js_object_new()
-  match self.session_id {
-    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Options for the recall() method. `referenceDate` accepts a Date object, an ISO-8601 date string (YYYY-MM-DD), or a full ISO-8601 datetime string. When provided, this date is used as "today" for resolving relative time references ("how many days ago", "last week") instead of the server's wall-clock time.
-pub(all) struct AgentMemoryRecallOptions {
-  thinking_level : AgentMemoryThinkingLevel?
-  response_length : AgentMemoryResponseLength?
-  reference_date : JsValue?
-}
-
-///|
-pub fn AgentMemoryRecallOptions::new(
-  thinking_level? : AgentMemoryThinkingLevel,
-  response_length? : AgentMemoryResponseLength,
-  reference_date? : JsValue,
-) -> AgentMemoryRecallOptions {
-  {
-    thinking_level,
-    response_length,
-    reference_date,
-  }
-}
-
-///|
-pub fn AgentMemoryRecallOptions::to_js_value(self : AgentMemoryRecallOptions) -> JsValue {
-  let obj = js_object_new()
-  match self.thinking_level {
-    Some(v) => js_object_set(obj, "thinkingLevel", v.to_js_value())
-    None => ()
-  }
-  match self.response_length {
-    Some(v) => js_object_set(obj, "responseLength", v.to_js_value())
-    None => ()
-  }
-  match self.reference_date {
-    Some(v) => js_object_set(obj, "referenceDate", v)
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Options for the list() method. `cursor` is the opaque continuation token returned by the previous page; pass it back unchanged to fetch the next page. `sessionId` and `type` are exact-match filters; combining them is allowed.
-pub(all) struct AgentMemoryListMemoriesOptions {
-  limit : Int?
-  cursor : String?
-  session_id : String?
-  type_ : AgentMemoryMemoryType?
-}
-
-///|
-pub fn AgentMemoryListMemoriesOptions::new(
-  limit? : Int,
-  cursor? : String,
-  session_id? : String,
-  type_? : AgentMemoryMemoryType,
-) -> AgentMemoryListMemoriesOptions {
-  {
-    limit,
-    cursor,
-    session_id,
-    type_,
-  }
-}
-
-///|
-pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemoriesOptions) -> JsValue {
-  let obj = js_object_new()
-  match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_int(v))
-    None => ()
-  }
-  match self.cursor {
-    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
-    None => ()
-  }
-  match self.session_id {
-    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
-    None => ()
-  }
-  match self.type_ {
-    Some(v) => js_object_set(obj, "type", v.to_js_value())
-    None => ()
-  }
-  obj
-}
-
-///|
 /// An Analytics SQL query and its optional positional or named parameters.
 pub(all) struct AnalyticsSQLQuery {
   query : String
@@ -8909,31 +8197,6 @@ pub fn K2Record::to_js_value(self : K2Record) -> JsValue {
 }
 
 ///|
-/// Options for `OtlpIngester.ingest()`.
-pub(all) struct OtlpIngestOptions {
-  content_type : OtlpContentType?
-}
-
-///|
-pub fn OtlpIngestOptions::new(
-  content_type? : OtlpContentType,
-) -> OtlpIngestOptions {
-  {
-    content_type,
-  }
-}
-
-///|
-pub fn OtlpIngestOptions::to_js_value(self : OtlpIngestOptions) -> JsValue {
-  let obj = js_object_new()
-  match self.content_type {
-    Some(v) => js_object_set(obj, "contentType", v.to_js_value())
-    None => ()
-  }
-  obj
-}
-
-///|
 /// The AWS SDK v3 `HttpRequest` that `AwsCredentialBinding.handle()` takes.
 pub(all) struct AwsCredentialBindingRequest {
   method_ : String
@@ -9047,50 +8310,6 @@ pub fn SyncKvListOptions::to_js_value(self : SyncKvListOptions) -> JsValue {
   }
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_int(v))
-    None => ()
-  }
-  obj
-}
-
-///|
-/// Parameters identifying the database that a dynamically-provisioned Hyperdrive connection should target.
-pub(all) struct HyperdriveDynamicConfig {
-  dynamic_hyperdrive_connection_string : String
-  connection_string : String
-  target_region : String
-  caching_enabled : Bool?
-  max_connections : Int?
-}
-
-///|
-pub fn HyperdriveDynamicConfig::new(
-  dynamic_hyperdrive_connection_string~ : String,
-  connection_string~ : String,
-  target_region~ : String,
-  caching_enabled? : Bool,
-  max_connections? : Int,
-) -> HyperdriveDynamicConfig {
-  {
-    dynamic_hyperdrive_connection_string,
-    connection_string,
-    target_region,
-    caching_enabled,
-    max_connections,
-  }
-}
-
-///|
-pub fn HyperdriveDynamicConfig::to_js_value(self : HyperdriveDynamicConfig) -> JsValue {
-  let obj = js_object_new()
-  js_object_set(obj, "dynamicHyperdriveConnectionString", js_from_string(self.dynamic_hyperdrive_connection_string))
-  js_object_set(obj, "connectionString", js_from_string(self.connection_string))
-  js_object_set(obj, "targetRegion", js_from_string(self.target_region))
-  match self.caching_enabled {
-    Some(v) => js_object_set(obj, "cachingEnabled", js_from_bool(v))
-    None => ()
-  }
-  match self.max_connections {
-    Some(v) => js_object_set(obj, "maxConnections", js_from_int(v))
     None => ()
   }
   obj

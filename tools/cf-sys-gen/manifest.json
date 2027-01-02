@@ -7,10 +7,7 @@
       "only": [
         "K2Producer",
         "K2Record",
-        "K2ProduceResult",
-        "OtlpIngester",
-        "OtlpIngestOptions",
-        "OtlpIngestPayload"
+        "K2ProduceResult"
       ]
     }
   ],
@@ -24,8 +21,6 @@
     "MediaTransformationInputOptions.fit": "MediaFit",
     "MediaTransformationOutputOptions.mode": "MediaOutputMode",
     "MediaTransformationOutputOptions.format": "MediaOutputFormat",
-    "OtlpIngestOptions.contentType": "OtlpContentType",
-    "AgentMemoryMessage.role": "AgentMemoryMessageRole",
     "ArtifactsCreateTokenResult.scope": "ArtifactsTokenScope",
     "ArtifactsTokenInfo.scope": "ArtifactsTokenScope",
     "ArtifactsTokenInfo.state": "ArtifactsTokenState",
@@ -42,10 +37,6 @@
       "90": "Deg90",
       "180": "Deg180",
       "270": "Deg270"
-    },
-    "OtlpContentType": {
-      "application/x-protobuf": "Protobuf",
-      "application/json": "Json"
     }
   },
   "customEnums": [
@@ -124,7 +115,6 @@
     "AiSearchListJobsParams.per_page": "int",
     "AiSearchJobLogsParams.page": "int",
     "AiSearchJobLogsParams.per_page": "int",
-    "AgentMemoryListMemoriesOptions.limit": "int",
     "ArtifactsTreeLookup.limit": "int",
     "ArtifactsTreeLookup.maxDepth": "int",
     "ArtifactsListRefsOptions.limit": "int",
@@ -134,7 +124,6 @@
     "RealtimeKitCreateMeetingOptions.session_keep_alive_time_in_secs": "int",
     "AwsCredentialBindingRequest.port": "int",
     "SyncKvListOptions.limit": "int",
-    "HyperdriveDynamicConfig.maxConnections": "int",
     "Hyperdrive.port": "int",
     "Response.status": "int",
     "AwsCredentialBindingResponse.statusCode": "int",
@@ -169,7 +158,6 @@
     "AiSearchStatsResponse.error": "int",
     "AiSearchStatsResponse.skipped": "int",
     "AiSearchStatsResponse.outdated": "int",
-    "AgentMemoryRecallResult.count": "int",
     "ArtifactsRepoListResult.total": "int",
     "ArtifactsTokenListResult.total": "int",
     "R2MultipartUpload.uploadPart.partNumber": "int",
@@ -217,7 +205,6 @@
     {"type":"Vectorize","ctorName":"from_env","doc":"Resolve a `Vectorize` binding handle from `env[binding]`."},
     {"type":"Queue","ctorName":"from_env","doc":"Resolve a `Queue` binding handle from `env[binding]`."},
     {"type":"Hyperdrive","ctorName":"from_env","doc":"Resolve a `Hyperdrive` binding handle from `env[binding]`."},
-    {"type":"HyperdriveDynamicApi","ctorName":"from_env","doc":"Resolve a `HyperdriveDynamicApi` binding handle from `env[binding]`."},
     {"type":"AnalyticsEngineDataset","ctorName":"from_env","doc":"Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`."},
     {"type":"RateLimit","ctorName":"from_env","doc":"Resolve a `RateLimit` binding handle from `env[binding]`."},
     {"type":"Cache","ctorName":"from_env","doc":"Resolve a `Cache` binding handle from `env[binding]`."},
@@ -229,7 +216,6 @@
     {"type":"BrowserRun","ctorName":"from_env","doc":"Resolve a `BrowserRun` binding handle from `env[binding]`."},
     {"type":"AiSearchInstance","ctorName":"from_env","doc":"Resolve an `AiSearchInstance` binding handle from `env[binding]`."},
     {"type":"AiSearchNamespace","ctorName":"from_env","doc":"Resolve an `AiSearchNamespace` binding handle from `env[binding]`."},
-    {"type":"AgentMemoryNamespace","ctorName":"from_env","doc":"Resolve an `AgentMemoryNamespace` binding handle from `env[binding]`."},
     {"type":"AnalyticsSQLBinding","ctorName":"from_env","doc":"Resolve an `AnalyticsSQLBinding` binding handle from `env[binding]`."},
     {"type":"Artifacts","ctorName":"from_env","doc":"Resolve an `Artifacts` binding handle from `env[binding]`."},
     {"type":"Flagship","ctorName":"from_env","doc":"Resolve a `Flagship` binding handle from `env[binding]`."},
@@ -238,7 +224,6 @@
     {"type":"RealtimeKitBinding","ctorName":"from_env","doc":"Resolve a `RealtimeKitBinding` binding handle from `env[binding]`."},
     {"type":"WorkerVersionMetadata","ctorName":"from_env","doc":"Resolve a `WorkerVersionMetadata` binding handle from `env[binding]`."},
     {"type":"K2Producer","ctorName":"from_env","doc":"Resolve a `K2Producer` binding handle from `env[binding]`."},
-    {"type":"OtlpIngester","ctorName":"from_env","doc":"Resolve an `OtlpIngester` binding handle from `env[binding]`."},
     {"type":"FederatedCredentialBinding","ctorName":"from_env","doc":"Resolve a `FederatedCredentialBinding` binding handle from `env[binding]`."},
     {"type":"AwsCredentialBinding","ctorName":"from_env","doc":"Resolve an `AwsCredentialBinding` binding handle from `env[binding]`."}
   ],
@@ -287,12 +272,6 @@
     "AiSearchListJobsParams",
     "AiSearchCreateJobParams",
     "AiSearchJobLogsParams",
-    "AgentMemoryMessage",
-    "AgentMemoryIncomingMemory",
-    "AgentMemoryIngestOptions",
-    "AgentMemoryGetSummaryOptions",
-    "AgentMemoryRecallOptions",
-    "AgentMemoryListMemoriesOptions",
     "AnalyticsSQLQuery",
     "ArtifactsTreeLookup",
     "ArtifactsListRefsOptions",
@@ -302,10 +281,8 @@
     "RealtimeKitCreateMeetingOptions",
     "RealtimeKitAddParticipantOptions",
     "K2Record",
-    "OtlpIngestOptions",
     "AwsCredentialBindingRequest",
-    "SyncKvListOptions",
-    "HyperdriveDynamicConfig"
+    "SyncKvListOptions"
   ],
   "dataStructs": [
     "IncomingRequestCfProperties",
@@ -365,12 +342,6 @@
     "AiSearchInstanceInfo",
     "AiSearchStatsResponse",
     "AiSearchJobInfo",
-    "AgentMemoryMemory",
-    "AgentMemoryMemoryListEntry",
-    "AgentMemoryScoredCandidate",
-    "AgentMemoryGetSummaryResponse",
-    "AgentMemoryRecallResult",
-    "AgentMemoryListMemoriesResult",
     "AnalyticsSQLStatistics",
     "AnalyticsSQLResult",
     "ArtifactsRepoInfo",
@@ -452,8 +423,6 @@
     "Vectorize",
     "Queue",
     "Hyperdrive",
-    "HyperdriveDynamic",
-    "HyperdriveDynamicApi",
     "SyncKvStorage",
     "Socket",
     "AnalyticsEngineDataset",
@@ -476,8 +445,6 @@
     "AiSearchItemContentResult",
     "AiSearchJobs",
     "AiSearchJob",
-    "AgentMemoryNamespace",
-    "AgentMemoryProfile",
     "AnalyticsSQLBinding",
     "Artifacts",
     "ArtifactsRepo",
@@ -491,7 +458,6 @@
     "RealtimeKitMeeting",
     "WorkerVersionMetadata",
     "K2Producer",
-    "OtlpIngester",
     "FederatedCredentialBinding",
     "AwsCredentialBinding",
     "AwsCredentialBindingResponse"

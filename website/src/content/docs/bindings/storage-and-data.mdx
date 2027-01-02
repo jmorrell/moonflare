@@ -311,7 +311,7 @@ pub async fn purge_session_tag(session_id : String) -> Bool raise @cf.CfError {
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters (`connection_string()`, `host()`, `port() -> Int`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect directly with `@workers.connect_tcp(hd.host(), hd.port())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
+Hyperdrive getters (`connection_string()`, `host()`, `port() -> Int`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect directly with `@workers.connect_tcp(hd.host(), hd.port())`. Never log or return `connection_string()` or `password()` in an HTTP response.
 
 ## Artifacts
 
@@ -330,30 +330,6 @@ pub async fn read_readme(env : AppEnv, repo_name : String) -> @http.Response rai
 ```
 
 `ArtifactsRepo` exposes `info`, `read_file`, `read_blob`, `read_tree`, `read_commit`, `log`, `list_refs`, `create_token`, `list_tokens`, `revoke_token`, and `fork`.
-
-## Agent Memory
-
-Official docs: [Agent Memory Workers API](https://developers.cloudflare.com/agent-memory/api/workers-api/)
-
-Configure `MEMORY: bindings.agentMemory({ namespace: "assistant" })` and call `get_profile(id)` to obtain an `@cf.AgentMemoryProfile` (`remember`, `recall`, `ingest`, `list`, `get`, `delete`, `get_summary`, `delete_session`):
-
-```moonbit
-pub async fn recall_context(
-  env : AppEnv,
-  user_id : String,
-  query : String,
-) -> String raise Error {
-  let profile = env.memory().get_profile(user_id)
-  let recalled = profile.recall(
-    query,
-    options=@cf.AgentMemoryRecallOptions::new(
-      thinking_level=Low,
-      response_length=Short,
-    ),
-  )
-  recalled.answer
-}
-```
 
 ## Analytics SQL
 

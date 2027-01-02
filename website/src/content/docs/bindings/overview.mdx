@@ -5,7 +5,7 @@ description: Zero-config MoonBit bindings for Cloudflare Workers platform APIs a
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`), re-exporting the standalone `jmorrell/cf_sys` package generated from `@cloudflare/workers-types` + `@cloudflare/config`. Use it via generated `AppEnv` accessors (`env.kv()`, `env.db()`) or `Type::from_env(env, "BINDING")` for **98 interfaces (532 methods and getters)**, **43 enums**, **81 data structs**, **63 option structs**, and shared `SqlQuery <+`.
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`), re-exporting the standalone `jmorrell/cf_sys` package generated from `@cloudflare/workers-types` + `@cloudflare/config`. Use it via generated `AppEnv` accessors (`env.kv()`, `env.db()`) or `Type::from_env(env, "BINDING")` for **93 interfaces (515 methods and getters)**, **38 enums**, **75 data structs**, **55 option structs**, and shared `SqlQuery <+`.
 
 ## Bindings directory
 
@@ -17,9 +17,8 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 | D1 SQLite | `@cf.D1Database`, `@cf.SqlQuery`, `D1PreparedStatement` | [D1 SQLite](/moonflare/bindings/storage-and-data/#d1-sqlite) | [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) |
 | R2 Object Storage | `@cf.R2Bucket`, `R2Object`, `R2ObjectBody`, `R2GetResult` | [R2 Object Storage](/moonflare/bindings/storage-and-data/#r2-object-storage) | [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) |
 | Cache API | `@cf.caches()`, `@cf.cache()` | [Cache API](/moonflare/bindings/storage-and-data/#cache-api) | [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) |
-| Hyperdrive | `@cf.Hyperdrive`, `HyperdriveDynamicApi` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
+| Hyperdrive | `@cf.Hyperdrive` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
 | Artifacts | `@cf.Artifacts`, `ArtifactsRepo` | [Artifacts](/moonflare/bindings/storage-and-data/#artifacts) | [Artifacts binding](https://developers.cloudflare.com/artifacts/api/workers-binding/) |
-| Agent Memory | `@cf.AgentMemoryNamespace`, `AgentMemoryProfile` | [Agent Memory](/moonflare/bindings/storage-and-data/#agent-memory) | [Agent Memory API](https://developers.cloudflare.com/agent-memory/api/workers-api/) |
 | Analytics SQL | `@cf.AnalyticsSQLBinding` | [Analytics SQL](/moonflare/bindings/storage-and-data/#analytics-sql) | [Analytics SQL](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/) |
 
 ### Platform & AI
@@ -50,7 +49,6 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 | Structured logging | `@workers.log_info`, `log_warn`, `log_error` | [Structured Logging](/moonflare/bindings/observability/#structured-logging) | [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
 | Clocks & timers | `@workers.now_ms`, `@workers.sleep_ms` | [Clocks and Timers](/moonflare/bindings/observability/#clocks-and-timers) | [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/) |
 | Version Metadata | `@cf.WorkerVersionMetadata` | [Version Metadata](/moonflare/bindings/observability/#version-metadata) | [Version Metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/) |
-| OTLP Trace Ingestion | `@cf.OtlpIngester` | [OTLP & Logfwdr](/moonflare/bindings/observability/#otlp-and-logfwdr) | [Workers Observability](https://developers.cloudflare.com/workers/observability/) |
 
 ### Workers Runtime & Entrypoints (`@workers`)
 

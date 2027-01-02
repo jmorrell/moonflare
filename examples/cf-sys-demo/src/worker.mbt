@@ -900,24 +900,7 @@ pub async fn fetch(
           params=@cf_sys.AiSearchCreateJobParams::new(description="reindex"),
         )
 
-      // 2. AgentMemoryNamespace + AgentMemoryProfile
-      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
-      let mem_ns = @cf_sys.AgentMemoryNamespace::from_env(
-        raw_env, "DEMO_AGENT_MEMORY",
-      )
-      let profile = mem_ns.get_profile("user-42")
-      let remembered = profile.remember(
-        @cf_sys.AgentMemoryIncomingMemory::new(content="Prefers MoonBit"),
-      )
-      let recalled = profile.recall(
-        "language",
-        options=@cf_sys.AgentMemoryRecallOptions::new(
-          thinking_level=Low,
-          response_length=Short,
-        ),
-      )
-
-      // 3. AnalyticsSQLBinding
+      // 2. AnalyticsSQLBinding
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let sql = @cf_sys.AnalyticsSQLBinding::from_env(
         raw_env, "DEMO_ANALYTICS_SQL",
@@ -989,16 +972,7 @@ pub async fn fetch(
         ]),
       )
 
-      // 11. OtlpIngester
-      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
-      let otlp = @cf_sys.OtlpIngester::from_env(raw_env, "DEMO_OTLP")
-      let otlp_resp = otlp.ingest(
-        @cf_sys.js_from_bytes(b"\x0a\x00"),
-        options=@cf_sys.OtlpIngestOptions::new(content_type=Protobuf),
-      )
-      let otlp_status = otlp_resp.status()
-
-      // 12. FederatedCredentialBinding & AwsCredentialBinding
+      // 11. FederatedCredentialBinding & AwsCredentialBinding
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let fed = @cf_sys.FederatedCredentialBinding::from_env(
         raw_env, "DEMO_FED",
@@ -1027,8 +1001,6 @@ pub async fn fetch(
           "status": ai_item_info.status.to_string(),
         },
         "ai_job_id": ai_job.id,
-        "memory_id": remembered.id,
-        "recall_answer": recalled.answer,
         "sql_rows": sql_res.rows,
         "repo_name": repo_info.name,
         "token_id": token.id,
@@ -1040,7 +1012,6 @@ pub async fn fetch(
         "participant_token": participant.token,
         "version": "\{ver_id}:\{ver_tag}:\{ver_ts}",
         "k2_ok": k2_res.success,
-        "otlp_status": otlp_status,
         "fed_status": fed_status,
         "aws_status": aws_status,
       })

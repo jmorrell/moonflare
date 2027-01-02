@@ -158,13 +158,6 @@ pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
 }
 ```
 
-## OTLP and Logfwdr
-
-- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload : @cf.JsValue, options? : @cf.OtlpIngestOptions) -> @cf.Response`. Pass `@cf.js_from_bytes(protobuf_bytes)` or `@cf.js_from_string(json_body)` with `content_type=Protobuf` or `Json`.
-- **Logfwdr (`bindings.logfwdr({ destination })`)** maps to `@cf.JsValue` for forwarding logs to a configured logfwdr destination.
-
-See [Workers Observability](https://developers.cloudflare.com/workers/observability/).
-
 ## Next steps
 
 <CardGrid>

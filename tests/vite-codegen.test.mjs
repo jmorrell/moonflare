@@ -4653,7 +4653,6 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           '    name: "all-bindings-worker",',
           '    compatibilityDate: "2026-03-01",',
           "    env: {",
-          '      AGENT_MEMORY: bindings.agentMemory({ namespace: "mem" }),',
           "      AI: bindings.ai(),",
           '      AI_SEARCH: bindings.aiSearch({ name: "docs" }),',
           '      AI_SEARCH_NS: bindings.aiSearchNamespace({ namespace: "default" }),',
@@ -4673,11 +4672,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           '      CFG_JSON: bindings.json({ ok: true }),',
           '      K2: bindings.k2({ id: "k2-stream" }),',
           "      KV: bindings.kv(),",
-          '      LOGFWDR: bindings.logfwdr({ destination: "dest" }),',
           "      MEDIA: bindings.media(),",
           '      MTLS: bindings.mtlsCertificate({ id: "cert-1" }),',
           '      OIDC: bindings.oidcToken({ audience: "https://api.example.com" }),',
-          "      OTLP: bindings.otlp(),",
           '      PIPE: bindings.pipeline({ streamId: "stream-1" }),',
           '      JOBS: bindings.queue({ name: "jobs" }),',
           '      BUCKET: bindings.r2({ name: "files" }),',
@@ -4738,7 +4735,6 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "  env : AppEnv,",
           "  _ctx : @workers.ExecutionContext,",
           ") -> @http.Response raise Error {",
-          "  let _ : @cf.AgentMemoryNamespace = env.agent_memory()",
           "  let _ : @cf.Ai = env.ai()",
           "  let _ : @cf.AiSearchInstance = env.ai_search()",
           "  let _ : @cf.AiSearchNamespace = env.ai_search_ns()",
@@ -4758,11 +4754,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "  let _ : Json? = env.cfg_json()",
           "  let _ : @cf.K2Producer = env.k2()",
           "  let _ : @cf.KVNamespace = env.kv()",
-          "  let _ : @cf.JsValue = env.logfwdr()",
           "  let _ : @cf.MediaBinding = env.media()",
           "  let _ : @cf.Fetcher = env.mtls()",
           "  let _ : @cf.OidcTokenBinding = env.oidc()",
-          "  let _ : @cf.OtlpIngester = env.otlp()",
           "  let _ : @cf.Pipeline = env.pipe()",
           "  let _ : @cf.Queue = env.jobs()",
           "  let _ : @cf.R2Bucket = env.bucket()",
@@ -4789,8 +4783,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       const loaded = await loadCloudflareWorkerConfig(
         path.join(appDir, "cloudflare.config.ts"),
       );
-      // 42 entries because federatedCredential is exercised for both aws and gcp.
-      expect(loaded.worker.env).toHaveLength(42);
+      // 39 entries because federatedCredential is exercised for both aws and gcp.
+      expect(loaded.worker.env).toHaveLength(39);
       expect(loaded.worker.env.find((e) => e.key === "AWS_CRED")).toMatchObject({
         kind: "federatedCredential",
         provider: "aws",
@@ -4814,8 +4808,6 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         expect(gen.content).toContain("AppEnv::aws_cred(self : AppEnv) -> @cf.AwsCredentialBinding");
         expect(gen.content).toContain("AppEnv::gcp_cred(self : AppEnv) -> @cf.FederatedCredentialBinding");
         expect(gen.content).toContain("AppEnv::k2(self : AppEnv) -> @cf.K2Producer");
-        expect(gen.content).toContain("AppEnv::otlp(self : AppEnv) -> @cf.OtlpIngester");
-        expect(gen.content).toContain("AppEnv::logfwdr(self : AppEnv) -> @cf.JsValue");
         expect(gen.content).toContain("AppEnv::mtls(self : AppEnv) -> @cf.Fetcher");
         expect(gen.content).toContain("AppEnv::vpc_svc(self : AppEnv) -> @cf.Fetcher");
         expect(gen.content).toContain("AppEnv::vpc_net(self : AppEnv) -> @cf.Fetcher");
