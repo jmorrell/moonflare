@@ -92,7 +92,11 @@ pub async fn list_user_keys(
 }
 ```
 
-Full ergonomic KV helpers: `get_text`, `put_text`, `get_json`, `get_as`, `put_value`, `get_bytes`, `put_bytes`, `get_with_metadata_text`, `get_with_metadata_json`, `get_with_metadata_as`, `list`, `delete`, plus raw `get` / `put` / `get_with_metadata`.
+**KV helper methods:**
+
+- **Read:** `get_text`, `get_json`, `get_as`, `get_bytes`, `get`
+- **Read with metadata:** `get_with_metadata_text`, `get_with_metadata_json`, `get_with_metadata_as`, `get_with_metadata`
+- **Write & manage:** `put_text`, `put_value`, `put_bytes`, `put`, `list`, `delete`
 
 ## D1 SQLite
 
@@ -275,7 +279,12 @@ pub async fn load_snapshot(
 }
 ```
 
-Ergonomic R2 helpers: `put_text`, `put_bytes`, `put_json`, `put_value`, `put_stream` (returning `R2Object?`), `get_object`, `get_conditional` (`R2GetResult`), `get_text`, `get_bytes`, `get_json`, `get_as`, `head`, `list(options?=R2ListOptions) -> R2Objects`, `delete_key(key)`, and `delete_keys(keys)`. `R2ObjectBody` exposes `text()`, `bytes()`, `array_buffer()`, `json()`, `blob()`, `body()`, and `body_used()`.
+**R2 helper methods:**
+
+- **Write:** `put_text`, `put_bytes`, `put_json`, `put_value`, `put_stream` (returns `R2Object?`)
+- **Read:** `get_object`, `get_conditional` (`R2GetResult`), `get_text`, `get_bytes`, `get_json`, `get_as`
+- **Manage:** `head`, `list(options?=R2ListOptions) -> R2Objects`, `delete_key`, `delete_keys`
+- **`R2ObjectBody`:** `text()`, `bytes()`, `array_buffer()`, `json()`, `blob()`, `body()`, `body_used()`
 
 ## Cache API
 

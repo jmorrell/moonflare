@@ -64,7 +64,18 @@ Or forward an incoming `@http.Request` directly with `@workers.assets(env).fetch
 
 ## Outbound fetch
 
-`@http.fetch` accepts any **`&@http.FetchInput`** (`String`, `@http.Url`, or `@http.Request`) and returns the unified **`@http.Response`** type — no separate buffered vs. streaming response wrappers! It accepts optional `http_method? : @http.Method` (`Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)`), `headers? : &@http.ToHeaders`, `body? : Bytes`, `cf? : @cf.RequestInitCfProperties`, `timeout_ms? : Int`, and `redirect? : @http.FetchRedirect` (`Follow`, `Manual`, `Error`). When passing a `String` or `@http.Url`, omitting `http_method` defaults to `Get`; when passing an `@http.Request`, omitting `http_method`, `headers`, or `body` preserves the request's method, headers, and streaming body untouched, while supplying them overrides cleanly.
+`@http.fetch` accepts any `&@http.FetchInput` (`String`, `@http.Url`, or `@http.Request`) and returns the unified `@http.Response` type.
+
+Optional parameters:
+
+- `http_method? : @http.Method` — `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, or `Other(String)`
+- `headers? : &@http.ToHeaders` — request headers
+- `body? : Bytes` — request body
+- `cf? : @cf.RequestInitCfProperties` — Cloudflare edge fetch options
+- `timeout_ms? : Int` — request timeout in milliseconds
+- `redirect? : @http.FetchRedirect` — `Follow`, `Manual`, or `Error`
+
+When passing a `String` or `@http.Url`, omitting `http_method` defaults to `Get`. When passing an `@http.Request`, omitted fields preserve the request's method, headers, and streaming body untouched.
 
 ### Fetch typed JSON with Cloudflare cache properties
 

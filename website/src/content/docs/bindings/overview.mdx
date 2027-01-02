@@ -5,7 +5,7 @@ description: Zero-config MoonBit bindings for Cloudflare Workers platform APIs a
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`), re-exporting the standalone `jmorrell/cf_sys` package generated from `@cloudflare/workers-types` + `@cloudflare/config`. Use it via generated `AppEnv` accessors (`env.kv()`, `env.db()`) or `Type::from_env(env, "BINDING")` for **93 interfaces (515 methods and getters)**, **38 enums**, **75 data structs**, **55 option structs**, and shared `SqlQuery <+`.
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8, re-exporting the standalone `jmorrell/cf_sys` package generated from `@cloudflare/workers-types` and `@cloudflare/config`. Access bindings via generated `AppEnv` helpers (`env.kv()`, `env.db()`) or `Type::from_env(env, "BINDING")`.
 
 ## Bindings directory
 
@@ -52,7 +52,7 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ### Workers Runtime & Entrypoints (`@workers`)
 
-`jmorrell/moonflare/workers` owns everything from `"cloudflare:workers"` plus runtime utilities (`Env`, `ExecutionContext`, `on_fetch`, `log_*`, `now_ms`, `sleep_ms`, `tracing`, `cache`, `wait_until`, `env`, `exports`, `StructuredValue`):
+`jmorrell/moonflare/workers` owns everything from `"cloudflare:workers"` plus runtime utilities (`Env`, `ExecutionContext`, `on_fetch`, logging, timers, tracing, cache, and `StructuredValue`).
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
@@ -139,7 +139,10 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 
 ## Types, options, enums, & callbacks
 
-- **Option structs & ergonomic input traits:** option structs provide labelled `::new(...)` constructors with ergonomic input traits (`HeadersInput`, `JsInput`, `R2HttpMetadataInput`, `R2ConditionalInput`, `AnalyticsDataInput`), integer fields (`Int` / `Int64`) for integral counts/TTLs/dimensions, typed enums (`VectorizeReturnMetadata`: `None | Indexed | All`), and `.to_js_value()` conversion. `SubtleCrypto` algorithm parameters accept `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, `JsValue`), and raw JS input slots (`Span::{set_attributes,record_exception}`, `BrowserRun::quick_action`, `ArtifactsRepo::read_file`, `Pipeline::send`) accept `&@cf.JsInput`:
+- **Option structs & input traits:** option structs provide labelled `::new(...)` constructors with `.to_js_value()` conversion, integer fields (`Int` / `Int64`) for counts and TTLs, and typed enums (e.g. `VectorizeReturnMetadata`: `None | Indexed | All`).
+  - Binding options accept ergonomic traits (`HeadersInput`, `JsInput`, `R2HttpMetadataInput`, `R2ConditionalInput`, `AnalyticsDataInput`).
+  - `SubtleCrypto` algorithms accept `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, or `JsValue`).
+  - Raw JS input slots (`Span::set_attributes`, `BrowserRun::quick_action`, `ArtifactsRepo::read_file`, `Pipeline::send`) accept `&@cf.JsInput`.
   ```moonbit
   let put = @cf.KVNamespacePutOptions::new(
     expiration_ttl=3600,

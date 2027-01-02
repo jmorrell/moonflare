@@ -1,210 +1,380 @@
 ---
 title: Package & Namespace Reference
-description: Authoritative reference of every public Moonflare package, namespace, generated type, Vite plugin option, lint rule, and create-moonflare CLI flag.
+description: Scannable reference of Moonflare's public packages, generated types, Vite plugin options, lint rules, and create-moonflare CLI flags.
 ---
 
-Every import path, type, trait, and function listed below is verified directly, covering every public Moonflare package, the `moonflare/vite` plugin, and `create-moonflare`.
+A scannable map of every public Moonflare package, generated helper, `moonflare/vite` option, and `create-moonflare` flag.
 
 ## Public Import Paths
 
-| Import path | Alias | Role |
+| Import path | Alias | Purpose |
 | :--- | :--- | :--- |
-| `jmorrell/moonflare/cf` | `@cf` | Curated re-export of `jmorrell/cf_sys` (platform bindings, Web APIs, `CfError`, `SqlQuery`, `StructuredValue`) |
-| `jmorrell/moonflare/http` | `@http` | Unified `Request`, `Response`, `Headers`, `Html <+`, `Url`, `Method`, `Cors`, cookies, `FormData`, streams, SSE, WebSockets, `fetch` |
-| `jmorrell/moonflare/workers` | `@workers` | Workers runtime contracts, handler registration, Durable Objects, RPC, Workflows, Pipelines, Queues, Email, Tail, TCP sockets, logs |
-| `jmorrell/moonflare/router` | `@router` | Optional async HTTP router with params, wildcards, middleware, CORS, and OTel span annotation |
+| `jmorrell/moonflare/cf` | `@cf` | Re-export of `jmorrell/cf_sys` (bindings, Web APIs, `CfError`, `SqlQuery`, `StructuredValue`) |
+| `jmorrell/moonflare/http` | `@http` | `Request`, `Response`, `Headers`, `Html <+`, `Cors`, cookies, `FormData`, streams, SSE, WebSockets |
+| `jmorrell/moonflare/workers` | `@workers` | Workers runtime contracts, handlers, Durable Objects, RPC, Workflows, Pipelines, Queues, Email, Tail |
+| `jmorrell/moonflare/router` | `@router` | Optional async HTTP router with params, middleware, CORS, and tracing spans |
 | `jmorrell/moonflare/testing` | `@testing` | In-memory `TestEnv` doubles and request builders for `moon test` |
-| `jmorrell/cf_sys` | `@cf_sys` | Standalone zero-Moonflare-dep bindings package (identical types to `@cf`) |
+| `jmorrell/cf_sys` | `@cf_sys` | Standalone bindings package with no Moonflare dependency |
 
 ---
 
-## `@cf` (`jmorrell/moonflare/cf`)
+## `@cf`
 
-`@cf` re-exports the complete `jmorrell/cf_sys` surface (98 interfaces / 532 methods and getters, 43 enums, 81 data structs, 63 option structs, 2 singletons). Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`.
+```moonbit
+import {
+  "jmorrell/moonflare/cf",
+}
+```
+
+Re-exports `jmorrell/cf_sys`, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`.
 
 ### Core functions
 
-| Function | Signature |
+| Function | Purpose |
 | :--- | :--- |
-| `fetch` | `async (String, init? : RequestInit) -> Response raise CfError` |
-| `await_promise` | `async (JsPromise) -> JsValue raise CfError` |
-| `cache` | `() -> CacheContext raise CfError` |
-| `caches` | `() -> CacheStorage raise CfError` |
-| `crypto` | `() -> Crypto raise CfError` |
-| `tracing` | `() -> Tracing raise CfError` |
-| `env` / `exports` | `() -> JsValue raise CfError` |
-| `wait_until` | `(async () -> Unit noraise) -> Unit raise CfError` |
-| `wait_until_promise` | `(JsPromise) -> Unit raise CfError` |
-| `with_env` / `with_env_async` | Scoped `JsValue` env binding for sync/async callbacks |
-| `with_exports` / `with_exports_async` | Scoped `JsValue` exports binding for sync/async callbacks |
-| `with_env_and_exports` / `with_env_and_exports_async` | Combined scoped env + exports |
-| `decode_sql_row` | `[T : @json.FromJson] (@json.Json) -> T raise @json.JsonDecodeError` |
+| `fetch` | Outbound HTTP request returning `Response` (raises `CfError`) |
+| `await_promise` | Await a `JsPromise` and return `JsValue` (raises `CfError`) |
+| `cache` / `caches` | Access `CacheContext` (purge API) or Web `CacheStorage` |
+| `crypto` | Access the Web `Crypto` singleton |
+| `tracing` | Access the Workers `Tracing` singleton |
+| `env` / `exports` | Read the current scoped `JsValue` env or exports |
+| `wait_until` | Schedule background work on the active `ExecutionContext` |
+| `wait_until_promise` | Register a raw `JsPromise` with `waitUntil` |
+| `with_env` / `with_env_async` | Run a sync or async callback with a scoped `env` |
+| `with_exports` / `with_exports_async` | Run a sync or async callback with a scoped `exports` |
+| `with_env_and_exports` | Scope both `env` and `exports` (also `_async`) |
+| `decode_sql_row` | Decode a JSON row into `T : @json.FromJson` |
+| `sql_value_to_js` | Convert `SqlValue` to JS (enforces safe integer range) |
 | `json_to_js` / `js_to_json` | Convert between `@json.Json` and `JsValue` |
-| `sql_value_to_js` | `(SqlValue) -> JsValue raise CfError` (enforces `±(2^53 - 1)` safe integer range) |
-| `headers_init_to_js` / `string_map_to_js` / `js_to_string_map` | Header and string-map JS conversions |
-| `js_from_*` / `js_as_*` / `js_to_*` | Primitive conversions (`bool`, `int`, `int64`, `double`, `string`, `bytes`, `double_array`, `object_*`, `array_from_values`, `null`, `undefined`, `is_nullish`) |
+| `headers_init_to_js` | Convert `Array[(String, String)]` headers to a JS object |
+| `string_map_to_js` / `js_to_string_map` | Convert between `Map[String, String]` and JS objects |
+
+**`JsValue` conversion helpers:**
+
+- **From MoonBit:** `js_from_bool`, `js_from_int`, `js_from_int64`, `js_from_double`, `js_from_string`, `js_from_bytes`
+- **To MoonBit:** `js_as_bool`, `js_as_int`, `js_as_double`, `js_as_string`, `js_as_bytes`, `js_to_int64`, `js_to_double_array`
+- **Objects & arrays:** `js_object_new`, `js_object_get`, `js_object_set`, `js_array_from_values`
+- **Nullish values:** `js_null`, `js_undefined`, `js_is_nullish`
 
 ### Core error, SQL, and value types
 
-| Type | Kind | Key variants / methods |
+| Type | Kind | Purpose & key methods |
 | :--- | :--- | :--- |
-| `CfError` | `pub(all) suberror` | `CfError(String, name~, stack~, retryable~, overloaded~, cause~, raw~)`; `new`, `from_message`, `from_js`, `message`, `name`, `stack`, `is_retryable`, `is_overloaded`, `cause`, `raw`, `to_js_error`, `to_string` |
-| `SqlQuery` | abstract | `new`, `write_string`, `write_string_interpolation` (`<+`), `write_raw`, `write_in`, `append`, `sql`, `params`, `validate` |
-| `SqlValue` | `pub(all) enum` | `Null`, `Int(Int64)`, `Real(Double)`, `Text(String)`, `Blob(Bytes)`; `from_int`, `from_bool`, `from_json`, `to_json`, `is_null`, `as_int`, `as_real`, `as_text`, `as_blob` |
-| `StructuredValue` | `pub(all) enum` | `Null`, `Bool(Bool)`, `BigInt(@bigint.BigInt)`, `Number(Double)`, `String(String)`, `Bytes(Bytes)`, `Date(Int64)`, `Array`, `Object`, `Map`, `Set`; `from_js_value`, `to_js_value`, `from_json` |
+| `CfError` | `suberror` | Preserves JS error metadata (`name`, `stack`, `retryable`, `overloaded`, `cause`, `raw`). Methods: `new`, `from_message`, `from_js`, `message`, `is_retryable`, `is_overloaded`, `to_js_error`, `to_string` |
+| `SqlQuery` | abstract | Parameterized SQL builder using `<+`. Methods: `new`, `write_string`, `write_string_interpolation`, `write_raw`, `write_in`, `append`, `sql`, `params`, `validate` |
+| `SqlValue` | `enum` | `Null`, `Int(Int64)`, `Real(Double)`, `Text(String)`, `Blob(Bytes)`. Helpers: `from_int`, `from_bool`, `from_json`, `to_json`, `is_null`, `as_int`, `as_real`, `as_text`, `as_blob` |
+| `StructuredValue` | `enum` | Lossless structured-clone tree: `Null`, `Bool`, `BigInt`, `Number`, `String`, `Bytes`, `Date`, `Array`, `Object`, `Map`, `Set`. Helpers: `from_js_value`, `to_js_value`, `from_json` |
 
-### Traits re-exported by `@cf`
+### Traits
 
-| Trait | Required method | Implemented for (highlights) |
+| Trait | Purpose | Key implementations |
 | :--- | :--- | :--- |
-| `EnvLike` | `get_binding_js(Self, String) -> JsValue raise CfError` | `@cf_sys.JsValue`, `@workers.Env` |
-| `ToSqlValue` | `to_sql_value(Self) -> SqlValue` | `SqlValue`, `Bool`, `Int32`, `Int64`, `UInt32`, `Float`, `Double`, `String`, `StringView`, `Bytes`, `@json.Json`, `T?` |
-| `JsInput` | `to_js_input(Self) -> JsValue` | `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[V : ToJson]`, `Map[String, V : ToJson]`, `@json.Json` |
-| `HeadersInput` | `to_js_headers(Self) -> JsValue` | `Array[(String, String)]`, `Map[String, String]`, `@http.Headers` |
-| `SpanAttrValue` | `to_js_attr(Self) -> JsValue raise CfError` | `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : ToJson]`, `@json.Json` |
-| `SendEmailInput` | `to_js_email_input(Self) -> JsValue raise CfError` | `@json.Json` (plus generated message types) |
-| `AnalyticsDataInput` | analytics input conversion | Generated binding inputs |
-| `CryptoAlgorithm` | algorithm descriptor conversion | Web Crypto algorithm types |
-| `EmailMessageBody` | email body conversion | Email body types |
-| `R2ConditionalInput` | R2 conditional input conversion | `R2Conditional` |
-| `R2HttpMetadataInput` | R2 HTTP metadata conversion | `R2HTTPMetadata` |
+| `EnvLike` | Look up bindings via `get_binding_js` | `JsValue`, `@workers.Env` |
+| `ToSqlValue` | Bind values into `SqlQuery` | `SqlValue`, `Bool`, `Int32`, `Int64`, `UInt32`, `Float`, `Double`, `String`, `StringView`, `Bytes`, `@json.Json`, `T?` |
+| `JsInput` | Pass MoonBit values into raw JS slots | `JsValue`, `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[V : ToJson]`, `Map[String, V : ToJson]`, `@json.Json` |
+| `HeadersInput` | Pass headers into JS APIs | `JsValue`, `Headers`, `@http.Headers`, `Array[(String, String)]`, `Map[String, String]` |
+| `SpanAttrValue` | Typed OpenTelemetry span attributes | `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : ToJson]`, `@json.Json` |
+| `SendEmailInput` | Email payloads for `SendEmail` | `EmailMessage`, `@json.Json` |
+| `AnalyticsDataInput` | Analytics Engine data values | `JsValue`, `String`, `Bytes`, `T?` |
+| `CryptoAlgorithm` | `SubtleCrypto` algorithm descriptors | `JsValue`, `String`, `@json.Json`, `Map[String, V : ToJson]` |
+| `EmailMessageBody` | Body input for `EmailMessage` | `String`, `Bytes`, `ReadableStream` |
+| `R2ConditionalInput` | Conditional R2 read/write options | `R2Conditional`, `Headers`, `JsValue` |
+| `R2HttpMetadataInput` | R2 HTTP metadata options | `R2HTTPMetadata`, `Headers`, `JsValue` |
 
-### Key Cloudflare & Web types re-exported by `@cf`
+### Storage & data types
 
-| Category | Types |
+| Type(s) | Purpose |
 | :--- | :--- |
-| Storage & data | `KVNamespace`, `D1Database`, `D1DatabaseSession`, `D1PreparedStatement`, `D1Result`, `D1ExecResult`, `D1Meta`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `R2Objects`, `R2MultipartUpload`, `R2UploadedPart`, `R2Checksums`, `R2Conditional`, `R2HTTPMetadata`, `Hyperdrive`, `Cache`, `CacheContext`, `CacheStorage`, `Vectorize`, `VectorizeMatch`, `VectorizeMatches`, `VectorizeVector` |
-| Messaging & compute | `Queue`, `Pipeline`, `Workflow`, `WorkflowInstance`, `WorkflowBatchDeleteResult`, `InstanceStatus`, `InstanceStatusStatus`, `Fetcher`, `WorkerStub`, `WorkerLoader`, `Container`, `DispatchNamespace`, `K2Producer`, `RateLimit`, `RateLimitOutcome`, `ScriptVersion`, `WorkerVersionMetadata`, `RpcStub`, `RpcTarget` |
-| AI, media & platform | `Ai`, `AiGateway`, `AiSearchInstance`, `AiSearchNamespace`, `AutoRAG`, `AnalyticsEngineDataset`, `AnalyticsSQLBinding`, `Artifacts`, `BrowserRun`, `Flagship`, `HostedImagesBinding`, `ImagesBinding`, `MediaBinding`, `OidcTokenBinding`, `RealtimeKitBinding`, `SecretsStoreSecret`, `SendEmail`, `EmailMessage`, `ForwardableEmailMessage`, `StreamBinding`, `ToMarkdownService` |
-| Observability & tracing | `Tracing`, `Span`, `TracingSpanContext`, `TracingSpanLink`, `TracingSpanStatus`, `TracingSpanStatusCode`, `TraceItem`, `TraceLog`, `TraceException`, `TraceDiagnosticChannelEvent` |
-| Web & runtime | `Request`, `Response`, `RequestInit`, `ResponseInit`, `IncomingRequestCfProperties`, `RequestInitCfProperties`, `Headers`, `FormData`, `Blob`, `URL`, `URLSearchParams`, `ReadableStream`, `ReadableStreamDefaultReader`, `WritableStream`, `WritableStreamDefaultWriter`, `WebSocket`, `AbortSignal`, `Socket`, `Crypto`, `SubtleCrypto`, `CryptoKey`, `JsDate`, `JsPromise`, `JsValue` |
+| `KVNamespace` | Workers KV key-value store |
+| `D1Database` / `D1DatabaseSession` | D1 SQLite database and read-replication session |
+| `D1PreparedStatement` / `D1Result` | D1 prepared query and result set |
+| `D1ExecResult` / `D1Meta` | D1 batch exec summary and query metadata |
+| `R2Bucket` | R2 object storage bucket |
+| `R2Object` / `R2ObjectBody` | R2 object metadata and readable body |
+| `R2Objects` / `R2MultipartUpload` | Paginated R2 listing and multipart upload handle |
+| `R2UploadedPart` / `R2Checksums` | Uploaded part receipt and integrity checksums |
+| `R2Conditional` / `R2HTTPMetadata` | Conditional headers and HTTP metadata for R2 |
+| `Hyperdrive` | Pooled external Postgres/MySQL connection config |
+| `Cache` / `CacheStorage` | Web Cache API store and singleton |
+| `CacheContext` | Workers cache purge context |
+| `Vectorize` | Vector index binding |
+| `VectorizeMatch` / `VectorizeMatches` | Vector similarity query results |
+| `VectorizeVector` | Vector record with ID, values, and metadata |
+
+### Messaging, compute & RPC types
+
+| Type(s) | Purpose |
+| :--- | :--- |
+| `Queue` | Producer binding for Cloudflare Queues |
+| `Pipeline` | Producer binding for Basin Pipelines |
+| `Workflow` / `WorkflowInstance` | Trigger and inspect Cloudflare Workflows |
+| `WorkflowBatchDeleteResult` | Result from batch-deleting workflow instances |
+| `InstanceStatus` / `InstanceStatusStatus` | Workflow instance status payload and enum |
+| `Fetcher` / `WorkerStub` | Service binding fetcher and dynamic Worker stub |
+| `WorkerLoader` | Dynamic Worker loader binding |
+| `Container` | Cloudflare Containers handle |
+| `DispatchNamespace` | Workers for Platforms dispatch namespace |
+| `K2Producer` | K2 Streams producer binding |
+| `RateLimit` / `RateLimitOutcome` | Rate Limiting binding and decision |
+| `ScriptVersion` / `WorkerVersionMetadata` | Worker version and deployment metadata |
+| `RpcStub` / `RpcTarget` | Low-level Workers RPC stub and target |
+
+### AI, media & platform types
+
+| Type(s) | Purpose |
+| :--- | :--- |
+| `Ai` / `AiGateway` | Workers AI inference and AI Gateway |
+| `AiSearchNamespace` / `AiSearchInstance` | AI Search namespace and query instance |
+| `AutoRAG` | AutoRAG retrieval binding |
+| `AnalyticsEngineDataset` | Analytics Engine write binding |
+| `AnalyticsSQLBinding` | Analytics SQL query binding |
+| `Artifacts` | Artifacts repository binding |
+| `BrowserRun` | Browser Run headless browser binding |
+| `Flagship` | Flagship feature flag evaluation binding |
+| `ImagesBinding` / `HostedImagesBinding` | Cloudflare Images transform and hosted APIs |
+| `MediaBinding` | Media Transformations video binding |
+| `StreamBinding` | Cloudflare Stream video binding |
+| `OidcTokenBinding` | OIDC token minting binding |
+| `RealtimeKitBinding` | RealtimeKit meetings and participants |
+| `SecretsStoreSecret` | Secrets Store secret reader |
+| `SendEmail` | Outbound email sending binding |
+| `EmailMessage` / `ForwardableEmailMessage` | Outbound and inbound email message types |
+| `ToMarkdownService` | Markdown conversion service |
+
+### Observability & tracing types
+
+| Type(s) | Purpose |
+| :--- | :--- |
+| `Tracing` / `Span` | Active span creation and mutation |
+| `TracingSpanContext` / `TracingSpanLink` | Span identity context and links |
+| `TracingSpanStatus` / `TracingSpanStatusCode` | Span outcome status and enum |
+| `TraceItem` | Tail Worker invocation record |
+| `TraceLog` / `TraceException` | Captured console logs and exceptions |
+| `TraceDiagnosticChannelEvent` | Diagnostic channel event payload |
+
+### Web & runtime types
+
+| Type(s) | Purpose |
+| :--- | :--- |
+| `Request` / `RequestInit` | Fetch API request and init options |
+| `Response` / `ResponseInit` | Fetch API response and init options |
+| `IncomingRequestCfProperties` | Read-only Cloudflare edge request metadata |
+| `RequestInitCfProperties` | Outbound fetch Cloudflare edge options |
+| `Headers` | Web `Headers` collection |
+| `FormData` / `Blob` | Multipart form data and binary blob |
+| `URL` / `URLSearchParams` | URL parser and query parameters |
+| `ReadableStream` / `ReadableStreamDefaultReader` | Streaming read source and reader |
+| `WritableStream` / `WritableStreamDefaultWriter` | Streaming write sink and writer |
+| `WebSocket` | V8 WebSocket handle |
+| `AbortSignal` | Cancellation signal |
+| `Socket` | Low-level TCP socket |
+| `Crypto` / `SubtleCrypto` / `CryptoKey` | Web Crypto APIs |
+| `JsDate` / `JsPromise` / `JsValue` | Raw JS date, promise, and opaque value |
 
 ---
 
-## `@http` (`jmorrell/moonflare/http`)
+## `@http`
 
-### Top-level functions
-
-| Function | Signature |
-| :--- | :--- |
-| `fetch` | `async (&FetchInput, http_method? : Method, headers? : &ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : FetchRedirect) -> Response raise @cf_sys.CfError` |
-| `create_stream_pair` | `async () -> (@cf_sys.ReadableStream, StreamWriter) raise @cf_sys.CfError` |
-| `websocket_upgrade_response` | `(WebSocket, headers? : &ToHeaders) -> Response` |
-| `parse_cookies` | `(String) -> Map[String, String]` |
-| `percent_decode` | `(String) -> String` |
-
-### Types, enums, and traits
-
-| Symbol | Kind | Key fields / methods |
-| :--- | :--- | :--- |
-| `Method` | `pub(all) enum` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)`; `parse`, `to_string` |
-| `FetchRedirect` | `pub(all) enum` | `Follow`, `Error`, `Manual`; `to_string` |
-| `SameSite` | `pub(all) enum` | `Strict`, `Lax`, `None`; `to_string` |
-| `Url` | `pub struct` | Fields: `raw`, `scheme`, `host`, `pathname`, `search`; `parse`, `try_parse`, `query_get`, `query_get_all`, `query_entries`, `query_int`, `raw_url` |
-| `Request` | `pub struct` | Fields: `http_method`, `url`; `new`, `from_js`, `to_js_request`, `with_pathname`, `header`, `headers`, `headers_all`, `cookie`, `cookies`, `param`, `set_params`, `query`, `query_all`, `query_int`, `cf`, `text`, `bytes`, `json`, `json_as`, `form_data`, `body_stream`, `get_local`, `set_local`, `remove_local` |
-| `Response` | `pub struct` | Field: `status`; constructors: `new`, `text`, `bytes`, `json`, `json_str`, `json_value`, `html`, `html_raw`, `error`, `not_found`, `redirect`, `stream`, `sse`, `from_cf`, `from_js`, `from_stream_js`, `from_websocket_js`; readers/helpers: `ok`, `status`, `url`, `redirected`, `header`, `headers`, `headers_all`, `body`, `body_bytes`, `body_text`, `is_buffered`, `read_text`, `read_bytes`, `read_json`, `read_json_as`, `cancel`, `with_header`, `with_appended_header`, `with_cookie`, `with_cors`, `to_cf`, `to_js_response` |
-| `Headers` | abstract | `new`, `from(&ToHeaders)`, `get`, `get_all`, `set`, `append`, `delete`, `has`, `entries` (impls `ToHeaders`, `@cf_sys.HeadersInput`, `ToJson`, `FromJson`) |
-| `Html` / `HtmlRaw` | abstract / struct | `Html::new`, `write_string`, `write_escaped`, `write_string_interpolation` (`<+`), `raw`, `safe_url`, `to_string`, `to_response` |
-| `Cors` | `pub(all) struct` | `new`, `permissive`, `preflight`, `apply` |
-| `SetCookie` | `pub(all) struct` | `new`, `to_header_value`, `to_header_value_checked` |
-| `FormData` / `FormField` | struct / enum | `FormField::{Text(String), File(name~, content_type~, data~)}`; `entries`, `get`, `get_all`, `get_text`, `from_cf_sys` |
-| `SseWriter` | abstract | `send(data, event?, id?, retry?)`, `comment`, `close` |
-| `StreamWriter` | abstract | `write_text`, `write_bytes`, `close`, `abort` |
-| `TypedKey[T]` | abstract | `new(String)`, `name` |
-| `WebSocket` | abstract | `from_js`, `raw`, `accept`, `close`, `send_text`, `send_bytes`, `serialize_attachment*`, `deserialize_attachment*` (`json`, `value`, `js`, `structured`) |
-| `WebSocketMessage` | `pub(all) enum` | `Text(String)`, `Binary(Bytes)` |
-| `WebSocketPair` | `pub struct` | `new() -> (WebSocket, WebSocket) raise @cf_sys.CfError` |
-| `FetchInput` | `pub(open) trait` | `to_fetch_js(Self) -> @cf_sys.JsValue raise @cf_sys.CfError` (impl for `String`, `Url`, `Request`) |
-| `ToHeaders` | `pub(open) trait` | `to_header_pairs(Self) -> Array[(String, String)]` (impl for `Headers`, `@cf_sys.Headers`, `Array[(String, String)]`, `Map[String, String]`) |
-| `ToHtml` | `pub(open) trait` | `write_html(Self, Html) -> Unit` (impl for `Html`, `HtmlRaw`, `Bool`, `Int32`, `Int64`, `Double`, `String`, `StringView`, `T?`, `Array[T]`) |
+```moonbit
+import {
+  "jmorrell/moonflare/http",
+}
+```
 
 Type alias: `pub using @cf_sys {type ReadableStream}`.
 
+### Top-level functions
+
+| Function | Purpose |
+| :--- | :--- |
+| `fetch` | Outbound fetch taking `&FetchInput` (optional `http_method`, `headers`, `body`, `cf`, `timeout_ms`, `redirect`) |
+| `create_stream_pair` | Create a `(ReadableStream, StreamWriter)` pair |
+| `websocket_upgrade_response` | Build a `101` WebSocket upgrade `Response` |
+| `parse_cookies` | Parse a `Cookie` header into `Map[String, String]` |
+| `percent_decode` | Percent-decode a URL component string |
+
+### Request & URL types
+
+| Type | Kind | Key fields & methods |
+| :--- | :--- | :--- |
+| `Request` | `struct` | Fields: `http_method`, `url`. Accessors: `header`, `headers`, `headers_all`, `cookie`, `cookies`, `param`, `query`, `query_all`, `query_int`, `cf`. Bodies: `text`, `bytes`, `json`, `json_as`, `form_data`, `body_stream`. Locals: `get_local`, `set_local`, `remove_local`. Helpers: `new`, `from_js`, `to_js_request`, `with_pathname`, `set_params` |
+| `Url` | `struct` | Fields: `raw`, `scheme`, `host`, `pathname`, `search`. Methods: `parse`, `try_parse`, `query_get`, `query_get_all`, `query_entries`, `query_int`, `raw_url` |
+| `Method` | `enum` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)` (`parse`, `to_string`) |
+| `FetchRedirect` | `enum` | `Follow`, `Error`, `Manual` (`to_string`) |
+| `Headers` | abstract | `new`, `from(&ToHeaders)`, `get`, `get_all`, `set`, `append`, `delete`, `has`, `entries` |
+| `FormData` | `struct` | `from_cf_sys`, `entries`, `get`, `get_all`, `get_text` |
+| `FormField` | `enum` | `Text(String)`, `File(name~, content_type~, data~)` |
+| `TypedKey[T]` | abstract | Type-safe request-local key (`new(String)`, `name`) |
+
+### Response, HTML & helper types
+
+| Type | Kind | Key fields & methods |
+| :--- | :--- | :--- |
+| `Response` | `struct` | Field: `status`. Constructors: `new`, `text`, `bytes`, `json`, `json_str`, `json_value`, `html`, `html_raw`, `error`, `not_found`, `redirect`, `stream`, `sse`, `from_cf`, `from_js`, `from_stream_js`, `from_websocket_js`. Readers: `ok`, `status`, `url`, `redirected`, `header`, `headers`, `headers_all`, `body`, `body_bytes`, `body_text`, `is_buffered`, `read_text`, `read_bytes`, `read_json`, `read_json_as`, `cancel`. Modifiers: `with_header`, `with_appended_header`, `with_cookie`, `with_cors`, `to_cf`, `to_js_response` |
+| `Html` | abstract | Auto-escaping `<+` builder: `new`, `write_string`, `write_escaped`, `write_string_interpolation`, `raw`, `safe_url`, `to_string`, `to_response` |
+| `HtmlRaw` | `struct` | Pre-escaped HTML wrapper passed through `ToHtml` |
+| `Cors` | `struct` | `new`, `permissive`, `preflight`, `apply` |
+| `SetCookie` | `struct` | `new`, `to_header_value`, `to_header_value_checked` |
+| `SameSite` | `enum` | `Strict`, `Lax`, `None` (`to_string`) |
+
+### Streaming & WebSocket types
+
+| Type | Kind | Key methods |
+| :--- | :--- | :--- |
+| `SseWriter` | abstract | `send(data, event?, id?, retry?)`, `comment`, `close` |
+| `StreamWriter` | abstract | `write_text`, `write_bytes`, `close`, `abort` |
+| `WebSocket` | abstract | `from_js`, `raw`, `accept`, `close`, `send_text`, `send_bytes`, `serialize_attachment*`, `deserialize_attachment*` (`json`, `value`, `js`, `structured`) |
+| `WebSocketMessage` | `enum` | `Text(String)`, `Binary(Bytes)` |
+| `WebSocketPair` | `struct` | `new() -> (WebSocket, WebSocket) raise @cf_sys.CfError` |
+
+### Traits
+
+| Trait | Required method | Implemented for |
+| :--- | :--- | :--- |
+| `FetchInput` | `to_fetch_js` | `String`, `Url`, `Request` |
+| `ToHeaders` | `to_header_pairs` | `Headers`, `@cf_sys.Headers`, `Array[(String, String)]`, `Map[String, String]` |
+| `ToHtml` | `write_html` | `Html`, `HtmlRaw`, `Bool`, `Int32`, `Int64`, `Double`, `String`, `StringView`, `T?`, `Array[T]` |
+
 ---
 
-## `@workers` (`jmorrell/moonflare/workers`)
+## `@workers`
+
+```moonbit
+import {
+  "jmorrell/moonflare/workers",
+}
+```
+
+Re-exports from `@cf_sys`: `CacheContext`, `CfError`, `JsValue`, `Span`, `SqlQuery`, `SqlValue`, `StructuredValue`, `Tracing`, and trait `ToSqlValue`.
 
 ### Top-level functions
 
-| Category | Functions |
-| :--- | :--- |
-| Bindings & env | `assets(Env, binding?)`, `service(Env, String)`, `durable_object(Env, String)`, `env()`, `exports()`, `with_env*`, `with_exports*`, `with_env_and_exports*` |
-| Handler registration | `on_fetch`, `on_scheduled`, `on_queue`, `on_tail`, `on_email`, `on_service_fetch`, `on_service_rpc`, `on_workflow_run`, `on_pipeline_transform`, `on_durable_object_fetch`, `on_durable_object_fetch_with_env`, `on_durable_object_alarm`, `on_durable_object_alarm_with_env`, `on_durable_object_rpc`, `on_durable_object_ws_message`, `on_durable_object_ws_close`, `on_durable_object_ws_error` |
-| Runtime & utilities | `cache()`, `tracing()`, `connect_tcp(host, port, secure_transport?, allow_half_open?)`, `wait_until`, `wait_until_promise`, `spawn_background`, `run_async`, `run_js_promise`, `now_ms()`, `sleep_ms(Int32)` |
-| Logging & codecs | `log_info`, `log_warn`, `log_error`, `encode_utf8`, `decode_utf8_lossy`, `parse_int`, `parse_json`, `stringify_json` |
+**Bindings & scoped env:**
+
+- `assets(Env, binding?)`, `service(Env, String)`, `durable_object(Env, String)`
+- `env()`, `exports()`
+- `with_env`, `with_env_async`, `with_exports`, `with_exports_async`, `with_env_and_exports`, `with_env_and_exports_async`
+
+**Handler registration:**
+
+- Worker events: `on_fetch`, `on_scheduled`, `on_queue`, `on_tail`, `on_email`
+- Services, Workflows & Pipelines: `on_service_fetch`, `on_service_rpc`, `on_workflow_run`, `on_pipeline_transform`
+- Durable Objects: `on_durable_object_fetch`, `on_durable_object_fetch_with_env`, `on_durable_object_alarm`, `on_durable_object_alarm_with_env`, `on_durable_object_rpc`
+- Durable Object WebSockets: `on_durable_object_ws_message`, `on_durable_object_ws_close`, `on_durable_object_ws_error`
+
+**Runtime, logging & codecs:**
+
+- Runtime: `cache()`, `tracing()`, `connect_tcp(host, port, secure_transport?, allow_half_open?)`
+- Async & timers: `wait_until`, `wait_until_promise`, `spawn_background`, `run_async`, `run_js_promise`, `now_ms()`, `sleep_ms(Int32)`
+- Logging: `log_info`, `log_warn`, `log_error`
+- Codecs: `encode_utf8`, `decode_utf8_lossy`, `parse_int`, `parse_json`, `stringify_json`
 
 ### Errors and traits
 
-| Symbol | Kind | Notes |
+| Symbol | Kind | Purpose |
 | :--- | :--- | :--- |
-| `NonRetryableError` | `pub(all) suberror` | `NonRetryableError(String)`; `message`, `to_string` — throws native `cloudflare:workflows` `NonRetryableError` |
-| `DurableObject` | `pub(open) trait` | Optional default hooks: `fetch`, `alarm`, `web_socket_message`, `web_socket_close`, `web_socket_error`, `configure(DurableObjectConfig)` |
-| `FromEnv` | `pub(open) trait` | `from_env(Env) -> Self` (implemented by `Env` and generated `AppEnv`) |
-| `WorkerEntrypoint` | `pub(open) trait` | Marker trait for RPC / fetch service entrypoints |
-| `WorkflowEntrypoint` | `pub(open) trait` | Marker trait for Cloudflare Workflows |
-| `PipelineTransformationEntrypoint` | `pub(open) trait` | Required method: `async fn run(Self, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]` |
+| `NonRetryableError` | `suberror` | Stops Workflow retries using native `cloudflare:workflows` `NonRetryableError` (`message`, `to_string`) |
+| `FromEnv` | `trait` | Required: `from_env(Env) -> Self` (implemented by `Env` and generated `AppEnv`) |
+| `DurableObject` | `trait` | Optional hooks: `fetch`, `alarm`, `web_socket_message`, `web_socket_close`, `web_socket_error`, `configure(DurableObjectConfig)` |
+| `WorkerEntrypoint` | `trait` | Marker trait for RPC / fetch service entrypoints |
+| `WorkflowEntrypoint` | `trait` | Marker trait for Cloudflare Workflows |
+| `PipelineTransformationEntrypoint` | `trait` | Required: `async fn run(Self, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]` |
 
-### Types and enums
+### Runtime & environment types
 
-| Symbol | Key fields / methods |
+| Type | Key fields & methods |
 | :--- | :--- |
-| `Env` | `new`, `from_js`, `raw_js`, `js_binding`, `var_opt`, `var_required`, `var_json` (impls `@cf_sys.EnvLike`, `FromEnv`) |
+| `Env` | `new`, `from_js`, `raw_js`, `js_binding`, `var_opt`, `var_required`, `var_json` |
 | `ExecutionContext` | `new`, `from_js`, `raw_js`, `wait_until`, `pass_through_on_exception`, `props`, `props_as` |
+| `ServiceFetcher` | Field: `binding`. Methods: `from_exports`, `raw_fetcher`, `fetch`, `rpc`, `rpc_js`, `rpc_structured` |
+| `TcpSocket` | `read`, `write`, `close` |
+| `SecureTransport` | `Off`, `On`, `StartTls` |
+
+### Durable Object types
+
+| Type | Key fields & methods |
+| :--- | :--- |
 | `DurableObjectConfig` | `new`, `retryable(f)`, `retryable_fetch`, `retryable_alarm` |
-| `DurableObjectContext` | Fields: `class_name`, `do_id`, `do_name`, `storage`; `from_js_state`, `wait_until`, `block_concurrency_while`, `get_or_init`, `accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response` |
-| `DurableObjectNamespace` | Field: `binding`; `from_exports`, `get_by_id`, `get_by_name`, `new_unique_id` |
-| `DurableObjectStub` | Fields: `binding`, `name`, `id`, `location_hint`; `fetch`, `rpc`, `rpc_js`, `rpc_structured` |
-| `DurableObjectStorage` | Fields: `do_id`, `sql`, `kv`; `get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `list`, `get_alarm`, `set_alarm`, `delete_alarm`, `transaction_sync` |
-| `SyncKvStorage` | Field: `do_id`; sync `get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `list` |
-| `SqlStorage` | Field: `do_id`; `database_size`, `exec`, `exec_raw`, `exec_params`, `exec_query`, `exec_query_raw` |
-| `SqlStorageResult` / `SqlStorageRawResult` | `rows`, `column_names`, `rows_read`, `rows_written`; `one`, `one_as`, `rows_as`, `to_array`, `rows_json` |
-| `ServiceFetcher` | Field: `binding`; `from_exports`, `raw_fetcher`, `fetch`, `rpc`, `rpc_js`, `rpc_structured` |
-| `MessageBatch` / `QueueMessage` | `ack`, `ack_all`, `retry`, `retry_all`; `body`, `body_as`, `body_bytes`, `body_js`, `body_structured` |
+| `DurableObjectContext` | Fields: `class_name`, `do_id`, `do_name`, `storage`. Methods: `from_js_state`, `wait_until`, `block_concurrency_while`, `get_or_init`, `accept_websocket`, `get_websockets`, `get_tags`, `set_websocket_auto_response` |
+| `DurableObjectNamespace` | Field: `binding`. Methods: `from_exports`, `get_by_id`, `get_by_name`, `new_unique_id` |
+| `DurableObjectStub` | Fields: `binding`, `name`, `id`, `location_hint`. Methods: `fetch`, `rpc`, `rpc_js`, `rpc_structured` |
+| `DurableObjectStorage` | Fields: `do_id`, `sql`, `kv`. Async KV: `get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `list`. Alarms & tx: `get_alarm`, `set_alarm`, `delete_alarm`, `transaction_sync` |
+| `SyncKvStorage` | Field: `do_id`. Sync KV: `get`, `get_as`, `get_bytes`, `get_structured`, `put`, `put_value`, `put_bytes`, `put_structured`, `delete`, `list` |
+| `SqlStorage` | Field: `do_id`. Methods: `database_size`, `exec`, `exec_raw`, `exec_params`, `exec_query`, `exec_query_raw` |
+| `SqlStorageResult` | Fields: `rows`, `column_names`, `rows_read`, `rows_written`. Helpers: `one`, `one_as`, `rows_as`, `to_array` |
+| `SqlStorageRawResult` | Fields: `rows`, `column_names`, `rows_read`, `rows_written`. Helpers: `one`, `rows_json`, `to_array` |
+
+### Event, Queue, Email & Workflow types
+
+| Type | Key fields & methods |
+| :--- | :--- |
+| `MessageBatch` | `queue_name`, `messages`; `ack`, `ack_all`, `retry`, `retry_all` |
+| `QueueMessage` | `id`, `timestamp_ms`, `attempts`, `body`, `body_bytes`, `raw_body`; `body_as`, `body_js`, `body_structured` |
 | `ScheduledEvent` | `cron`, `scheduled_time_ms` |
 | `EmailMessage` | `from`, `to`, `headers`, `raw_size`; `header`, `raw_bytes`, `raw_stream`, `forward`, `reply`, `set_reject`, `as_cf` |
 | `TailEvent` | `script_name`, `outcome`, `event_timestamp`, `logs`, `exceptions`, `raw`; `as_trace_item` |
 | `PipelineBatchMetadata` | `pipeline_id`, `pipeline_name` |
-| `TcpSocket` / `SecureTransport` | `read`, `write`, `close`; `SecureTransport::{Off, On, StartTls}` |
-| `WorkflowEvent` / `WorkflowStep` / `WorkflowStepConfig` / `WorkflowStepContext` / `WorkflowStepEvent` / `RetryBackoff` | `payload_as`, `payload_js`, `payload_structured`; `do_step`, `do_step_as`, `do_step_js`, `do_step_structured`, `sleep`, `sleep_until`, `wait_for_event`; `RetryBackoff::{Constant, Linear, Exponential}` |
-
-Re-exported from `@cf_sys`: `CacheContext`, `CfError`, `JsValue`, `Span`, `SqlQuery`, `SqlValue`, `StructuredValue`, `Tracing`, and trait `ToSqlValue`.
-
----
-
-## `@router` (`jmorrell/moonflare/router`)
-
-- `pub fn new() -> Router[@workers.Env]`
-- `pub(all) struct Context[E] { req : @http.Request, env : E, ctx : @workers.ExecutionContext }` with `Context::new`.
-- `Router[E]` methods:
-  - Constructors & registration: `new`, `register`, `register_with`
-  - HTTP verbs: `get`, `post`, `put`, `patch`, `delete`, `options`, `all`, `route(@http.Method, path, handler)`
-  - Composition & middleware: `mount(prefix, subrouter)`, `use_middleware`, `use_cors(@http.Cors)`
-  - Dispatch & error handling: `handle`, `handle_context`, `not_found`, `on_error`
+| `WorkflowEvent` | `payload`, `raw_payload`, `timestamp`, `instance_id`, `workflow_name`; `payload_as`, `payload_js`, `payload_structured` |
+| `WorkflowStep` | `do_step`, `do_step_as`, `do_step_js`, `do_step_structured`, `sleep`, `sleep_until`, `wait_for_event` |
+| `WorkflowStepConfig` | `retries_limit`, `retries_delay`, `retries_backoff`, `timeout` (`new`) |
+| `WorkflowStepContext` | `step_name`, `step_count`, `attempt` |
+| `WorkflowStepEvent` | `payload`, `raw_payload`, `timestamp`, `event_type`; `payload_as`, `payload_js`, `payload_structured` |
+| `RetryBackoff` | `Constant`, `Linear`, `Exponential` |
 
 ---
 
-## `@testing` (`jmorrell/moonflare/testing`)
+## `@router`
 
-- Request builders:
-  - `test_request(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Request`
-  - `test_json_request(String, @json.Json, http_method? : String, headers? : &@http.ToHeaders) -> @http.Request`
-- `TestEnv` methods:
-  - Lifecycle: `new`, `run`, `run_async`, `dispatch_request`
-  - Env & mocks: `with_var`, `with_fetch_mock`, `with_do_storage`, `with_sql_rows`, `with_sql_handler`
-  - Durable Object helpers: `do_context`, `do_storage_get`, `do_storage_put`, `do_storage_delete`, `do_storage_list`, `do_storage_delete_all`, `do_alarm_get`, `do_alarm_set`, `do_alarm_delete`, `sql_exec`
+```moonbit
+import {
+  "jmorrell/moonflare/router",
+}
+```
+
+- **`new()`**: returns a `Router[@workers.Env]`.
+- **`Context[E]`**: `{ req : @http.Request, env : E, ctx : @workers.ExecutionContext }` with `Context::new`.
+
+**`Router[E]` methods:**
+
+- **Setup & registration:** `new`, `register`, `register_with`
+- **HTTP verbs:** `get`, `post`, `put`, `patch`, `delete`, `options`, `all`, `route(@http.Method, path, handler)`
+- **Composition:** `mount(prefix, subrouter)`, `use_middleware`, `use_cors(@http.Cors)`
+- **Dispatch & errors:** `handle`, `handle_context`, `not_found`, `on_error`
 
 ---
 
-## Generated code (`src/moonflare.generated.mbt`)
+## `@testing`
 
-When `cloudflare.config.ts` is present, `moonflare/vite` generates:
+```moonbit
+import {
+  "jmorrell/moonflare/testing",
+}
+```
+
+### `TestEnv` & request builders
+
+- `test_request(url, http_method?, headers?, body?)` — build a `@http.Request`
+- `test_json_request(url, json, http_method?, headers?)` — build a JSON `@http.Request`
+
+**`TestEnv` methods:**
+
+- **Lifecycle:** `new`, `run`, `run_async`, `dispatch_request`
+- **Env & mocks:** `with_var`, `with_fetch_mock`, `with_do_storage`, `with_sql_rows`, `with_sql_handler`
+- **DO storage & alarms:** `do_context`, `do_storage_get`, `do_storage_put`, `do_storage_delete`, `do_storage_list`, `do_storage_delete_all`, `do_alarm_get`, `do_alarm_set`, `do_alarm_delete`, `sql_exec`
+
+---
+
+## Generated types (`src/moonflare.generated.mbt`)
+
+When `cloudflare.config.ts` is present, `moonflare/vite` generates typed wrappers for your Worker:
 
 | Generated type | Purpose |
 | :--- | :--- |
-| `AppEnv` | Wraps `@workers.Env` (`from`, `env`, `impl @workers.FromEnv`) with one typed accessor method per binding/var in `cloudflare.config.ts` (e.g. `KV` → `env.kv()`). |
-| `AppExports` | Wraps `@workers.ExecutionContext` (`from(ctx)`) with typed accessors for local Durable Object namespaces and `WorkerEntrypoint` exports on `ctx.exports`. |
-| `<Name>Namespace` / `<Name>Stub` | Typed Durable Object namespace (`get_by_name`, `get_by_id`, `new_unique_id`) and stub (`fetch` + typed RPC methods discovered from `.mbti` / `.mbt`). |
-| `<Name>Client` | Typed `WorkerEntrypoint` service binding client emitted when a local service binding matches a discovered entrypoint struct. |
+| `AppEnv` | Wraps `@workers.Env` (`from`, `env`, `impl @workers.FromEnv`) with one typed accessor per binding and var in `cloudflare.config.ts` |
+| `AppExports` | Wraps `@workers.ExecutionContext` (`from(ctx)`) for local Durable Object namespaces and `WorkerEntrypoint` exports on `ctx.exports` |
+| `<Name>Namespace` | Typed Durable Object namespace (`get_by_name`, `get_by_id`, `new_unique_id`) |
+| `<Name>Stub` | Typed Durable Object stub (`fetch` plus discovered RPC methods) |
+| `<Name>Client` | Typed `WorkerEntrypoint` client for local service bindings |
 
 ---
 
@@ -225,24 +395,24 @@ export default {
 };
 ```
 
-| Option | Default | Values / Behavior |
+| Option | Default | Behavior |
 | :--- | :--- | :--- |
-| `release` | `true` | Compiles MoonBit in release mode (`false` for debug builds). |
-| `minify` | `true` | Enables SSR build minification during `vite build`. |
-| `sourcemap` | `true` | Chains `.mbt -> .js -> Worker .js.map` sourcemaps during `vite build` (unless overridden in Vite config). |
-| `lint` | `"default"` | `"default"` (rule severities below), `"warn"` (downgrade errors to warnings), `"error"` (upgrade warnings to errors), or `"off"`. |
+| `release` | `true` | Compile MoonBit in release mode (`false` for debug builds) |
+| `minify` | `true` | Enable SSR build minification during `vite build` |
+| `sourcemap` | `true` | Chain `.mbt -> .js -> Worker .js.map` sourcemaps during `vite build` |
+| `lint` | `"default"` | `"default"`, `"warn"` (downgrade errors), `"error"` (upgrade warnings), or `"off"` |
 
 ### Build-time lint rules
 
-| Rule ID | Default | Checks |
+| Rule ID | Default | What it catches |
 | :--- | :--- | :--- |
-| `sql-quote-interpolation` | `error` | `\{...}` inside SQL single quotes within `<+` templates (breaks parameterization). |
-| `unknown-binding` | `error` | String-literal binding/var lookups absent from `cloudflare.config.ts`. |
-| `no-unwrap-panic` | `warn` | `.unwrap()` and `panic()` calls that bypass MoonBit `catch` and `@router.on_error`. |
-| `router-in-fetch` | `warn` | `@router.Router::new()` / `@router.new()` constructed inside `fetch` instead of hoisted. |
-| `unsafe-html-href` | `warn` | `href="\{...}"` or `src="\{...}"` interpolations without `@http.Html::safe_url(...)`. |
+| `sql-quote-interpolation` | `error` | `\{...}` inside SQL single quotes in `<+` templates |
+| `unknown-binding` | `error` | String-literal binding or var names missing from `cloudflare.config.ts` |
+| `no-unwrap-panic` | `warn` | `.unwrap()` and `panic()` calls that bypass `catch` and `@router.on_error` |
+| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` constructed inside `fetch` |
+| `unsafe-html-href` | `warn` | `href="\{...}"` or `src="\{...}"` without `@http.Html::safe_url(...)` |
 
-Suppress individual lines or the immediately following line with:
+Suppress a line or the immediately following line with:
 
 ```moonbit
 // moonflare-lint-ignore
@@ -257,17 +427,17 @@ Suppress individual lines or the immediately following line with:
 npm create moonflare [project-dir] [options]
 ```
 
-| Flag | Description |
+| Flag | Purpose |
 | :--- | :--- |
-| `-t, --template <name>` | Template to scaffold: `starter` (default), `router`, or `durable-object`. |
-| `--name <pkg>` | Package / Worker name (default: derived from directory). |
-| `--no-install` | Skip running `npm install`. |
-| `-y, --yes` | Accept defaults without prompting. |
-| `-f, --force` | Allow scaffolding into a non-empty directory. |
-| `-h, --help` | Show CLI usage and exit. |
+| `-t, --template <name>` | Choose `starter` (default), `router`, or `durable-object` |
+| `--name <pkg>` | Set the package / Worker name (default: directory name) |
+| `--no-install` | Skip running `npm install` |
+| `-y, --yes` | Accept defaults without prompting |
+| `-f, --force` | Allow scaffolding into a non-empty directory |
+| `-h, --help` | Show CLI usage and exit |
 
 | Template | What it includes |
 | :--- | :--- |
-| `starter` | Minimal typed Worker using `AppEnv`, `@http.Html <+`, and `@http.Response::json`. |
-| `router` | API Worker with a hoisted `@router.Router[AppEnv]`, CORS, `#derive(FromJson)` + `req.json_as()`, and `@http.Html <+`. |
-| `durable-object` | SQLite Durable Object Worker using `AppEnv` (`FromEnv`), `SqlQuery <+`, `AppExports`, and `DurableObject::configure(cfg)` with `cfg.retryable(...)`. |
+| `starter` | Minimal typed Worker with `AppEnv`, `@http.Html <+`, and `@http.Response::json` |
+| `router` | API Worker with hoisted `@router.Router[AppEnv]`, CORS, and `req.json_as()` |
+| `durable-object` | SQLite Durable Object with `AppEnv`, `SqlQuery <+`, `AppExports`, and `cfg.retryable(...)` |

@@ -165,7 +165,9 @@ When `@http.Response` comes from `@http.fetch`, `DurableObjectStub::fetch`, or `
 
 ## Auto-Escaping HTML (`@http.Html <+`)
 
-`@http.Html` uses MoonBit 1.0's `<+` string-builder syntax so untrusted data is HTML-escaped (`&`, `<`, `>`, `"`, `'`) automatically through the `@http.ToHtml` trait (`String`, `StringView`, `Int`, `Int64`, `Double`, `Bool`, `Option[T]`, `Array[T]`, `Html`, and `HtmlRaw`):
+`@http.Html` uses MoonBit 1.0's `<+` string-builder syntax to HTML-escape untrusted values (`&`, `<`, `>`, `"`, `'`) automatically through `@http.ToHtml`.
+
+Supported types: `String`, `StringView`, `Int`, `Int64`, `Double`, `Bool`, `Option[T]`, `Array[T]`, `Html`, and `HtmlRaw`.
 
 ```moonbit
 pub fn render_article_card(
@@ -281,7 +283,11 @@ Inside a router, `Router::use_cors(cors)` runs preflight and response-header log
 
 Cloudflare Workers has no built-in router. For a few routes, match on `req.http_method` and `req.url.pathname`. Use `@router.Router` when you need path parameters, middleware, sub-router mounting, or custom error handling.
 
-Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, call `@router.Router::new()` and annotate `env : AppEnv` on the first handler in the chain (no cast needed); for raw `@workers.Env`, call `@router.new()`. Omit `async` on synchronous route handlers to avoid warning `E0067`, and omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`Router::handle` is `noraise`).
+Router is generic over your environment type (`@router.Router[E]`).
+
+- With generated `AppEnv`, call `@router.Router::new()` and annotate `env : AppEnv` on the first handler in the chain.
+- With raw `@workers.Env`, call `@router.new()`.
+- Omit `async` on synchronous route handlers to avoid warning `E0067`, and omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`Router::handle` is `noraise`).
 
 ```moonbit
 let app : @router.Router[AppEnv] = @router.Router::new()

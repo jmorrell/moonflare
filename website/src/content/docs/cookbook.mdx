@@ -5,7 +5,7 @@ description: Compile-checked, real-world Moonflare recipes — routing & TypedKe
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-Every snippet on this page is extracted verbatim from the compile-checked MoonBit package [`examples/cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/cookbook), verified by `moon check --deny-warn --target js`, `moon test --target js --deny-warn`, and Moonflare's build-time static lint checks.
+Every snippet on this page comes verbatim from [`examples/cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/cookbook) and is compile-checked against Moonflare's current API.
 
 The recipes share a generic **Bookmarks & Notes API** built on Cloudflare Workers: a hoisted `@router.Router[AppEnv]` with typed auth locals and custom `FromJson` validation, server-rendered HTML with `@http.Html <+`, per-user SQLite Durable Objects (`UserVault`), D1 + R2 + KV + Cache, Queues, OpenTelemetry tracing cascades, Cloudflare Workflows (`EnrichBookmarkWorkflow`), Workers AI + Vectorize, `WorkerEntrypoint` services (`ImageResizer`, `SessionCache`), and lazy inbound email handlers.
 

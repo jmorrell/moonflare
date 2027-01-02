@@ -1,101 +1,94 @@
 ---
 title: How Moonflare Works
-description: Architecture overview of Moonflare's 3-layer design — auto-generated cf_sys bindings, idiomatic MoonBit packages, and the Vite .mbti codegen and lint pipeline.
+description: A quick overview of Moonflare's three parts — generated Cloudflare bindings, idiomatic MoonBit packages, and the Vite build plugin.
 ---
 
-Moonflare compiles MoonBit to JavaScript for Cloudflare Workers, calling V8's Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, and platform bindings) directly.
+Moonflare compiles MoonBit to JavaScript for Cloudflare Workers, calling V8's Web and Workers APIs directly without a heavy runtime wrapper. Your Worker code talks straight to `Request`, `Response`, streams, and platform bindings.
 
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│  Your Worker (src/*.mbt + cloudflare.config.ts)                      │
-│  Handlers, Durable Objects, Entrypoints, Workflows, Pipelines        │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-        ┌───────────────────────┴────────────────────────┐
-        ▼                                                ▼
-┌──────────────────────────────┐        ┌──────────────────────────────┐
-│ Layer 2: Idiomatic MoonBit   │        │ Layer 3: Build & Codegen     │
-│ @cf  @http  @workers         │        │ moonflare/vite + cf CLI      │
-│ @router  @testing            │        │ .mbti scan -> AppEnv/Exports │
-│ SqlQuery <+, Html <+, Typed  │        │ 5 static lints + sourcemaps  │
-└──────────────┬───────────────┘        └──────────────┬───────────────┘
-               │                                       │
-               ▼                                       ▼
-┌──────────────────────────────┐        ┌──────────────────────────────┐
-│ Layer 1: jmorrell/cf_sys     │        │ @cloudflare/vite-plugin      │
-│ Auto-generated V8 JS FFI     │───────►│ workerd / Cloudflare Edge    │
-│ from @cloudflare/workers-    │        │ (direct V8 JS FFI)           │
-│ types + @cloudflare/config   │        └──────────────────────────────┘
-└──────────────────────────────┘
-```
+Everything fits together in three layers:
 
-## Layer 1: Auto-generated FFI (`jmorrell/cf_sys`)
+1. **Generated Cloudflare bindings** (`@cf_sys` / `@cf`)
+2. **Idiomatic MoonBit packages** (`@http`, `@workers`, `@router`, `@testing`)
+3. **Vite build plugin** (`moonflare/vite`)
 
-`@cf_sys` (`jmorrell/cf_sys`) is the standalone low-level JavaScript FFI package generated directly from Cloudflare's `@cloudflare/workers-types` and `@cloudflare/config` definitions. In Worker code you normally use it through `@cf` (`jmorrell/moonflare/cf`), which re-exports its public surface.
+## 1. Generated Cloudflare bindings (`@cf_sys` / `@cf`)
 
-Verified generator counts:
+Low-level bindings live in `jmorrell/cf_sys` and are auto-generated from `@cloudflare/workers-types` and `@cloudflare/config`. That keeps interfaces, option structs, and enums aligned with Cloudflare's runtime without handwritten JS glue.
 
-| Surface | Count | Notes |
-| :--- | ---: | :--- |
-| Interfaces | 93 | 515 methods and getters covering Web & Workers APIs |
-| Enums | 38 | Generated with `Unknown(String)` / `Other(String)` fallbacks |
-| Data structs | 75 | Typed projections including partial `IncomingRequestCfProperties` |
-| Option structs | 55 | Optional parameter bags for bindings and platform APIs |
-| Module singletons | 2 | `caches()` and `crypto()` |
+- `jmorrell/cf_sys` has zero dependency on Moonflare, so standalone MoonBit libraries can use it directly.
+- In Worker code, import `@cf` (`jmorrell/moonflare/cf`), which re-exports `cf_sys`.
 
-`jmorrell/cf_sys` depends only on `moonbitlang/core/json` and `moonbitlang/core/string` — it has **zero dependency on Moonflare**. Third-party MoonBit libraries can depend on `jmorrell/cf_sys` directly and share identical types with Moonflare Workers via `@cf`.
+Alongside generated bindings, `@cf_sys` provides a small set of handwritten helpers:
 
-Generated bindings are checked against upstream definitions in CI. Alongside generated bindings, `@cf_sys` includes small handwritten core modules:
+- **`CfError`**: unified error type that preserves JS metadata (`name`, `stack`, `retryable`, `overloaded`, `cause`, `raw`).
+- **`SqlQuery`**: `<+` string-builder template for parameterized D1 and Durable Object SQLite queries.
+- **`StructuredValue`**: lossless encoding for structured-clone values (`BigInt`, `Date`, `Bytes`, `Map`, `Set`).
+- **Ergonomic callbacks**: typed helpers such as `Headers::for_each` and `Tracing::start_active_span_async`.
 
-- **`core.mbt`**: `CfError` preserving JS error metadata (`name`, `stack`, `retryable`, `overloaded`, `cause`, and `raw`).
-- **`sql.mbt`**: `SqlQuery` (`<+` string-builder template), `ToSqlValue`, `decode_sql_row`, and IEEE-754 safe-integer checks for D1 and Durable Object SQLite.
-- **`structured.mbt`**: `StructuredValue` for lossless structured-clone payloads (`BigInt`, `Date`, `Bytes`, `Map`, `Set`).
-- **`extensions.mbt`**: `SqlValue`, `EnvLike`, ergonomic helpers, and typed callbacks (`Headers::for_each`, `Tracing::start_active_span_async`).
+## 2. Idiomatic MoonBit packages
 
-## Layer 2: Handwritten idiomatic MoonBit layers
+On top of `cf_sys`, Moonflare ships focused packages with generous separation of concerns. See the [Package & Namespace Reference](/moonflare/reference/packages/) for the full API list.
 
-The `jmorrell/moonflare` module layers ergonomic, target-clean MoonBit abstractions over `cf_sys` in a strict acyclic dependency DAG (verified from each package's `moon.pkg`):
+### `@cf`
 
-```text
-jmorrell/cf_sys
- ├──► jmorrell/moonflare/cf       (@cf — pure re-export of cf_sys)
- └──► jmorrell/moonflare/http     (@http — Request, Response, Html <+, fetch, WS)
-       └──► jmorrell/moonflare/workers  (@workers — Env, DOs, RPC, Workflows, Queues)
-             ├──► jmorrell/moonflare/router   (@router — async HTTP router + OTel spans)
-             └──► jmorrell/moonflare/testing  (@testing — pure-MoonBit TestEnv doubles)
-```
+Pure re-export of `jmorrell/cf_sys` (`import "jmorrell/moonflare/cf"`), so Workers only need one package dependency.
 
-Each layer exists for a specific reason:
+- Platform bindings (KV, D1, R2, Queues, AI, Vectorize, Workflows, and more)
+- Web APIs (`Request`, `Response`, streams, crypto, WebSockets)
+- Shared helpers (`CfError`, `SqlQuery`, `StructuredValue`, `fetch`)
 
-- **`@cf` (`jmorrell/moonflare/cf`)**: Pure auto-re-export of `jmorrell/cf_sys` so Workers only declare `"jmorrell/moonflare@0.1.0"` in `moon.mod`.
-- **`@http` (`jmorrell/moonflare/http`)**: Unifies `Request`, `Response`, `Headers`, `&ToHeaders`, `&FetchInput`, `ReadableStream`, SSE, cookies, native V8 `FormData`, CORS, and WebSockets with zero dependency on `@workers`. Introduces auto-escaping `Html <+` and type-safe request-scoped `TypedKey[T]` locals.
-- **`@workers` (`jmorrell/moonflare/workers`)**: Models the Workers runtime contract — `Env`, `ExecutionContext`, `FromEnv`, lifecycle registration (`on_fetch`, `on_scheduled`, `on_queue`, `on_tail`, `on_email`), `DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`, `NonRetryableError`, TCP sockets, structured logging, and re-exports of core `@cf` types (`CfError`, `SqlQuery`, `SqlValue`, `StructuredValue`, `Tracing`, `Span`, `CacheContext`).
-- **`@router` (`jmorrell/moonflare/router`)**: Optional composable async router with `:param` and `*wildcard` matching, nested `mount()`, middleware, CORS, `on_error`/`not_found`, and automatic OpenTelemetry span annotation.
-- **`@testing` (`jmorrell/moonflare/testing`)**: Fast, in-memory `TestEnv` doubles for `moon test` unit tests outside `workerd`.
+### `@http`
 
-## Layer 3: Build & codegen pipeline (`moonflare/vite`)
+Everyday HTTP types (`jmorrell/moonflare/http`) built directly on V8, with no dependency on `@workers`.
 
-The single `moonflare()` Vite plugin from `moonflare/vite` integrates MoonBit with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin`:
+- Unified `Request`, `Response`, `Headers`, cookies, and `FormData`
+- Auto-escaping `Html <+` templates and `Cors` helpers
+- Streaming bodies, Server-Sent Events, and WebSockets
+- Type-safe request-scoped `TypedKey[T]` locals
 
-1. **Config loading**: Loads `cloudflare.config.ts` through `@cloudflare/config`.
-2. **`.mbti` interface scanning**: Reads `pkg.generated.mbti` (enriching resolved type names while treating `.mbt` source as authoritative so deleted symbols never leak) to discover top-level handlers (`fetch`, `scheduled`, `queue`, `tail`, `email`, `register`) and exported structs implementing `DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, or `PipelineTransformationEntrypoint`.
-3. **Typed codegen**: Writes `src/moonflare.generated.mbt` containing:
-   - `AppEnv` (implementing `@workers.FromEnv`) with typed accessors for every configured binding and var.
-   - `AppExports` for loopback `ctx.exports` access.
-   - Typed `<Name>Namespace`, `<Name>Stub`, and `<Name>Client` RPC wrappers generated from discovered method signatures.
-4. **Static validation & lints**: Validates `cloudflare.config.ts` exports against discovered structs and runs the 5 build-time static lint checks (`sql-quote-interpolation`, `no-unwrap-panic`, `unknown-binding`, `router-in-fetch`, `unsafe-html-href`). See [Package & Namespace Reference](/moonflare/reference/packages/#build-time-lint-rules).
-5. **Native V8 entrypoint emission**: Compiles MoonBit packages with `--target js`, emits a minimal wrapper over Moonflare's lightweight JS Worker entrypoint, and imports only the `cloudflare:*` built-ins actually used by the Worker (`cloudflare:workers`, `cloudflare:email`, `cloudflare:durable-objects`, `cloudflare:workflows`, `cloudflare:pipelines`).
-6. **Sourcemap chaining**: Feeds MoonBit's `.mbt -> .js` sourcemap into Vite/Rolldown so final Worker `.js.map` files map runtime stack traces back to `.mbt` lines.
-7. **Cloudflare handoff**: `@cloudflare/vite-plugin` bundles and runs the emitted module inside `workerd` for `cf dev`, `@cloudflare/vitest-plugin`, and `cf deploy`.
+### `@workers`
+
+The Cloudflare Workers runtime contract (`jmorrell/moonflare/workers`) and lifecycle hooks.
+
+- `Env`, `ExecutionContext`, and `FromEnv`
+- Lifecycle registration (`on_fetch`, `on_scheduled`, `on_queue`, `on_tail`, `on_email`)
+- Entrypoint traits (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`)
+- TCP sockets, structured logging, and `NonRetryableError`
+
+### `@router`
+
+Optional composable async HTTP router (`jmorrell/moonflare/router`).
+
+- `:param` and `*wildcard` route matching with nested `mount()`
+- Middleware, CORS, and `not_found` / `on_error` hooks
+- Automatic OpenTelemetry span annotation
+
+### `@testing`
+
+Fast in-memory test doubles (`jmorrell/moonflare/testing`) for `moon test` outside `workerd`.
+
+- `TestEnv` with mock vars, `fetch`, DO storage, alarms, and SQL rows
+- `test_request` and `test_json_request` helpers
+
+## 3. Vite plugin (`moonflare/vite`)
+
+Adding `moonflare()` to `vite.config.ts` connects MoonBit to Cloudflare's `cf` CLI and `@cloudflare/vite-plugin`. During `cf dev` and `cf build`, it:
+
+- Reads `cloudflare.config.ts` through `@cloudflare/config`.
+- Scans `.mbti` interfaces (cross-checked against `.mbt` source) to discover handlers, Durable Objects, Entrypoints, Workflows, and Pipelines.
+- Generates `src/moonflare.generated.mbt` with `AppEnv`, `AppExports`, and typed RPC stubs/clients.
+- Runs build-time safety lints and validates configured exports against your structs.
+- Compiles MoonBit with `--target js` and emits only the `cloudflare:*` imports your Worker uses.
+- Chains `.mbt` → `.js` → Worker `.js.map` sourcemaps so stack traces point to MoonBit lines.
 
 ## Using WebAssembly modules
 
-For CPU-bound workloads that benefit from WebAssembly (such as media codecs, custom parsers, or compute kernels), compile the kernel as a standalone `.wasm` module and import it directly into your JS Worker, or deploy it in a dedicated Worker behind a Cloudflare Service Binding.
+For CPU-bound kernels like media codecs or custom parsers, compile them to a standalone `.wasm` module and import it from JS, or isolate it in a dedicated Worker behind a Service Binding.
 
-See [Benchmarks](/moonflare/benchmarks/) for local `workerd` and live edge bundle-size and latency numbers (`4.38 KiB` gz minimal Worker; `14.15 KiB` gz benchmark Worker).
+See [Benchmarks](/moonflare/benchmarks/) for local `workerd` and live edge numbers.
 
-## Optional: Formally verified cores (`moon prove`)
+## Formal verification (`moon prove`)
 
-Because MoonBit supports proof-enabled packages via `moon prove` (Why3 + Z3), you can isolate pure authorization, billing, or invariant-critical logic in a dependency-free package with `proof_enabled = true` and call it directly from your Moonflare Worker handlers.
+Because MoonBit supports proof-enabled packages via `moon prove` (Why3 + Z3), you can isolate pure authorization, billing, or invariant-heavy logic in a dependency-free package with `proof_enabled = true` and call it from your Worker handlers.
 
-See [`examples/verified-auth/`](https://github.com/jmorrell/moonflare/tree/main/examples/verified-auth) for a working RBAC and multi-tenant isolation Worker whose policy invariants are checked at proof time.
+See [`examples/verified-auth/`](https://github.com/jmorrell/moonflare/tree/main/examples/verified-auth) for a working RBAC and multi-tenant isolation example.

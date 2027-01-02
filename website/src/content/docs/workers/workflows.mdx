@@ -124,7 +124,11 @@ pub async fn EnrichBookmarkWorkflow::run(
 | `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
 | `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts with `config=@workers.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)` (`retries_backoff` takes `@workers.RetryBackoff`: `Constant | Linear | Exponential`). `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
+`WorkflowStepContext` exposes `step_name : String`, `step_count : Int`, and `attempt : Int`.
+
+- Configure retries and timeouts with `config=@workers.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`.
+- `retries_backoff` accepts `@workers.RetryBackoff` (`Constant`, `Linear`, or `Exponential`).
+- `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, and `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
 
 ### Stopping retries with `NonRetryableError`
 
