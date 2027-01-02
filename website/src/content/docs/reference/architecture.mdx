@@ -1,9 +1,9 @@
 ---
 title: How Moonflare Works
-description: Architecture overview of Moonflare's 3-layer JS-only design — auto-generated cf_sys bindings, idiomatic MoonBit packages, and the Vite .mbti codegen and lint pipeline.
+description: Architecture overview of Moonflare's 3-layer design — auto-generated cf_sys bindings, idiomatic MoonBit packages, and the Vite .mbti codegen and lint pipeline.
 ---
 
-Moonflare compiles Cloudflare Workers in MoonBit exclusively to **JavaScript on V8 (`supported_targets = "js"`)**. Rather than embedding a Wasm runtime or routing calls through a JSON host shim, generated code talks directly to V8's native Web and Cloudflare Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, and platform bindings).
+Moonflare compiles MoonBit to JavaScript for Cloudflare Workers, calling V8's Web and Workers APIs (`Request`, `Response`, `Promise`, `ReadableStream`, `FormData`, and platform bindings) directly.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -24,7 +24,7 @@ Moonflare compiles Cloudflare Workers in MoonBit exclusively to **JavaScript on 
 ┌──────────────────────────────┐        ┌──────────────────────────────┐
 │ Layer 1: jmorrell/cf_sys     │        │ @cloudflare/vite-plugin      │
 │ Auto-generated V8 JS FFI     │───────►│ workerd / Cloudflare Edge    │
-│ from @cloudflare/workers-    │        │ (native JS, zero Wasm bridge)│
+│ from @cloudflare/workers-    │        │ (direct V8 JS FFI)           │
 │ types + @cloudflare/config   │        └──────────────────────────────┘
 └──────────────────────────────┘
 ```
@@ -88,11 +88,11 @@ The single `moonflare()` Vite plugin (`vite-plugin/index.mjs`) integrates MoonBi
 6. **Sourcemap chaining**: Feeds MoonBit's `.mbt -> .js` sourcemap into Vite/Rolldown so final Worker `.js.map` files map runtime stack traces back to `.mbt` lines.
 7. **Cloudflare handoff**: `@cloudflare/vite-plugin` bundles and runs the emitted module inside `workerd` for `cf dev`, `@cloudflare/vitest-plugin`, and `cf deploy`.
 
-## Why JS-only (and standalone Wasm kernels)
+## Using WebAssembly modules
 
-Compiling whole Workers directly to JavaScript avoids Wasm linear-memory serialization, duplicate Web API shims, and extra cold-start/bundle overhead — see [Benchmarks](/moonflare/benchmarks/) for local `workerd` and live edge numbers (`4.38 KiB` gz minimal Worker; `14.15 KiB` gz benchmark Worker).
+For CPU-bound workloads that benefit from WebAssembly (such as media codecs, custom parsers, or compute kernels), compile the kernel as a standalone `.wasm` module and import it directly into your JS Worker, or deploy it in a dedicated Worker behind a Cloudflare Service Binding.
 
-When a specific workload is CPU-bound and benefits from WebAssembly (codecs, parsers, custom engines), compile that kernel as a standalone `.wasm` module and import it from your JS Worker, or deploy it behind a dedicated Cloudflare Service Binding.
+See [Benchmarks](/moonflare/benchmarks/) for local `workerd` and live edge bundle-size and latency numbers (`4.38 KiB` gz minimal Worker; `14.15 KiB` gz benchmark Worker).
 
 ## Optional: Formally verified cores (`moon prove`)
 

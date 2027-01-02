@@ -4,8 +4,6 @@
 
 Moonflare ships as a thin MoonBit library plus a single Vite plugin (`import { moonflare } from "moonflare/vite"`): your Worker is pure MoonBit (`pub async fn fetch(...)`), compiling straight to V8's native `Request`/`Response`/`Promise`/`ReadableStream`/`FormData`/Cloudflare bindings with zero host dispatcher or JSON envelope overhead.
 
-> **Need CPU-heavy WebAssembly?** Moonflare intentionally compiles Workers to JS only (`supported_targets = "js"`). For pure-compute Wasm kernels (e.g., `moon-js`, `moonsurf`, parsers, or media codecs), compile the kernel as a standalone Wasm module imported into your JS Worker or isolate it in a dedicated Worker behind a Cloudflare Service Binding.
-
 ---
 
 ## Quickstart
@@ -149,7 +147,7 @@ doc <+
       Workflows · Pipelines · WorkerEntrypoint · KV/D1/R2/AI/Vectorize
 ```
 
-On `--target js`, Moonflare compiles directly to V8's native Web and Cloudflare Workers APIs with zero host shim, zero linear-memory serialization, and a `4.38 KiB` gzipped minimal Worker bundle (`14.15 KiB` gz for the full 8-workload benchmark Worker).
+On `--target js`, Moonflare compiles directly to V8's native Web and Cloudflare Workers APIs with a `4.38 KiB` gzipped minimal Worker bundle (`14.15 KiB` gz for the full 8-workload benchmark Worker).
 
 ---
 
@@ -197,7 +195,7 @@ Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.gi
 - [From TypeScript to MoonBit](https://jmorrell.github.io/moonflare/start/from-typescript/) — side-by-side translation table for Workers developers.
 - [Workers for MoonBit Developers](https://jmorrell.github.io/moonflare/start/workers-for-moonbit/) — isolates, bindings, storage choices, and `workerd` mental model.
 - [Vite & Configuration](https://jmorrell.github.io/moonflare/start/vite/) — `moonflare()` plugin options and `AppEnv` / `AppExports` codegen.
-- [How Moonflare Works](https://jmorrell.github.io/moonflare/reference/architecture/) — 3-layer JS-only architecture, `.mbti` codegen, and build-time lints.
+- [How Moonflare Works](https://jmorrell.github.io/moonflare/reference/architecture/) — 3-layer architecture, `.mbti` codegen, and build-time lints.
 - [Package & Namespace Reference](https://jmorrell.github.io/moonflare/reference/packages/) — public API surface across `@cf`, `@http`, `@workers`, `@router`, `@testing`, Vite plugin options, and `create-moonflare`.
 - [Writing Workers](https://jmorrell.github.io/moonflare/workers/http-and-routing/) — HTTP & Routing, Entrypoints & RPC, Durable Objects, and Workflows.
 - [Bindings (`@cf`)](https://jmorrell.github.io/moonflare/bindings/overview/) — Storage & Data (KV, D1, R2, Cache, Hyperdrive), Platform & AI, and Observability.
@@ -212,7 +210,7 @@ Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.gi
 moonflare/                          # moon.work workspace root
 ├── moon.work                       # Workspace manifest (./packages/cf_sys, ./packages/moonflare, ./examples, ./benchmarks)
 ├── packages/
-│   ├── cf_sys/                     # Standalone jmorrell/cf_sys (js-only): direct V8 bindings (93 interfaces, 38 enums, 75 data structs, 55 option structs) + sql.mbt + extensions.mbt + structured.mbt + primitives.mbt
+│   ├── cf_sys/                     # Standalone jmorrell/cf_sys: direct V8 bindings (93 interfaces, 38 enums, 75 data structs, 55 option structs) + sql.mbt + extensions.mbt + structured.mbt + primitives.mbt
 │   └── moonflare/                  # jmorrell/moonflare module (supported_targets = "js")
 │       ├── cf/                     # Pure auto-re-export of jmorrell/cf_sys as @cf for Workers
 │       ├── http/                   # Request, Response, Headers, &ToHeaders, &FetchInput + fetch, WebSockets, Html <+, Url, Method, Streams, Cookies, V8 FormData, Cors, TypedKey (zero dep on workers)
