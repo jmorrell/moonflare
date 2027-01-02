@@ -2152,3 +2152,19 @@ async test "Client::one_as returns first row or raises PgError(P0002) and Client
 
   close_without_raise(client)
 }
+
+///|
+test "encode_sql_value encodes Bool as true/false and Json via stringify" {
+  assert_eq(
+    encode_sql_value(@cf_sys.SqlValue::Bool(true)),
+    Some(@cf_sys.encode_utf8("true")),
+  )
+  assert_eq(
+    encode_sql_value(@cf_sys.SqlValue::Bool(false)),
+    Some(@cf_sys.encode_utf8("false")),
+  )
+  assert_eq(
+    encode_sql_value(@cf_sys.SqlValue::Json({ "ok": true, "n": 42 })),
+    Some(@cf_sys.encode_utf8("{\"ok\":true,\"n\":42}")),
+  )
+}

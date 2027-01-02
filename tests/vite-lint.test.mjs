@@ -890,9 +890,17 @@ describe("vite-plugin/lint.mjs", () => {
     it("reports 0 diagnostics across every example in examples/", async () => {
       const exampleNames = fs
         .readdirSync(EXAMPLES_DIR)
-        .filter((n) => fs.statSync(path.join(EXAMPLES_DIR, n)).isDirectory())
+        .filter(
+          (n) =>
+            !n.startsWith(".") &&
+            n !== "_build" &&
+            n !== "target" &&
+            n !== "node_modules" &&
+            !n.startsWith("moonflare_") &&
+            fs.statSync(path.join(EXAMPLES_DIR, n)).isDirectory(),
+        )
         .sort();
-      expect(exampleNames.length).toBe(11);
+      expect(exampleNames.length, JSON.stringify(exampleNames)).toBe(11);
 
       for (const name of exampleNames) {
         const exDir = path.join(EXAMPLES_DIR, name);
