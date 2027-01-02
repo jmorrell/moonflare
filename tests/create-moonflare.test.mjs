@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -74,7 +75,7 @@ describe("create-moonflare CLI & templates", () => {
   beforeAll(() => {
     const parent = fs.existsSync("/Volumes/Work/caches")
       ? "/Volumes/Work/caches"
-      : path.join(ROOT, "node_modules", ".cache");
+      : os.tmpdir();
     fs.mkdirSync(parent, { recursive: true });
     tmpRoot = fs.mkdtempSync(path.join(parent, "tmp-create-moonflare-"));
   });
