@@ -15,14 +15,19 @@ pub fn decode_bytea(String) -> Bytes raise @cf_sys.CfError
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror PgError {
-  PgError(message~ : String, code~ : String, severity~ : String, detail~ : String?, hint~ : String?, constraint~ : String?)
+  PgError(message~ : String, code~ : String, severity~ : String, detail~ : String?, hint~ : String?, constraint~ : String?, schema~ : String?, table~ : String?, column~ : String?, datatype~ : String?)
 }
 pub fn PgError::code(Self) -> String
+pub fn PgError::column(Self) -> String?
 pub fn PgError::constraint(Self) -> String?
+pub fn PgError::datatype(Self) -> String?
 pub fn PgError::detail(Self) -> String?
 pub fn PgError::hint(Self) -> String?
+pub fn PgError::kind(Self) -> PgErrorKind
 pub fn PgError::message(Self) -> String
+pub fn PgError::schema(Self) -> String?
 pub fn PgError::severity(Self) -> String
+pub fn PgError::table(Self) -> String?
 pub fn PgError::to_string(Self) -> String
 pub impl Show for PgError
 
@@ -43,10 +48,12 @@ pub async fn Client::connect_url(String, trace? : Bool) -> Self
 pub fn Client::database(Self) -> String
 pub async fn Client::exec(Self, @cf_sys.SqlQuery) -> PgResult
 pub async fn Client::exec_sql(Self, String, params? : Array[@cf_sys.SqlValue]) -> PgResult
+pub async fn Client::execute(Self, @cf_sys.SqlQuery) -> Int32
 pub async fn[T : @json.FromJson] Client::first_as(Self, @cf_sys.SqlQuery) -> T?
 pub fn Client::host(Self) -> String
 pub fn Client::in_transaction(Self) -> Bool
 pub fn Client::is_closed(Self) -> Bool
+pub async fn[T : @json.FromJson] Client::one_as(Self, @cf_sys.SqlQuery) -> T
 pub fn Client::port(Self) -> Int32
 pub async fn Client::query(Self, @cf_sys.SqlQuery) -> PgResult
 pub async fn[T : @json.FromJson] Client::query_as(Self, @cf_sys.SqlQuery) -> Array[T]
@@ -65,6 +72,18 @@ pub(all) struct PgColumn {
   type_size : Int32
   type_modifier : Int32
   format_code : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PgErrorKind {
+  UniqueViolation
+  CheckViolation
+  ForeignKeyViolation
+  NotNullViolation
+  SerializationFailure
+  DeadlockDetected
+  InvalidTextRepresentation
+  Other(String)
 }
 
 #derive(Eq, @debug.Debug)

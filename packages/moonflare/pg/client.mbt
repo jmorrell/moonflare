@@ -552,6 +552,16 @@ pub async fn Client::exec(
 }
 
 ///|
+/// Execute a mutating or DDL `@workers.SqlQuery` and return the number of
+/// affected rows (`PgResult::row_count`).
+pub async fn Client::execute(
+  self : Client,
+  q : @cf_sys.SqlQuery,
+) -> Int32 raise Error {
+  self.query(q).row_count
+}
+
+///|
 /// Execute a `@workers.SqlQuery` and decode every returned row into `T`.
 pub async fn[T : @json.FromJson] Client::query_as(
   self : Client,
@@ -567,6 +577,32 @@ pub async fn[T : @json.FromJson] Client::first_as(
   q : @cf_sys.SqlQuery,
 ) -> T? raise Error {
   self.query(q).first_as()
+}
+
+///|
+/// Execute a `@workers.SqlQuery` and decode the first returned row into `T`,
+/// raising `PgError` with SQLSTATE `P0002` (`no_data_found`) if zero rows were
+/// returned.
+pub async fn[T : @json.FromJson] Client::one_as(
+  self : Client,
+  q : @cf_sys.SqlQuery,
+) -> T raise Error {
+  match self.first_as(q) {
+    Some(row) => row
+    None =>
+      raise PgError(
+        message="Expected at least one row, got 0 rows",
+        code="P0002",
+        severity="ERROR",
+        detail=None,
+        hint=None,
+        constraint=None,
+        schema=None,
+        table=None,
+        column=None,
+        datatype=None,
+      )
+  }
 }
 
 ///|
@@ -654,6 +690,10 @@ pub async fn[T] Client::transaction(
               detail=None,
               hint=None,
               constraint=None,
+              schema=None,
+              table=None,
+              column=None,
+              datatype=None,
             )
           }
           res

@@ -236,6 +236,10 @@ fn decode_error_response(payload : Bytes) -> PgError {
   let mut detail : String? = None
   let mut hint : String? = None
   let mut constraint : String? = None
+  let mut schema : String? = None
+  let mut table : String? = None
+  let mut column : String? = None
+  let mut datatype : String? = None
   while r.remaining() > 0 {
     let field = r.read_byte() catch { _ => break }
     if field == b'\x00' {
@@ -253,10 +257,25 @@ fn decode_error_response(payload : Bytes) -> PgError {
       b'D' => detail = Some(val)
       b'H' => hint = Some(val)
       b'n' => constraint = Some(val)
+      b's' => schema = Some(val)
+      b't' => table = Some(val)
+      b'c' => column = Some(val)
+      b'd' => datatype = Some(val)
       _ => ()
     }
   }
-  PgError(message~, code~, severity~, detail~, hint~, constraint~)
+  PgError(
+    message~,
+    code~,
+    severity~,
+    detail~,
+    hint~,
+    constraint~,
+    schema~,
+    table~,
+    column~,
+    datatype~,
+  )
 }
 
 ///|

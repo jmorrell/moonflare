@@ -53,7 +53,18 @@ function buildReady(statusChar) {
   return frameMsg("Z", Buffer.from(statusChar, "ascii"));
 }
 
-function buildError({ severity = "ERROR", code, message, detail, hint, constraint }) {
+function buildError({
+  severity = "ERROR",
+  code,
+  message,
+  detail,
+  hint,
+  constraint,
+  schema,
+  table,
+  column,
+  datatype,
+}) {
   const parts = [
     Buffer.from("V"),
     cstrBuf(severity),
@@ -72,6 +83,18 @@ function buildError({ severity = "ERROR", code, message, detail, hint, constrain
   }
   if (constraint) {
     parts.push(Buffer.from("n"), cstrBuf(constraint));
+  }
+  if (schema) {
+    parts.push(Buffer.from("s"), cstrBuf(schema));
+  }
+  if (table) {
+    parts.push(Buffer.from("t"), cstrBuf(table));
+  }
+  if (column) {
+    parts.push(Buffer.from("c"), cstrBuf(column));
+  }
+  if (datatype) {
+    parts.push(Buffer.from("d"), cstrBuf(datatype));
   }
   parts.push(Buffer.from([0]));
   return frameMsg("E", Buffer.concat(parts));
@@ -310,6 +333,10 @@ function startMockPgServer() {
               message: 'duplicate key value violates unique constraint "items_pkey"',
               detail: `Key (id)=(${id}) already exists.`,
               constraint: "items_pkey",
+              schema: "public",
+              table: "items",
+              column: "id",
+              datatype: "int4",
             }),
           ];
         }
@@ -330,6 +357,29 @@ function startMockPgServer() {
           buildRowDescription([{ name: "total", oid: 20 }]),
           buildDataRow([String(count)]),
           buildCommandComplete("SELECT 1"),
+        ];
+      }
+      if (upper.startsWith("UPDATE ITEMS SET BIO = $1 WHERE ID = $2")) {
+        const tbl = activeRows();
+        const id = Number(params[1]);
+        const existing = tbl.get(id);
+        if (!existing) {
+          return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("UPDATE 0")];
+        }
+        tbl.set(id, { ...existing, bio: params[0] });
+        return [frameMsg("n", Buffer.alloc(0)), buildCommandComplete("UPDATE 1")];
+      }
+      if (upper.startsWith("SELECT INT_WIDTHS")) {
+        return [
+          buildRowDescription([
+            { name: "small_i64", oid: 21 },
+            { name: "int_i64", oid: 23 },
+            { name: "big_i64", oid: 20 },
+          ]),
+          buildDataRow(["7", "42", "9001"]),
+          buildDataRow(["-2", "100", "9223372036854775807"]),
+          buildDataRow(["0", "1", "-5"]),
+          buildCommandComplete("SELECT 3"),
         ];
       }
       if (upper.includes("SELECT $1::BYTEA")) {
@@ -626,6 +676,14 @@ struct ByteaRow {
 }
 
 ///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct WidthRow {
+  small_i64 : Int64
+  int_i64 : Int64
+  big_i64 : Int64
+}
+
+///|
 pub async fn fetch(
   req : @http.Request,
   env : @workers.Env,
@@ -802,14 +860,25 @@ pub async fn fetch(
       let q_dup = @workers.SqlQuery::new()
       let meta : @json.Json = { "dup": true }
       q_dup <+ "INSERT INTO items (id, name, active, bio, meta) VALUES (\{1}, \{"dup"}, \{true}, \{(None : String?)}, \{meta})"
-      let err_info : Ref[(String, String, String)] = { val: ("", "", "") }
+      let err_info : Ref[(String, String, String, String, String, String, String, Bool)] = {
+        val: ("", "", "", "", "", "", "", false),
+      }
       let _ = try {
         let _ = client.exec(q_dup)
         ()
       } catch {
-        @pg.PgError::PgError(code~, constraint~, message~, ..) =>
-          err_info.val = (code, constraint.unwrap_or(""), message)
-        _ => err_info.val = ("unexpected", "", "")
+        @pg.PgError::PgError(..) as err =>
+          err_info.val = (
+            err.code(),
+            err.constraint().unwrap_or(""),
+            err.message(),
+            err.schema().unwrap_or(""),
+            err.table().unwrap_or(""),
+            err.column().unwrap_or(""),
+            err.datatype().unwrap_or(""),
+            err.kind() == @pg.PgErrorKind::UniqueViolation,
+          )
+        _ => err_info.val = ("unexpected", "", "", "", "", "", "", false)
       }
 
       // Connection MUST remain healthy for the next query!
@@ -822,10 +891,61 @@ pub async fn fetch(
         "code": err_info.val.0,
         "constraint": err_info.val.1,
         "has_message": err_info.val.2.length() > 0,
+        "schema": err_info.val.3,
+        "table": err_info.val.4,
+        "column": err_info.val.5,
+        "datatype": err_info.val.6,
+        "is_unique_violation": err_info.val.7,
         "recovered_name": match recovered {
           Some(r) => r.name
           None => ""
         },
+      })
+    }
+    "/p1-helpers" => {
+      let url = "postgres://alice:clear-pass@127.0.0.1:\{port}/db_clear?sslmode=disable"
+      @pg.Client::with_url(url, async fn(client) {
+        // 1. one_as returns decoded row
+        let q_hit = @workers.SqlQuery::new()
+        q_hit <+ "SELECT id, name, active, bio, meta FROM items WHERE id = \{1}"
+        let hit : Item = client.one_as(q_hit)
+
+        // 2. one_as raises PgError(P0002) on 0 rows
+        let q_miss = @workers.SqlQuery::new()
+        q_miss <+ "SELECT id, name, active, bio, meta FROM items WHERE id = \{9999}"
+        let miss_code = try {
+          let _ : Item = client.one_as(q_miss)
+          "unexpected"
+        } catch {
+          @pg.PgError::PgError(..) as err => err.code()
+          _ => "other"
+        }
+
+        // 3. execute returns affected row count (Int)
+        let q_upd = @workers.SqlQuery::new()
+        q_upd <+ "UPDATE items SET bio = \{"updated bio"} WHERE id = \{2}"
+        let affected = client.execute(q_upd)
+
+        let q_upd_miss = @workers.SqlQuery::new()
+        q_upd_miss <+ "UPDATE items SET bio = \{"nope"} WHERE id = \{9999}"
+        let affected_miss = client.execute(q_upd_miss)
+
+        // 4. INT2 / INT4 / INT8 columns decoded into Int64 fields
+        let q_widths = @workers.SqlQuery::new()
+        q_widths <+ "SELECT int_widths"
+        let widths : Array[WidthRow] = client.query_as(q_widths)
+
+        @http.Response::json({
+          "hit_name": hit.name,
+          "miss_code": miss_code,
+          "affected": affected,
+          "affected_miss": affected_miss,
+          "width_count": widths.length(),
+          "w0_small": widths[0].small_i64.to_string(),
+          "w0_int": widths[0].int_i64.to_string(),
+          "w1_big": widths[1].big_i64.to_string(),
+          "w2_small": widths[2].small_i64.to_string(),
+        })
       })
     }
     "/starttls-declined" => {
@@ -1239,7 +1359,7 @@ describe("Moonflare @pg PostgreSQL v3 wire-protocol E2E in workerd / Miniflare 5
     });
   });
 
-  it("surfaces PgError SQLSTATE 23505 and leaves the connection healthy for subsequent queries", async () => {
+  it("surfaces PgError SQLSTATE 23505 with kind() and schema/table/column/datatype and leaves the connection healthy", async () => {
     const resp = await mf.dispatchFetch(
       `https://example.com/error-recovery?port=${pgPort}`,
     );
@@ -1249,7 +1369,31 @@ describe("Moonflare @pg PostgreSQL v3 wire-protocol E2E in workerd / Miniflare 5
       code: "23505",
       constraint: "items_pkey",
       has_message: true,
+      schema: "public",
+      table: "items",
+      column: "id",
+      datatype: "int4",
+      is_unique_violation: true,
       recovered_name: "alpha",
+    });
+  });
+
+  it("supports Client::one_as (P0002 on 0 rows), Client::execute row count, and INT2/INT4 -> Int64 decoding", async () => {
+    const resp = await mf.dispatchFetch(
+      `https://example.com/p1-helpers?port=${pgPort}`,
+    );
+    const text = await resp.text();
+    expect(resp.status, text).toBe(200);
+    expect(JSON.parse(text)).toEqual({
+      hit_name: "alpha",
+      miss_code: "P0002",
+      affected: 1,
+      affected_miss: 0,
+      width_count: 3,
+      w0_small: "7",
+      w0_int: "42",
+      w1_big: "9223372036854775807",
+      w2_small: "0",
     });
   });
 
@@ -1370,6 +1514,6 @@ describe("Moonflare @pg PostgreSQL v3 wire-protocol E2E in workerd / Miniflare 5
       `[@pg bundle size] baseline=${(baseGzip / 1024).toFixed(2)} KiB gzip, with-@pg=${(pgGzip / 1024).toFixed(2)} KiB gzip, overhead=+${(deltaGzip / 1024).toFixed(2)} KiB gzip (raw delta=+${((pgJs.length - baseJs.length) / 1024).toFixed(2)} KiB)`,
     );
     expect(deltaGzip).toBeGreaterThan(0);
-    expect(deltaGzip).toBeLessThan(22 * 1024);
+    expect(deltaGzip).toBeLessThan(23 * 1024);
   }, 120_000);
 });

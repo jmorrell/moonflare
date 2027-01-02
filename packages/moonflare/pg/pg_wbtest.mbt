@@ -471,6 +471,10 @@ fn build_error_payload(
   detail? : String,
   hint? : String,
   constraint? : String,
+  schema? : String,
+  table? : String,
+  column? : String,
+  datatype? : String,
 ) -> Bytes {
   let w = ByteWriter::new()
   w.write_byte(b'V')
@@ -499,6 +503,34 @@ fn build_error_payload(
     Some(c) => {
       w.write_byte(b'n')
       w.write_cstr(c)
+    }
+    None => ()
+  }
+  match schema {
+    Some(s) => {
+      w.write_byte(b's')
+      w.write_cstr(s)
+    }
+    None => ()
+  }
+  match table {
+    Some(t) => {
+      w.write_byte(b't')
+      w.write_cstr(t)
+    }
+    None => ()
+  }
+  match column {
+    Some(c) => {
+      w.write_byte(b'c')
+      w.write_cstr(c)
+    }
+    None => ()
+  }
+  match datatype {
+    Some(d) => {
+      w.write_byte(b'd')
+      w.write_cstr(d)
     }
     None => ()
   }
@@ -647,7 +679,7 @@ test "OID decoding and PgResult::rows_as / first_as decode all Postgres types cl
   assert_eq(decode_base64("3q2+7w=="), b"\xde\xad\xbe\xef")
   assert_eq(decode_bytea("\\\\\\000\\377A"), b"\\\x00\xffA")
 
-  // ErrorResponse prefers non-localized V over localized S and preserves SQLSTATE
+  // ErrorResponse prefers non-localized V over localized S and preserves SQLSTATE + diagnostic fields
   let pg_err = decode_error_response(
     build_error_payload(
       severity="ERROR",
@@ -656,13 +688,22 @@ test "OID decoding and PgResult::rows_as / first_as decode all Postgres types cl
       detail="Key (email)=(a@b.com) already exists.",
       hint="Use ON CONFLICT",
       constraint="users_email_key",
+      schema="public",
+      table="users",
+      column="email",
+      datatype="text",
     ),
   )
   assert_eq(pg_err.code(), "23505")
+  assert_eq(pg_err.kind(), PgErrorKind::UniqueViolation)
   assert_eq(pg_err.severity(), "ERROR")
   assert_eq(pg_err.detail(), Some("Key (email)=(a@b.com) already exists."))
   assert_eq(pg_err.hint(), Some("Use ON CONFLICT"))
   assert_eq(pg_err.constraint(), Some("users_email_key"))
+  assert_eq(pg_err.schema(), Some("public"))
+  assert_eq(pg_err.table(), Some("users"))
+  assert_eq(pg_err.column(), Some("email"))
+  assert_eq(pg_err.datatype(), Some("text"))
 }
 
 ///|
@@ -1144,6 +1185,10 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
         detail=None,
         hint=None,
         constraint=None,
+        schema=None,
+        table=None,
+        column=None,
+        datatype=None,
       )
     },
   ) catch {
@@ -1301,6 +1346,10 @@ async test "Client auto-instruments OTel spans with sanitized SQL, row counts, a
       detail=None,
       hint=None,
       constraint=None,
+      schema=None,
+      table=None,
+      column=None,
+      datatype=None,
     )
   }) catch {
     _ => ()
@@ -1833,4 +1882,273 @@ async test "Client::transaction raises PgError(25P02) on COMMIT -> ROLLBACK and 
 
   close_without_raise(client)
   assert_eq(client.is_closed(), true)
+}
+
+///|
+let counted_decode_calls : Ref[Int32] = { val: 0, }
+
+///|
+priv struct CountedCoercedRow {
+  small_i64 : Int64
+  int_i64 : Int64
+  opt_i64 : Int64?
+  price_str : String
+  rate_num : Double
+}
+
+///|
+impl @json.FromJson for CountedCoercedRow with fn from_json(json, path) {
+  counted_decode_calls.val = counted_decode_calls.val + 1
+  match json {
+    Object(obj) => {
+      let small_i64 : Int64 = match obj.get("small_i64") {
+        Some(v) => @json.FromJson::from_json(v, path.add_key("small_i64"))
+        None => raise @json.JsonDecodeError((path, "missing small_i64"))
+      }
+      let int_i64 : Int64 = match obj.get("int_i64") {
+        Some(v) => @json.FromJson::from_json(v, path.add_key("int_i64"))
+        None => raise @json.JsonDecodeError((path, "missing int_i64"))
+      }
+      let opt_i64 : Int64? = match obj.get("opt_i64") {
+        Some(v) => Some(@json.FromJson::from_json(v, path.add_key("opt_i64")))
+        None => None
+      }
+      let price_str : String = match obj.get("price_str") {
+        Some(v) => @json.FromJson::from_json(v, path.add_key("price_str"))
+        None => raise @json.JsonDecodeError((path, "missing price_str"))
+      }
+      let rate_num : Double = match obj.get("rate_num") {
+        Some(v) => @json.FromJson::from_json(v, path.add_key("rate_num"))
+        None => raise @json.JsonDecodeError((path, "missing rate_num"))
+      }
+      { small_i64, int_i64, opt_i64, price_str, rate_num, }
+    }
+    _ => raise @json.JsonDecodeError((path, "expected object"))
+  }
+}
+
+///|
+test "PgResult::rows_as caches column coercions so subsequent rows decode in a single pass" {
+  counted_decode_calls.val = 0
+  let cols = decode_row_description(
+    build_row_desc_payload([
+      ("small_i64", OID_INT2),
+      ("int_i64", OID_INT4),
+      ("opt_i64", OID_INT4),
+      ("price_str", OID_NUMERIC),
+      ("rate_num", OID_NUMERIC),
+    ]),
+  )
+  let res : PgResult = {
+    columns: cols,
+    rows: [
+      // Row 0: opt_i64 is NULL, other 4 columns trigger coercion learning (1 + 4 = 5 calls)
+      [
+        Json::number(1.0),
+        Json::number(10.0),
+        Json::null(),
+        Json::number(9.99, repr="9.99"),
+        Json::string("1.25"),
+      ],
+      // Row 1: opt_i64 is non-NULL -> learns ToString once (1 + 1 = 2 calls)
+      [
+        Json::number(2.0),
+        Json::number(20.0),
+        Json::number(200.0),
+        Json::number(19.5, repr="19.50"),
+        Json::string("2.50"),
+      ],
+      // Rows 2, 3, 4: all 5 coercions cached -> exactly 1 call each!
+      [
+        Json::number(3.0),
+        Json::number(30.0),
+        Json::number(300.0),
+        Json::number(30.0, repr="30.00"),
+        Json::string("3.75"),
+      ],
+      [
+        Json::number(4.0),
+        Json::number(40.0),
+        Json::number(400.0),
+        Json::number(40.0, repr="40.00"),
+        Json::string("4.00"),
+      ],
+      [
+        Json::number(5.0),
+        Json::number(50.0),
+        Json::number(500.0),
+        Json::number(50.0, repr="50.00"),
+        Json::string("5.25"),
+      ],
+    ],
+    row_count: 5,
+    command_tag: "SELECT 5",
+  }
+
+  let decoded : Array[CountedCoercedRow] = res.rows_as()
+  assert_eq(decoded.length(), 5)
+  assert_eq(decoded[0].small_i64, 1L)
+  assert_eq(decoded[0].int_i64, 10L)
+  assert_eq(decoded[0].opt_i64, None)
+  assert_eq(decoded[0].price_str, "9.99")
+  assert_eq(decoded[0].rate_num, 1.25)
+
+  assert_eq(decoded[1].opt_i64, Some(200L))
+  assert_eq(decoded[1].price_str, "19.50")
+  assert_eq(decoded[4].small_i64, 5L)
+  assert_eq(decoded[4].int_i64, 50L)
+  assert_eq(decoded[4].opt_i64, Some(500L))
+  assert_eq(decoded[4].price_str, "50.00")
+  assert_eq(decoded[4].rate_num, 5.25)
+
+  // 6 calls (row 0: 5 coercions incl. SkipNull) + 2 calls (row 1: opt_i64 ToString) + 1 + 1 + 1 calls (rows 2..4) = 11 total
+  // Without caching this would be 6 + 6 + 6 + 6 + 6 = 30 calls!
+  assert_eq(counted_decode_calls.val, 11)
+}
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct DupColRow {
+  x : Int64
+}
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct DupOptColRow {
+  x : Int64?
+}
+
+///|
+test "decode_pg_row handles duplicate column names using last column OID" {
+  let cols = decode_row_description(
+    build_row_desc_payload([("x", 25), ("x", OID_INT4)]),
+  )
+  let res : PgResult = {
+    columns: cols,
+    rows: [[Json::string("ignored"), Json::number(77.0)]],
+    row_count: 1,
+    command_tag: "SELECT 1",
+  }
+  let decoded : Array[DupColRow] = res.rows_as()
+  assert_eq(decoded, [{ x: 77L, }])
+
+  let res_opt : PgResult = {
+    columns: cols,
+    rows: [
+      [Json::string("ignored"), Json::null()],
+      [Json::string("ignored"), Json::number(77.0)],
+      [Json::string("ignored"), Json::null()],
+    ],
+    row_count: 3,
+    command_tag: "SELECT 3",
+  }
+  let decoded_opt : Array[DupOptColRow] = res_opt.rows_as()
+  assert_eq(decoded_opt, [{ x: None, }, { x: Some(77L), }, { x: None, }])
+}
+
+///|
+test "decode_error_response leaves omitted diagnostic fields as None and classifies PgErrorKind" {
+  let err = decode_error_response(
+    build_error_payload(
+      severity="ERROR",
+      code="40001",
+      message="could not serialize",
+    ),
+  )
+  assert_eq(err.kind(), PgErrorKind::SerializationFailure)
+  assert_eq(err.schema(), None)
+  assert_eq(err.table(), None)
+  assert_eq(err.column(), None)
+  assert_eq(err.datatype(), None)
+}
+
+///|
+async test "Client::one_as returns first row or raises PgError(P0002) and Client::execute returns row_count" {
+  let step : Ref[Int32] = { val: 0, }
+  let (transport, _, _) = make_scripted_transport(fn(_data) {
+    let s = step.val
+    step.val = s + 1
+    match s {
+      0 => {
+        let w = ByteWriter::new()
+        let auth = ByteWriter::new()
+        auth.write_i32_be(0)
+        w.write_framed(b'R', auth)
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      1 => {
+        // one_as hit: 1 row returned
+        let w = ByteWriter::new()
+        w.write_bytes(build_framed_msg(b'1', b""))
+        w.write_bytes(build_framed_msg(b'2', b""))
+        w.write_bytes(
+          build_framed_msg(b'T', build_row_desc_payload([("x", OID_INT2)])),
+        )
+        w.write_bytes(
+          build_framed_msg(b'D', build_data_row_payload([Some("12")])),
+        )
+        w.write_bytes(build_framed_msg(b'C', b"SELECT 1\x00"))
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      2 => {
+        // one_as miss: 0 rows returned
+        let w = ByteWriter::new()
+        w.write_bytes(build_framed_msg(b'1', b""))
+        w.write_bytes(build_framed_msg(b'2', b""))
+        w.write_bytes(
+          build_framed_msg(b'T', build_row_desc_payload([("x", OID_INT2)])),
+        )
+        w.write_bytes(build_framed_msg(b'C', b"SELECT 0\x00"))
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      3 => {
+        // execute UPDATE affecting 4 rows
+        let w = ByteWriter::new()
+        w.write_bytes(build_framed_msg(b'1', b""))
+        w.write_bytes(build_framed_msg(b'2', b""))
+        w.write_bytes(build_framed_msg(b'n', b""))
+        w.write_bytes(build_framed_msg(b'C', b"UPDATE 4\x00"))
+        w.write_bytes(build_framed_msg(b'Z', b"I"))
+        [w.to_bytes()]
+      }
+      _ => []
+    }
+  })
+
+  let client = Client::connect_with_transport(
+    transport,
+    host="pg.local",
+    port=5432,
+    user="app",
+    password="",
+    database="appdb",
+    application_name="moonflare",
+    trace=false,
+  )
+
+  let q1 = @workers.SqlQuery::new()
+  q1 <+ "SELECT 12::int2 AS x"
+  let row : DupColRow = client.one_as(q1)
+  assert_eq(row, { x: 12L, })
+
+  let q2 = @workers.SqlQuery::new()
+  q2 <+ "SELECT x FROM t WHERE id = \{999}"
+  let miss = try {
+    let _ : DupColRow = client.one_as(q2)
+    ("", PgErrorKind::Other("unexpected"))
+  } catch {
+    PgError(_) as e => (e.code(), e.kind())
+    _ => ("other", PgErrorKind::Other("other"))
+  }
+  assert_eq(miss, ("P0002", PgErrorKind::Other("P0002")))
+
+  let q3 = @workers.SqlQuery::new()
+  q3 <+ "UPDATE t SET x = \{1}"
+  let affected = client.execute(q3)
+  assert_eq(affected, 4)
+
+  close_without_raise(client)
 }

@@ -53,6 +53,28 @@ pub(all) struct PgResult {
 }
 
 ///|
+/// Semantic classification of common PostgreSQL SQLSTATE error codes.
+#derive(Eq, Debug)
+pub(all) enum PgErrorKind {
+  /// SQLSTATE `23505` (`unique_violation`)
+  UniqueViolation
+  /// SQLSTATE `23514` (`check_violation`)
+  CheckViolation
+  /// SQLSTATE `23503` (`foreign_key_violation`)
+  ForeignKeyViolation
+  /// SQLSTATE `23502` (`not_null_violation`)
+  NotNullViolation
+  /// SQLSTATE `40001` (`serialization_failure`)
+  SerializationFailure
+  /// SQLSTATE `40P01` (`deadlock_detected`)
+  DeadlockDetected
+  /// SQLSTATE `22P02` (`invalid_text_representation`)
+  InvalidTextRepresentation
+  /// Any other SQLSTATE code (including empty string).
+  Other(String)
+}
+
+///|
 /// Structured PostgreSQL server `ErrorResponse` ('E') preserving the SQLSTATE
 /// code and diagnostic fields.
 #derive(Eq, Debug)
@@ -64,6 +86,10 @@ pub(all) suberror PgError {
     detail~ : String?,
     hint~ : String?,
     constraint~ : String?,
+    schema~ : String?,
+    table~ : String?,
+    column~ : String?,
+    datatype~ : String?,
   )
 }
 
@@ -110,9 +136,52 @@ pub fn PgError::constraint(self : PgError) -> String? {
 }
 
 ///|
+pub fn PgError::schema(self : PgError) -> String? {
+  match self {
+    PgError(schema~, ..) => schema
+  }
+}
+
+///|
+pub fn PgError::table(self : PgError) -> String? {
+  match self {
+    PgError(table~, ..) => table
+  }
+}
+
+///|
+pub fn PgError::column(self : PgError) -> String? {
+  match self {
+    PgError(column~, ..) => column
+  }
+}
+
+///|
+pub fn PgError::datatype(self : PgError) -> String? {
+  match self {
+    PgError(datatype~, ..) => datatype
+  }
+}
+
+///|
+/// Classify this error's SQLSTATE code into a typed `PgErrorKind`.
+pub fn PgError::kind(self : PgError) -> PgErrorKind {
+  match self.code() {
+    "23505" => UniqueViolation
+    "23514" => CheckViolation
+    "23503" => ForeignKeyViolation
+    "23502" => NotNullViolation
+    "40001" => SerializationFailure
+    "40P01" => DeadlockDetected
+    "22P02" => InvalidTextRepresentation
+    other => Other(other)
+  }
+}
+
+///|
 pub fn PgError::to_string(self : PgError) -> String {
   match self {
-    PgError(message~, code~, severity~, detail~, hint~, constraint~) => {
+    PgError(message~, code~, severity~, detail~, hint~, constraint~, ..) => {
       let buf = StringBuilder()
       buf.write_string(severity)
       if code.length() > 0 {
@@ -569,26 +638,88 @@ fn extract_top_level_key(pointer : String) -> String? {
 }
 
 ///|
-fn find_column_oid(columns : Array[PgColumn], name : String) -> Int32? {
+const COERCE_TO_STRING : Int32 = 1
+
+///|
+const COERCE_TO_NUMBER : Int32 = 2
+
+///|
+const COERCE_SKIP_NULL : Int32 = 4
+
+///|
+fn is_coercible_oid(oid : Int32) -> Bool {
+  oid == OID_INT2 || oid == OID_INT4 || oid == OID_INT8 || oid == OID_NUMERIC
+}
+
+///|
+fn find_column_index(columns : Array[PgColumn], name : String) -> Int32? {
   for i = columns.length() - 1; i >= 0; i = i - 1 {
     if columns[i].name == name {
-      return Some(columns[i].type_oid)
+      return Some(i)
     }
   }
   None
 }
 
 ///|
+/// Project a single row into a column-name -> `@json.Json` map, applying any
+/// cached per-column coercion bitflags learned from earlier rows in the
+/// result set (preserving last-column-wins semantics without `Map::remove`).
+fn row_to_object_map_with_coercions(
+  columns : Array[PgColumn],
+  row : Array[@json.Json],
+  coercions : Array[Int32],
+) -> Map[String, @json.Json] {
+  let map : Map[String, @json.Json] = Map([])
+  let count = if columns.length() < row.length() {
+    columns.length()
+  } else {
+    row.length()
+  }
+  let mut has_skip_null = false
+  for i = 0; i < count; i = i + 1 {
+    if (coercions[i] & COERCE_SKIP_NULL) != 0 && row[i] is Null {
+      has_skip_null = true
+      break
+    }
+  }
+  for i = 0; i < count; i = i + 1 {
+    let col = columns[i]
+    if has_skip_null && find_column_index(columns, col.name) != Some(i) {
+      continue
+    }
+    let flags = coercions[i]
+    let raw = row[i]
+    match raw {
+      Null if (flags & COERCE_SKIP_NULL) != 0 => continue
+      Number(n, repr~) if (flags & COERCE_TO_STRING) != 0 => {
+        let s = repr.unwrap_or(js_double_to_string(n))
+        map[col.name] = Json::string(s)
+      }
+      String(s) if (flags & COERCE_TO_NUMBER) != 0 &&
+        col.type_oid == OID_NUMERIC =>
+        map[col.name] = match parse_finite_double(s) {
+          Some(d) => Json::number(d, repr=s)
+          None => raw
+        }
+      _ => map[col.name] = raw
+    }
+  }
+  map
+}
+
+///|
 fn[T : @json.FromJson] decode_pg_row(
   columns : Array[PgColumn],
   row : Array[@json.Json],
+  coercions : Array[Int32],
 ) -> T raise @json.JsonDecodeError {
-  let obj = row_to_object_map(columns, row)
+  let mut obj = row_to_object_map_with_coercions(columns, row, coercions)
   let max_retries = columns.length() + 1
   let mut attempt = 0
   while true {
     let res : Result[T, @json.JsonDecodeError] = Ok(
-      @cf_sys.decode_sql_row(Json::object(obj)),
+      @json.from_json(Json::object(obj)),
     ) catch {
       err => Err(err)
     }
@@ -604,15 +735,29 @@ fn[T : @json.FromJson] decode_pg_row(
             let mut adjusted = false
             match extract_top_level_key(path.to_string()) {
               Some(key) =>
-                match find_column_oid(columns, key) {
-                  Some(oid) if oid == OID_INT8 || oid == OID_NUMERIC =>
+                match find_column_index(columns, key) {
+                  Some(col_idx) => {
+                    let oid = columns[col_idx].type_oid
                     match obj.get(key) {
-                      Some(Number(n, repr~)) if msg.contains("Int64") ||
-                        msg.contains("UInt64") ||
-                        msg.contains("String") ||
-                        msg.contains("string") => {
+                      Some(Null) => {
+                        coercions[col_idx] = coercions[col_idx] |
+                          COERCE_SKIP_NULL
+                        obj = row_to_object_map_with_coercions(
+                          columns, row, coercions,
+                        )
+                        adjusted = true
+                      }
+                      Some(Number(n, repr~)) if is_coercible_oid(oid) &&
+                        (
+                          msg.contains("Int64") ||
+                          msg.contains("UInt64") ||
+                          msg.contains("String") ||
+                          msg.contains("string")
+                        ) => {
                         let raw = repr.unwrap_or(js_double_to_string(n))
                         obj[key] = Json::string(raw)
+                        coercions[col_idx] = coercions[col_idx] |
+                          COERCE_TO_STRING
                         adjusted = true
                       }
                       Some(String(raw)) if oid == OID_NUMERIC &&
@@ -620,18 +765,21 @@ fn[T : @json.FromJson] decode_pg_row(
                         match parse_finite_double(raw) {
                           Some(d) => {
                             obj[key] = Json::number(d, repr=raw)
+                            coercions[col_idx] = coercions[col_idx] |
+                              COERCE_TO_NUMBER
                             adjusted = true
                           }
                           None => ()
                         }
                       _ => ()
                     }
-                  _ => ()
+                  }
+                  None => ()
                 }
               None => ()
             }
             if !adjusted {
-              raise err
+              return @cf_sys.decode_sql_row(Json::object(obj))
             }
           }
         }
@@ -657,14 +805,17 @@ pub fn PgResult::to_json_rows(self : PgResult) -> Array[@json.Json] {
 /// Decode every row in the result into a typed MoonBit value `T`.
 ///
 /// Automatically maps SQL `NULL` columns to `Option[U]::None` and adapts
-/// PostgreSQL `INT8` / `NUMERIC` representations to match `Int`, `Int64`,
-/// `Double`, or `String` struct fields cleanly.
+/// PostgreSQL `INT2` / `INT4` / `INT8` / `NUMERIC` representations to match
+/// `Int`, `Int64`, `Double`, or `String` struct fields cleanly. Column
+/// coercions learned on the first row are cached so subsequent rows decode in
+/// a single pass.
 pub fn[T : @json.FromJson] PgResult::rows_as(
   self : PgResult,
 ) -> Array[T] raise @json.JsonDecodeError {
   let out : Array[T] = Array(capacity=self.rows.length())
+  let coercions : Array[Int32] = Array::make(self.columns.length(), 0)
   for row in self.rows {
-    out.push(decode_pg_row(self.columns, row))
+    out.push(decode_pg_row(self.columns, row, coercions))
   }
   out
 }
@@ -678,6 +829,7 @@ pub fn[T : @json.FromJson] PgResult::first_as(
   if self.rows.length() == 0 {
     None
   } else {
-    Some(decode_pg_row(self.columns, self.rows[0]))
+    let coercions : Array[Int32] = Array::make(self.columns.length(), 0)
+    Some(decode_pg_row(self.columns, self.rows[0], coercions))
   }
 }
