@@ -506,13 +506,13 @@ describe("vite-plugin/lint.mjs", () => {
     });
   });
 
-  describe("integration: all 10 examples pass lint: 'default' with zero warnings/errors", () => {
+  describe("integration: all 11 examples pass lint: 'default' with zero warnings/errors", () => {
     it("reports 0 diagnostics across every example in examples/", async () => {
       const exampleNames = fs
         .readdirSync(EXAMPLES_DIR)
         .filter((n) => fs.statSync(path.join(EXAMPLES_DIR, n)).isDirectory())
         .sort();
-      expect(exampleNames.length).toBe(10);
+      expect(exampleNames.length).toBe(11);
 
       for (const name of exampleNames) {
         const exDir = path.join(EXAMPLES_DIR, name);
