@@ -1,0 +1,156 @@
+---
+title: Using npm Packages & JS FFI
+description: Install npm packages, bind ESM functions with #module, wrap JS SDKs with extern "js", await Promises, and cross the boundary with typed MoonBit structs.
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Because Moonflare compiles straight to V8 JavaScript and builds with Vite, you can use the npm ecosystem directly from MoonBit. Wrap the parts you need in a few lines of FFI and keep the rest of your Worker strongly typed.
+
+## 1. Install any npm package normally
+
+Install packages with `npm` just as you would in a TypeScript Worker:
+
+```bash
+npm install nanoid stripe
+```
+
+Vite and `@cloudflare/vite-plugin` resolve and bundle ESM imports straight into your Worker output — no separate bundler config or Wasm glue required.
+
+## 2. Import ESM functions with `#module`
+
+When an npm package exports a function directly, bind it with `#module("...")`. In ESM builds, MoonBit emits a standard `import { nanoid } from "nanoid"` that Vite bundles automatically.
+
+```moonbit
+#module("nanoid")
+extern "js" fn nanoid(size : Int) -> String = "nanoid"
+
+pub fn new_id() -> String {
+  nanoid(12)
+}
+```
+
+Use a package specifier like `"nanoid"`, not a relative path like `"./local.js"` (MoonBit rejects relative paths in `#module` with error `E4189`).
+
+## 3. Wrap JS SDKs with `extern "js"`
+
+Most SDKs expose client objects with methods or require `new`. Model the client as an opaque `#external` type (`any` on JavaScript) and write small inline lambdas with `#|`:
+
+```moonbit
+#external
+pub type StripeClient
+
+extern "js" fn js_create_stripe(api_key : String) -> @cf.JsPromise =
+  #| async (apiKey) => {
+  #|   const { default: Stripe } = await import("stripe");
+  #|   return new Stripe(apiKey);
+  #| }
+
+extern "js" fn js_retrieve_customer(
+  client : StripeClient,
+  customer_id : String,
+) -> @cf.JsPromise =
+  #| (client, id) => client.customers.retrieve(id)
+
+extern "js" fn js_create_customer(
+  client : StripeClient,
+  payload : @cf.JsValue,
+) -> @cf.JsPromise =
+  #| (client, payload) => client.customers.create(payload)
+
+extern "js" fn js_as_stripe_client(v : @cf.JsValue) -> StripeClient =
+  #| (v) => v
+```
+
+:::note[Why `import()` for class constructors?]
+`#module` calls its imported binding directly as a function, which works great for helpers like `nanoid(12)`. When you need `new SomeClass(...)`, a short inline `async` wrapper with `await import("...")` lets Vite bundle the package cleanly in a single `.mbt` file.
+:::
+
+Primitive types cross the boundary directly with no conversion: `Bool`, `Int32`, `UInt32`, `Float`, `Double`, `String`, `Bytes` (`Uint8Array`), and any `#external` type.
+
+## 4. Await Promises and handle errors
+
+Return `@cf.JsPromise` from any `extern "js"` function that returns a Promise, then pass it to `@cf.await_promise(...)`. Moonflare suspends cleanly on V8 and converts rejections into `@cf.CfError` with the original message, stack, and error flags preserved.
+
+```moonbit
+pub async fn connect_stripe(api_key : String) -> StripeClient raise @cf.CfError {
+  js_as_stripe_client(@cf.await_promise(js_create_stripe(api_key)))
+}
+
+pub async fn try_fetch_email(
+  api_key : String,
+  customer_id : String,
+) -> String? {
+  let customer = fetch_customer(api_key, customer_id) catch {
+    @cf.CfError::_ as err => {
+      @workers.log_error("Stripe request failed: \{err.message()}")
+      return None
+    }
+    _ => return None
+  }
+  Some(customer.email)
+}
+```
+
+## 5. Pass and return typed structs
+
+For structured request and response objects, convert at the boundary with `ToJson` / `FromJson` and `@cf.json_to_js` / `@cf.js_to_json`. Make sure `"moonbitlang/core/json"` is listed in your package's `moon.pkg` imports.
+
+```moonbit
+#derive(ToJson)
+pub(all) struct CreateCustomerInput {
+  email : String
+  name : String
+}
+
+#derive(FromJson)
+pub(all) struct Customer {
+  id : String
+  email : String
+}
+
+pub async fn fetch_customer(
+  api_key : String,
+  customer_id : String,
+) -> Customer raise Error {
+  let client = connect_stripe(api_key)
+  let raw = @cf.await_promise(js_retrieve_customer(client, customer_id))
+  @json.from_json(@cf.js_to_json(raw))
+}
+
+pub async fn create_customer(
+  api_key : String,
+  input : CreateCustomerInput,
+) -> Customer raise Error {
+  let client = connect_stripe(api_key)
+  let payload = @cf.json_to_js(@json.ToJson::to_json(input))
+  let raw = @cf.await_promise(js_create_customer(client, payload))
+  @json.from_json(@cf.js_to_json(raw))
+}
+```
+
+## 6. Keep FFI thin
+
+- **Isolate wrappers in one module.** Put `extern "js"` declarations and `#external` handles in a small file or package (for example `src/stripe.mbt`) and expose only typed MoonBit functions.
+- **Convert at the edge.** Decode JS payloads into `struct` / `enum` values right after `@cf.await_promise` so raw `@cf.JsValue` handles don't leak into handlers.
+- **Keep domain logic pure.** Business rules that don't import JS stay easy to test with `moon test` and can even compile to WebAssembly or Native later.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard
+    title="Why MoonBit?"
+    description="Sound types, zero-dependency safety, portable logic, and honest trade-offs."
+    href="/moonflare/start/why-moonbit/"
+  />
+  <LinkCard
+    title="Cookbook"
+    description="Compile-checked recipes for real Workers patterns and bindings."
+    href="/moonflare/cookbook/"
+  />
+  <LinkCard
+    title="Package & Namespace Reference"
+    description="Full list of @cf, @http, @workers, @router, and @testing helpers."
+    href="/moonflare/reference/packages/"
+  />
+</CardGrid>

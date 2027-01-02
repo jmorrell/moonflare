@@ -22,6 +22,7 @@ const EXPECTED_ROUTES = [
   "workers/entrypoints-and-rpc/index.html",
   "workers/durable-objects/index.html",
   "workers/workflows/index.html",
+  "workers/js-ffi/index.html",
   "bindings/overview/index.html",
   "bindings/storage-and-data/index.html",
   "bindings/platform-and-ai/index.html",

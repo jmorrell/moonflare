@@ -103,11 +103,23 @@ doc <+ "<h1>\{title}</h1><a href=\"\{@http.Html::safe_url(url)}\">Open</a>"
 - **Fast checks & actionable lints:** Incremental type checks run quickly, and `moonflare()` runs five static lint checks by default (`sql-quote-interpolation`, `unknown-binding`, `no-unwrap-panic`, `router-in-fetch`, `unsafe-html-href`) with concrete fixes.
 - **Direct debugging:** `.mbt` → `.js` → Worker source maps are enabled by default, so stack traces point back to your MoonBit source.
 
-## 4. Honest trade-offs
+## 4. Easy to read and review
+
+MoonBit syntax feels immediately familiar if you write TypeScript: `let`, `fn`, `struct`, `enum`, `match`, short lambdas, and string interpolation (`\{x}`). Memory management is automatic, so there is no borrow checker, no lifetime annotations, and no `Arc<Mutex<...>>`. A TypeScript teammate can review a MoonBit pull request on day one.
+
+## 5. Share logic across JS, WebAssembly, and Native
+
+Keep pure domain packages — pricing, validation, parsers, or auth rules — free of runtime-specific imports and compile the exact same code to JavaScript (Workers and web apps), WebAssembly / WasmGC (browsers and plugins), or Native (CLIs and backend services).
+
+## 6. First-class JS FFI & npm ecosystem
+
+You don't give up npm to adopt MoonBit. Wrapping an npm package takes a few lines of `#module(...)` or `extern "js"`, and Vite bundles it straight into your Worker. See [Using npm Packages & JS FFI](/moonflare/workers/js-ffi/) for practical patterns including Promises, error handling, and typed structs.
+
+## 7. Honest trade-offs
 
 MoonBit isn't the right choice for every Worker.
 
-- **Smaller ecosystem than npm:** MoonBit's package registry is far smaller than npm. You can call JavaScript packages directly through interop when you need one, though heavy JS-first SDKs still feel more natural in TypeScript.
+- **Smaller native package registry:** MoonBit's own registry is smaller than npm. Any npm package is straightforward to call directly through [JS FFI](/moonflare/workers/js-ffi/), though heavy JS-first frameworks still feel most natural in TypeScript.
 - **Best for backend edge services:** Moonflare shines on API Workers, Durable Objects, Queues, Workflows, and focused edge services. If your Worker is primarily a React or Next.js SSR shell, staying in TypeScript is usually the simpler call.
 
 ## Next steps
@@ -127,6 +139,11 @@ MoonBit isn't the right choice for every Worker.
     title="Cookbook"
     description="Compile-checked recipes for real Workers patterns and bindings."
     href="/moonflare/cookbook/"
+  />
+  <LinkCard
+    title="npm Packages & JS FFI"
+    description="Call npm packages with #module, inline extern &quot;js&quot;, Promises, and typed structs."
+    href="/moonflare/workers/js-ffi/"
   />
   <LinkCard
     title="Benchmarks"

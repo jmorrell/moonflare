@@ -329,6 +329,7 @@ retryable(Counter.prototype.getCount);
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
 | `try { ... } catch (err) { ... }` | `expr catch { err => ... }` |
 | `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @workers.WorkflowEntrypoint for MyWorkflow` + `init(ctx, env)` + `run(self, event, step)` |
+| `import { nanoid } from "nanoid"` | `#module("nanoid") extern "js" fn nanoid(size : Int) -> String = "nanoid"` ([JS FFI guide](/moonflare/workers/js-ffi/)) |
 
 ## MoonBit syntax essentials
 
@@ -351,6 +352,11 @@ retryable(Counter.prototype.getCount);
     title="Quickstart"
     description="Scaffold, run locally, add KV, test with Vitest, and deploy."
     href="/moonflare/start/quickstart/"
+  />
+  <LinkCard
+    title="npm Packages & JS FFI"
+    description="Install npm packages and wrap JS SDKs with #module, extern &quot;js&quot;, and typed structs."
+    href="/moonflare/workers/js-ffi/"
   />
   <LinkCard
     title="Package & Namespace Reference"
