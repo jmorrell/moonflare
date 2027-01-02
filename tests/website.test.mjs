@@ -244,7 +244,7 @@ describe("Moonflare Astro Starlight docs site", () => {
     };
 
     const rawMdxLeaks =
-      /(?:^\s*import\s+[\s\S]*?\s+from\s+["']|<\/?(?:Tabs|TabItem|CardGrid|Card|LinkCard)\b|<HeroEclipse\b|<BenchmarkReport\b)/m;
+      /(?:^\s*import\s+[\s\S]*?\s+from\s+["']|<\/?(?:Tabs|TabItem|CardGrid|Card|LinkCard)\b|<HeroEclipse\b|<ArchitectureDiagram\b|<BenchmarkReport\b)/m;
 
     for (const rel of EXPECTED_ROUTES) {
       const mdRel = rel === "index.html" ? "index.md" : rel.replace(/\/index\.html$/, ".md");

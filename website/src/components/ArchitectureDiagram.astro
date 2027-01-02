@@ -1,0 +1,245 @@
+---
+// Theme-aware inline SVG showing how Moonflare's pieces connect.
+---
+
+<figure class="mf-arch-diagram not-content">
+  <svg
+    viewBox="0 0 760 316"
+    role="img"
+    aria-label="Moonflare architecture: Your Worker connects to Moonflare Packages and the Vite Plugin. Moonflare Packages call into Generated FFI (@cf_sys), which targets Cloudflare Workers (workerd / Edge) alongside the Vite Plugin build output."
+  >
+    <defs>
+      <marker
+        id="mf-arch-arrow"
+        viewBox="0 0 10 10"
+        refX="8.5"
+        refY="5"
+        markerWidth="6.5"
+        markerHeight="6.5"
+        orient="auto-start-reverse"
+      >
+        <path
+          d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+          fill="none"
+          stroke="var(--mf-arch-line)"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </marker>
+    </defs>
+
+    <!-- Connectors: Your Worker -> Middle row -->
+    <path
+      d="M 380 86 L 380 104 M 195 104 L 565 104"
+      fill="none"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      stroke-linecap="round"
+    />
+    <line
+      x1="195"
+      y1="104"
+      x2="195"
+      y2="122"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      marker-end="url(#mf-arch-arrow)"
+    />
+    <line
+      x1="565"
+      y1="104"
+      x2="565"
+      y2="122"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      marker-end="url(#mf-arch-arrow)"
+    />
+
+    <!-- Connectors: Middle row -> Bottom row -->
+    <line
+      x1="195"
+      y1="196"
+      x2="195"
+      y2="226"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      marker-end="url(#mf-arch-arrow)"
+    />
+    <line
+      x1="565"
+      y1="196"
+      x2="565"
+      y2="226"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      marker-end="url(#mf-arch-arrow)"
+    />
+
+    <!-- Connector: Generated FFI -> Cloudflare Workers -->
+    <line
+      x1="355"
+      y1="262"
+      x2="403"
+      y2="262"
+      stroke="var(--mf-arch-line)"
+      stroke-width="1.5"
+      marker-end="url(#mf-arch-arrow)"
+    />
+
+    <!-- Top: Your Worker -->
+    <rect
+      x="200"
+      y="20"
+      width="360"
+      height="66"
+      rx="10"
+      fill="var(--mf-arch-surface-violet)"
+      stroke="var(--mf-arch-violet-border)"
+      stroke-width="1.5"
+    />
+    <circle cx="222" cy="43" r="4" fill="#8b5cf6" />
+    <text class="mf-arch-title" x="380" y="47" text-anchor="middle">
+      Your Worker
+    </text>
+    <text class="mf-arch-sub" x="380" y="69" text-anchor="middle">
+      src/*.mbt  +  cloudflare.config.ts
+    </text>
+
+    <!-- Middle Left: Moonflare Packages -->
+    <rect
+      x="35"
+      y="124"
+      width="320"
+      height="72"
+      rx="10"
+      fill="var(--mf-arch-surface-violet)"
+      stroke="var(--mf-arch-violet-border)"
+      stroke-width="1.5"
+    />
+    <circle cx="57" cy="149" r="4" fill="#8b5cf6" />
+    <text class="mf-arch-title" x="195" y="153" text-anchor="middle">
+      Moonflare Packages
+    </text>
+    <text class="mf-arch-sub" x="195" y="176" text-anchor="middle">
+      @http · @workers · @router · @cf
+    </text>
+
+    <!-- Middle Right: Vite Plugin -->
+    <rect
+      x="405"
+      y="124"
+      width="320"
+      height="72"
+      rx="10"
+      fill="var(--mf-arch-surface-orange)"
+      stroke="var(--mf-arch-orange-border)"
+      stroke-width="1.5"
+    />
+    <circle cx="427" cy="149" r="4" fill="#f38020" />
+    <text class="mf-arch-title" x="565" y="153" text-anchor="middle">
+      Vite Plugin <tspan class="mf-arch-inline-mono">(moonflare/vite)</tspan>
+    </text>
+    <text class="mf-arch-sub" x="565" y="176" text-anchor="middle">
+      AppEnv codegen · lints · sourcemaps
+    </text>
+
+    <!-- Bottom Left: Generated FFI -->
+    <rect
+      x="35"
+      y="228"
+      width="320"
+      height="68"
+      rx="10"
+      fill="var(--mf-arch-surface-violet)"
+      stroke="var(--mf-arch-violet-border)"
+      stroke-width="1.5"
+    />
+    <circle cx="57" cy="252" r="4" fill="#8b5cf6" />
+    <text class="mf-arch-title" x="195" y="256" text-anchor="middle">
+      Generated FFI <tspan class="mf-arch-inline-mono">(@cf_sys)</tspan>
+    </text>
+    <text class="mf-arch-sub" x="195" y="278" text-anchor="middle">
+      direct V8 bindings · zero JS glue
+    </text>
+
+    <!-- Bottom Right: Cloudflare Workers -->
+    <rect
+      x="405"
+      y="228"
+      width="320"
+      height="68"
+      rx="10"
+      fill="var(--mf-arch-surface-orange)"
+      stroke="var(--mf-arch-orange-border)"
+      stroke-width="1.5"
+    />
+    <circle cx="427" cy="252" r="4" fill="#f38020" />
+    <text class="mf-arch-title" x="565" y="256" text-anchor="middle">
+      Cloudflare Workers
+    </text>
+    <text class="mf-arch-sub" x="565" y="278" text-anchor="middle">
+      workerd / Edge
+    </text>
+  </svg>
+</figure>
+
+<style>
+  .mf-arch-diagram {
+    --mf-arch-bg: #13151b;
+    --mf-arch-frame: #272b36;
+    --mf-arch-line: #646c80;
+    --mf-arch-ink: #f4f5f7;
+    --mf-arch-muted: #a6adbe;
+    --mf-arch-surface-violet: #1b1929;
+    --mf-arch-violet-border: rgba(139, 92, 246, 0.55);
+    --mf-arch-surface-orange: #241b16;
+    --mf-arch-orange-border: rgba(243, 128, 32, 0.58);
+
+    margin: 1.75rem 0 2rem;
+    padding: 0.75rem 0.5rem;
+    border: 1px solid var(--mf-arch-frame);
+    border-radius: 0.75rem;
+    background: var(--mf-arch-bg);
+  }
+
+  :global(:root[data-theme="light"]) .mf-arch-diagram {
+    --mf-arch-bg: #f8f9fb;
+    --mf-arch-frame: #e2e6ee;
+    --mf-arch-line: #8a94a6;
+    --mf-arch-ink: #17181c;
+    --mf-arch-muted: #525866;
+    --mf-arch-surface-violet: #f5f2ff;
+    --mf-arch-violet-border: rgba(124, 58, 237, 0.45);
+    --mf-arch-surface-orange: #fff6ee;
+    --mf-arch-orange-border: rgba(217, 100, 8, 0.48);
+  }
+
+  .mf-arch-diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .mf-arch-title {
+    fill: var(--mf-arch-ink);
+    font-family: var(--__sl-font);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .mf-arch-inline-mono {
+    font-family: var(--__sl-font-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    fill: var(--mf-arch-muted);
+  }
+
+  .mf-arch-sub {
+    fill: var(--mf-arch-muted);
+    font-family: var(--__sl-font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+</style>

@@ -105,8 +105,17 @@ function cleanOutsideCode(chunk) {
   // Strip ESM import lines used by MDX components.
   s = s.replace(/^\s*import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?\s*$/gm, "");
 
-  // Remove HeroEclipse and expand BenchmarkReport placeholders.
+  // Remove HeroEclipse and expand ArchitectureDiagram and BenchmarkReport placeholders.
   s = s.replace(/<HeroEclipse\s*\/>/g, "");
+  s = s.replace(
+    /<ArchitectureDiagram\s*\/>/g,
+    [
+      "- **Your Worker** (`src/*.mbt` + `cloudflare.config.ts`) — handlers, Durable Objects, Entrypoints, and binding declarations.",
+      "- **Moonflare Packages** (`@http`, `@workers`, `@router`, `@cf`) — idiomatic HTTP, runtime, routing, and re-exported binding APIs.",
+      "- **Vite Plugin** (`moonflare/vite`) — `AppEnv` / `AppExports` codegen, lints, `--target js` compilation, and sourcemaps.",
+      "- **Generated FFI (`@cf_sys`) → Cloudflare Workers (`workerd` / Edge)** — direct V8 bindings generated from `@cloudflare/workers-types`.",
+    ].join("\n"),
+  );
   s = s.replace(
     /<BenchmarkReport\s+section="([^"]+)"\s*\/>/g,
     (_, section) => loadBenchmarkSummary(section),

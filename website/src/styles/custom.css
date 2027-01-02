@@ -3,12 +3,14 @@
   --sl-color-accent-low: #3a1d06;
   --sl-color-accent: #f38020;
   --sl-color-accent-high: #ffbe85;
+  --sl-color-bg-inline-code: transparent;
 }
 
 :root[data-theme="light"] {
   --sl-color-accent-low: #fff1e5;
   --sl-color-accent: #d96408;
   --sl-color-accent-high: #662d03;
+  --sl-color-bg-inline-code: transparent;
 }
 
 /* Navbar brand mark + wordmark alignment */
@@ -293,17 +295,45 @@ html[data-has-hero] body {
   text-decoration: underline;
 }
 
-/* Prevent inline code tokens from breaking mid-word in narrow table columns */
+/* Inline monospace identifiers without background pills (fenced code blocks untouched) */
+.sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+  background-color: transparent;
+  margin-block: 0;
+  padding: 0;
+  font-family: var(--__sl-font-mono);
+  font-size: 0.875em;
+  font-weight: 500;
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) :not(pre) > code:not(:where(.not-content *)) {
+  color: inherit;
+  font-size: 0.92em;
+  font-weight: inherit;
+}
+
+.sl-markdown-content a :not(pre) > code:not(:where(.not-content *)) {
+  color: inherit;
+}
+
+/* Keep tables scrollable without squishing trailing columns; only pin col 1 tokens */
 .sl-markdown-content table {
+  display: block;
   max-width: 100%;
   overflow-x: auto;
 }
 
-.sl-markdown-content table td:first-child code,
-.sl-markdown-content table td:nth-child(2) code {
+.sl-markdown-content table td:first-child code {
   white-space: nowrap;
   word-break: normal;
   overflow-wrap: normal;
+}
+
+.sl-markdown-content table td:nth-child(n + 2),
+.sl-markdown-content table td:nth-child(n + 2) code {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 /* Benchmark tables & bar charts (bounded cleanly within Starlight prose column) */

@@ -69,17 +69,17 @@ Re-exports `jmorrell/cf_sys`, so Workers only need `"jmorrell/moonflare@0.1.0"` 
 
 | Trait | Purpose | Key implementations |
 | :--- | :--- | :--- |
-| `EnvLike` | Look up bindings via `get_binding_js` | `JsValue`, `@workers.Env` |
-| `ToSqlValue` | Bind values into `SqlQuery` | `SqlValue`, `Bool`, `Int32`, `Int64`, `UInt32`, `Float`, `Double`, `String`, `StringView`, `Bytes`, `@json.Json`, `T?` |
-| `JsInput` | Pass MoonBit values into raw JS slots | `JsValue`, `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[V : ToJson]`, `Map[String, V : ToJson]`, `@json.Json` |
-| `HeadersInput` | Pass headers into JS APIs | `JsValue`, `Headers`, `@http.Headers`, `Array[(String, String)]`, `Map[String, String]` |
-| `SpanAttrValue` | Typed OpenTelemetry span attributes | `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : ToJson]`, `@json.Json` |
-| `SendEmailInput` | Email payloads for `SendEmail` | `EmailMessage`, `@json.Json` |
-| `AnalyticsDataInput` | Analytics Engine data values | `JsValue`, `String`, `Bytes`, `T?` |
-| `CryptoAlgorithm` | `SubtleCrypto` algorithm descriptors | `JsValue`, `String`, `@json.Json`, `Map[String, V : ToJson]` |
-| `EmailMessageBody` | Body input for `EmailMessage` | `String`, `Bytes`, `ReadableStream` |
-| `R2ConditionalInput` | Conditional R2 read/write options | `R2Conditional`, `Headers`, `JsValue` |
-| `R2HttpMetadataInput` | R2 HTTP metadata options | `R2HTTPMetadata`, `Headers`, `JsValue` |
+| `EnvLike` | Lookup via `get_binding_js` | `JsValue`, `@workers.Env` |
+| `ToSqlValue` | Bind `SqlQuery` params | `SqlValue`, `Bool`, `Int32`, `Int64`, `UInt32`, `Float`, `Double`, `String`, `StringView`, `Bytes`, `@json.Json`, `T?` |
+| `JsInput` | Raw JS input values | `JsValue`, `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[V : ToJson]`, `Map[String, V : ToJson]`, `@json.Json` |
+| `HeadersInput` | Pass headers to JS APIs | `JsValue`, `Headers`, `@http.Headers`, `Array[(String, String)]`, `Map[String, String]` |
+| `SpanAttrValue` | OTel span attributes | `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : ToJson]`, `@json.Json` |
+| `SendEmailInput` | `SendEmail` payloads | `EmailMessage`, `@json.Json` |
+| `AnalyticsDataInput` | Analytics Engine values | `JsValue`, `String`, `Bytes`, `T?` |
+| `CryptoAlgorithm` | `SubtleCrypto` algorithms | `JsValue`, `String`, `@json.Json`, `Map[String, V : ToJson]` |
+| `EmailMessageBody` | `EmailMessage` body | `String`, `Bytes`, `ReadableStream` |
+| `R2ConditionalInput` | R2 conditional options | `R2Conditional`, `Headers`, `JsValue` |
+| `R2HttpMetadataInput` | R2 metadata options | `R2HTTPMetadata`, `Headers`, `JsValue` |
 
 ### Storage & data types
 
